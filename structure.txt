@@ -1,0 +1,125 @@
+======================================================== 
+  B√ÅO C√ÅO T·ªîNG TH·ªÇ C·∫§U TR√öC V√Ä NAMESPACE D·ª∞ √ÅN TASKAPP 
+======================================================== 
+ 
+[1] C√ÇY TH∆Ø M·ª§C D·ª∞ √ÅN (B·ªè qua th∆∞ m·ª•c r√°c bin/obj): 
+-------------------------------------------------------- 
+Folder PATH listing for volume Data
+Volume serial number is 1F53-D99B
+F:.
+¶   app.manifest
+¶   App.xaml
+¶   App.xaml.cs
+¶   init_mvvm_pro.bat
+¶   MainWindow.xaml
+¶   MainWindow.xaml.cs
+¶   Package.appxmanifest
+¶   structure.txt
+¶   str_bat.bat
+¶   TaskApp_WinUI3.csproj
+¶   TaskApp_WinUI3.csproj.user
+¶   TaskApp_WinUI3.sln
+¶   
++---Assets
+¶       LockScreenLogo.scale-200.png
+¶       SplashScreen.scale-200.png
+¶       Square150x150Logo.scale-200.png
+¶       Square44x44Logo.scale-200.png
+¶       Square44x44Logo.targetsize-24_altform-unplated.png
+¶       StoreLogo.png
+¶       Wide310x150Logo.scale-200.png
+¶       
+¶   +---x64
+¶       +---Debug
+¶           +---net8.0-windows10.0.19041.0
+¶               +---win-x64
++---Models
+¶       TaskComment.cs
+¶       TaskItem.cs
+¶       User.cs
+¶       
+¶   ¶   project.assets.json
+¶   ¶   project.nuget.cache
+¶   ¶   TaskApp_WinUI3.csproj.nuget.dgspec.json
+¶   ¶   TaskApp_WinUI3.csproj.nuget.g.props
+¶   ¶   TaskApp_WinUI3.csproj.nuget.g.targets
+¶   ¶   
+¶   +---x64
+¶       +---Debug
+¶           +---net8.0-windows10.0.19041.0
+¶               +---win-x64
+¶                   ¶   .NETCoreApp,Version=v8.0.AssemblyAttributes.cs
+¶                   ¶   App.g.cs
+¶                   ¶   App.g.i.cs
+¶                   ¶   MainWindow.g.cs
+¶                   ¶   MainWindow.g.i.cs
+¶                   ¶   TaskApp_WinUI3.AssemblyInfo.cs
+¶                   ¶   TaskApp_WinUI3.AssemblyInfoInputs.cache
+¶                   ¶   TaskApp_WinUI3.assets.cache
+¶                   ¶   TaskApp_WinUI3.csproj.AssemblyReference.cache
+¶                   ¶   TaskApp_WinUI3.GeneratedMSBuildEditorConfig.editorconfig
+¶                   ¶   XamlSaveStateFile.xml
+¶                   ¶   XamlTypeInfo.g.cs
+¶                   ¶   
+¶                   +---intermediatexaml
+¶                   +---ref
+¶                   +---refint
+¶                   +---Views
+¶                           BlankPage1.g.cs
+¶                           BlankPage1.g.i.cs
+¶                           SettingsPage.g.cs
+¶                           SettingsPage.g.i.cs
+¶                           TaskListPage.g.cs
+¶                           TaskListPage.g.i.cs
+¶                           
++---Properties
+¶   ¶   launchSettings.json
+¶   ¶   
+¶   +---PublishProfiles
+¶           win-arm64.pubxml
+¶           win-x64.pubxml
+¶           win-x86.pubxml
+¶           
++---Services
+¶       ApiService.cs
+¶       
++---ViewModels
+¶       TaskListViewModel.cs
+¶       
++---Views
+        SettingsPage.xaml
+        SettingsPage.xaml.cs
+        TaskListPage.xaml
+        TaskListPage.xaml.cs
+        
+ 
+[2] CHI TI·∫æT ƒê·ªäNH DANH NAMESPACE C·ª¶A C√ÅC FILE .CS: 
+-------------------------------------------------------- 
++ File: App.xaml.cs 
+namespace TaskApp_WinUI3
+------------------------------------ 
++ File: MainWindow.xaml.cs 
+namespace TaskApp_WinUI3
+------------------------------------ 
++ File: TaskComment.cs 
+namespace TaskApp_WinUI3.Models
+------------------------------------ 
++ File: TaskItem.cs 
+namespace TaskApp_WinUI3.Models
+------------------------------------ 
++ File: User.cs 
+namespace TaskApp_WinUI3.Models
+------------------------------------ 
++ File: ApiService.cs 
+namespace TaskApp_WinUI3.Services
+------------------------------------ 
++ File: TaskListViewModel.cs 
+namespace TaskApp_WinUI3.ViewModels
+------------------------------------ 
++ File: SettingsPage.xaml.cs 
+namespace TaskApp_WinUI3.Views
+------------------------------------ 
++ File: TaskListPage.xaml.cs 
+namespace TaskApp_WinUI3.Views
+------------------------------------ 
+======================================================== 

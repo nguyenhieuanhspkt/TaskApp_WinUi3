@@ -1,0 +1,29 @@
+# ==========================================
+# CHẶN RÁC BACKEND PYTHON (TỔ THẨM ĐỊNH)
+# ==========================================
+env/
+venv/
+.venv/
+__pycache__/
+*.pyc
+*.pyo
+*.pyd
+.pytest_cache/
+.vscode/
+*.db
+*.sqlite3
+
+# ==========================================
+# CHẶN RÁC FRONTEND C# WINUI 3
+# ==========================================
+bin/
+obj/
+.vs/
+AppPackages/
+BundleArtifacts/
+Generated Files/
+_NavigationContent_/
+*.user
+*.suo
+*.userosscache
+*.sln.docstates
