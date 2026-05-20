@@ -1,4 +1,6 @@
 ﻿using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Controls;
+using System;
 using TaskApp_WinUI3.Views;
 
 namespace TaskApp_WinUI3
@@ -9,20 +11,29 @@ namespace TaskApp_WinUI3
         {
             this.InitializeComponent();
 
-            // Đăng ký sự kiện: Khi nào cửa sổ kích hoạt lên màn hình xong (Activated)
-            // thì mới ra lệnh nạp trang danh sách gói thầu vào.
-            this.Activated += MainWindow_Activated;
+            this.Closed += MainWindow_Closed;
+
+            // Dùng ?. để tối ưu
+            RootFrame?.Navigate(typeof(TaskListPage));
         }
 
-        private void MainWindow_Activated(object sender, WindowActivatedEventArgs target)
+        private void MainWindow_Closed(object sender, WindowEventArgs args)
         {
-            // Hủy đăng ký ngay lập tức để hàm này chỉ chạy DUY NHẤT một lần khi mở app
-            this.Activated -= MainWindow_Activated;
-
-            // Tiến hành nạp trang TaskListPage lên một cách an toàn, không sợ bị crash luồng
-            if (RootFrame != null)
+            try
             {
-                RootFrame.Navigate(typeof(TaskListPage));
+                this.Closed -= MainWindow_Closed;
+
+                // Tối ưu dòng 17 (IDE0031): Thay 'if (RootFrame != null)' thành toán tử ?. gọn gàng
+                if (RootFrame != null)
+                {
+                    RootFrame.Content = null;
+                }
+
+                System.Diagnostics.Debug.WriteLine("✅ Đã dọn dẹp luồng và tắt ứng dụng an toàn!");
+            }
+            catch (Exception ex)
+            {
+                System.Diagnostics.Debug.WriteLine($"⚠️ Có lỗi nhỏ khi dọn dẹp: {ex.Message}");
             }
         }
     }

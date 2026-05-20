@@ -27,3 +27,7 @@ _NavigationContent_/
 *.suo
 *.userosscache
 *.sln.docstates
+Backend/env/
+Backend/venv/
+Backend/__pycache__/
+Backend/*.db

@@ -10,54 +10,74 @@
     mc:Ignorable="d"
     Background="Transparent">
 
-    <Grid Padding="36,24,36,24" RowDefinitions="Auto,Auto,*">
+    <Grid Padding="36,12,36,12" RowDefinitions="Auto,Auto,Auto,*">
 
-        <StackPanel Grid.Row="0" Spacing="4" Margin="0,0,0,24">
-            <TextBlock Text="Hồ sơ Thẩm định" Style="{ThemeResource TitleTextBlockStyle}" FontWeight="SemiBold" FontSize="28"/>
+        <StackPanel Grid.Row="0" Spacing="2" Margin="0,0,0,10">
+            <TextBlock Text="Hồ sơ Thẩm định" Style="{ThemeResource TitleTextBlockStyle}" FontWeight="SemiBold" FontSize="24"/>
             <TextBlock Text="Quản lý danh sách gói thầu và hồ sơ đồng bộ OneDrive Tổ Thẩm định" Style="{ThemeResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}"/>
         </StackPanel>
 
-        <CommandBar Grid.Row="1" Background="Transparent" IsOpen="False" DefaultLabelPosition="Right" Margin="0,0,0,16" HorizontalAlignment="Left">
+        <CommandBar Grid.Row="1" Background="Transparent" IsOpen="False" DefaultLabelPosition="Right" Margin="0,0,0,8" HorizontalAlignment="Left">
             <AppBarButton Icon="Refresh" Label="Làm mới dữ liệu" Click="RefreshButton_Click"/>
         </CommandBar>
 
-        <ListView x:Name="TaskListView" Grid.Row="2" SelectionMode="Single" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch">
-            <ListView.Header>
-                <Grid Padding="16,10,16,10" Background="{ThemeResource SystemControlPageBackgroundChromeLowBrush}" CornerRadius="8,8,0,0">
-                    <Grid.ColumnDefinitions>
-                        <ColumnDefinition Width="3*"/>
-                        <ColumnDefinition Width="2*"/>
-                        <ColumnDefinition Width="1.5*"/>
-                        <ColumnDefinition Width="1.5*"/>
-                    </Grid.ColumnDefinitions>
-                    <TextBlock Grid.Column="0" Text="Tên Gói Thầu" FontWeight="SemiBold" Style="{ThemeResource BodyStrongTextBlockStyle}"/>
-                    <TextBlock Grid.Column="1" Text="Dự Án" FontWeight="SemiBold" Style="{ThemeResource BodyStrongTextBlockStyle}"/>
-                    <TextBlock Grid.Column="2" Text="Trạng Thái" FontWeight="SemiBold" Style="{ThemeResource BodyStrongTextBlockStyle}"/>
-                    <TextBlock Grid.Column="3" Text="Hành Động" FontWeight="SemiBold" Style="{ThemeResource BodyStrongTextBlockStyle}" HorizontalAlignment="Center"/>
-                </Grid>
-            </ListView.Header>
+        <Grid Grid.Row="2" Padding="16,12,16,12" Background="{ThemeResource SystemControlPageBackgroundChromeLowBrush}" CornerRadius="6,6,0,0">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="*"/>
+                <ColumnDefinition Width="220"/>
+                <ColumnDefinition Width="140"/>
+                <ColumnDefinition Width="150"/>
+            </Grid.ColumnDefinitions>
+            <TextBlock Grid.Column="0" Text="Tên Gói Thầu" FontWeight="SemiBold" Style="{ThemeResource BodyStrongTextBlockStyle}" VerticalAlignment="Center"/>
+            <TextBlock Grid.Column="1" Text="Dự Án / Mã Nhóm" FontWeight="SemiBold" Style="{ThemeResource BodyStrongTextBlockStyle}" VerticalAlignment="Center" Margin="12,0,0,0"/>
+            <TextBlock Grid.Column="2" Text="Trạng Thái" FontWeight="SemiBold" Style="{ThemeResource BodyStrongTextBlockStyle}" VerticalAlignment="Center" Margin="12,0,0,0"/>
+            <TextBlock Grid.Column="3" Text="Hành Động" FontWeight="SemiBold" Style="{ThemeResource BodyStrongTextBlockStyle}" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+        </Grid>
+
+        <ListView x:Name="TaskListView" 
+                  Grid.Row="3" 
+                  SelectionMode="Single" 
+                  HorizontalAlignment="Stretch" 
+                  HorizontalContentAlignment="Stretch"
+                  CornerRadius="0,0,6,6"
+                  BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
+                  BorderThickness="1,0,1,1">
+
+            <ListView.ItemContainerStyle>
+                <Style TargetType="ListViewItem">
+                    <Setter Property="MinHeight" Value="48"/>
+                    <Setter Property="Padding" Value="0"/>
+                    <Setter Property="Margin" Value="0"/>
+                    <Setter Property="HorizontalContentAlignment" Value="Stretch"/>
+                </Style>
+            </ListView.ItemContainerStyle>
 
             <ListView.ItemTemplate>
                 <DataTemplate x:DataType="models:TaskItem">
-                    <Grid Padding="16,12,16,12" BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}" BorderThickness="0,0,0,1" HorizontalAlignment="Stretch">
+                    <Grid Padding="16,10,16,10" BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}" BorderThickness="0,0,0,1" HorizontalAlignment="Stretch">
                         <Grid.ColumnDefinitions>
-                            <ColumnDefinition Width="3*"/>
-                            <ColumnDefinition Width="2*"/>
-                            <ColumnDefinition Width="1.5*"/>
-                            <ColumnDefinition Width="1.5*"/>
+                            <ColumnDefinition Width="*"/>
+                            <ColumnDefinition Width="220"/>
+                            <ColumnDefinition Width="140"/>
+                            <ColumnDefinition Width="150"/>
                         </Grid.ColumnDefinitions>
 
-                        <TextBlock Grid.Column="0" Text="{x:Bind TenGoiThau, Mode=OneWay}" VerticalAlignment="Center" TextWrapping="Wrap" Style="{ThemeResource BodyTextBlockStyle}" Padding="0,0,12,0"/>
-                        <TextBlock Grid.Column="1" Text="{x:Bind DuAn, Mode=OneWay}" VerticalAlignment="Center" TextWrapping="Wrap" Foreground="{ThemeResource TextFillColorSecondaryBrush}" Padding="0,0,12,0"/>
+                        <TextBlock Grid.Column="0" Text="{x:Bind Title, Mode=OneWay}" VerticalAlignment="Center" TextWrapping="Wrap" Style="{ThemeResource BodyTextBlockStyle}" Padding="0,0,16,0"/>
 
-                        <Border Grid.Column="2" HorizontalAlignment="Left" VerticalAlignment="Center" Padding="10,6,10,6" CornerRadius="6" 
-                                Background="{ThemeResource SystemFillColorAttentionBackgroundBrush}">
-                            <TextBlock Text="{x:Bind TrangThai, Mode=OneWay}" Style="{ThemeResource CaptionTextBlockStyle}" FontWeight="SemiBold" Foreground="{ThemeResource SystemFillColorAttentionBrush}"/>
-                        </Border>
+                        <ContentControl Grid.Column="1" Width="220" HorizontalContentAlignment="Left" VerticalContentAlignment="Center">
+                            <TextBlock Text="{x:Bind GroupId, Mode=OneWay}" VerticalAlignment="Center" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis" Foreground="{ThemeResource TextFillColorSecondaryBrush}" Padding="12,0,16,0"/>
+                        </ContentControl>
 
-                        <Button Grid.Column="3" HorizontalAlignment="Center" VerticalAlignment="Center"
-                                Style="{ThemeResource AccentButtonStyle}" Click="OpenFolderButton_Click" Padding="12,6,12,6">
-                            <StackPanel Orientation="Horizontal" Spacing="8">
+                        <ContentControl Grid.Column="2" Width="140" HorizontalContentAlignment="Left" VerticalContentAlignment="Center">
+                            <Border HorizontalAlignment="Left" VerticalAlignment="Center" Padding="10,4,10,4" CornerRadius="4" Margin="12,0,0,0"
+                                    Background="{ThemeResource SystemFillColorAttentionBackgroundBrush}">
+                                <TextBlock Text="{x:Bind Status, Mode=OneWay}" Style="{ThemeResource CaptionTextBlockStyle}" FontWeight="SemiBold" Foreground="{ThemeResource SystemFillColorAttentionBrush}"/>
+                            </Border>
+                        </ContentControl>
+
+                        <Button Grid.Column="3" Width="130" HorizontalAlignment="Center" VerticalAlignment="Center"
+                                Style="{ThemeResource AccentButtonStyle}" Click="OpenFolderButton_Click" Padding="0,6,0,6">
+                            <StackPanel Orientation="Horizontal" Spacing="8" HorizontalAlignment="Center">
                                 <SymbolIcon Symbol="Folder"/>
                                 <TextBlock Text="Mở Hồ Sơ"/>
                             </StackPanel>

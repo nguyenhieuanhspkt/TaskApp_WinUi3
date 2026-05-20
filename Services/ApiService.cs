@@ -1,8 +1,7 @@
 ﻿using System;
 using System.Collections.Generic;
 using System.Net.Http;
-using System.Net.Http.Json; // Giữ nguyên thư viện mở rộng
-using System.Text.Json;     // Thêm thư viện này để cấu hình Đọc Json
+using System.Net.Http.Json;
 using System.Threading.Tasks;
 using TaskApp_WinUI3.Models;
 
@@ -10,28 +9,33 @@ namespace TaskApp_WinUI3.Services
 {
     public class ApiService
     {
-        private static readonly HttpClient _httpClient = new HttpClient();
-        private const string BaseUrl = "http://localhost:8000/api/tasks";
+        private readonly HttpClient _httpClient;
+        private const string BaseUrl = "http://127.0.0.1:8000";
 
+        public ApiService()
+        {
+            _httpClient = new HttpClient();
+        }
+
+        /// <summary>
+        /// Hàm bốc toàn bộ dữ liệu gói thầu Tổ Thẩm Định từ SQLite Backend
+        /// </summary>
         public async Task<List<TaskItem>> GetTasksAsync()
         {
             try
             {
-                // CẤU HÌNH GỐC: Ép hệ thống đọc Json thông minh, tự động map từ snake_case (Python) sang PascalCase (C#)
-                var options = new JsonSerializerOptions
-                {
-                    PropertyNameCaseInsensitive = true, // Không phân biệt chữ Hoa - chữ Thường
-                    PropertyNamingPolicy = JsonNamingPolicy.SnakeCaseLower // Ép đọc chuẩn gạch dưới chữ thường của Python!
-                };
+                string url = $"{BaseUrl}/api/tasks";
 
-                // Gọi API truyền kèm bộ cấu hình thông minh vào cuối hàm
-                var response = await _httpClient.GetFromJsonAsync<List<TaskItem>>(BaseUrl, options);
-                return response ?? new List<TaskItem>();
+                var response = await _httpClient.GetFromJsonAsync<List<TaskItem>>(url);
+
+                // Thay thế cụm rườm rà cũ bằng [] (Dòng 33)
+                return response ?? [];
             }
-            catch (Exception)
+            catch (Exception ex)
             {
-                // Nếu server FastAPI chưa bật, trả về danh sách rỗng để tránh sập app trạm
-                return new List<TaskItem>();
+                System.Diagnostics.Debug.WriteLine($"❌ Lỗi ApiService không gọi được Backend: {ex.Message}");
+                // Thay thế cụm rườm rà cũ bằng [] (Dòng 39)
+                return [];
             }
         }
     }

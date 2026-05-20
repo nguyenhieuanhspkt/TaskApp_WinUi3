@@ -1,6 +1,8 @@
 ﻿using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
+using Microsoft.UI.Xaml.Navigation;
 using System;
+using System.Threading.Tasks;
 using TaskApp_WinUI3.Models;
 using TaskApp_WinUI3.ViewModels;
 
@@ -8,47 +10,46 @@ namespace TaskApp_WinUI3.Views
 {
     public sealed partial class TaskListPage : Page
     {
-        // Khởi tạo tầng logic ViewModel
-        public TaskListViewModel ViewModel { get; } = new TaskListViewModel();
+        public TaskListViewModel ViewModel { get; }
 
         public TaskListPage()
         {
             this.InitializeComponent();
-
-            // TUYỆT ĐỐI KHÔNG gán ItemsSource hay gọi API ở đây nữa
-            // Đăng ký sự kiện Loaded: Khi nào trang XAML vẽ xong hoàn toàn trên màn hình
-            this.Loaded += TaskListPage_Loaded;
+            ViewModel = new TaskListViewModel();
         }
 
-        private async void TaskListPage_Loaded(object sender, RoutedEventArgs e)
+        protected override async void OnNavigatedTo(NavigationEventArgs e)
+        {
+            base.OnNavigatedTo(e);
+            await InitializeDataAsync();
+        }
+
+        private async Task InitializeDataAsync()
         {
             try
             {
-                // 1. Trang đã vẽ xong, giờ gán nguồn dữ liệu an toàn 100% không sợ lỗi ánh xạ
-                TaskListView.ItemsSource = ViewModel.Tasks;
-
-                // 2. Tiến hành gọi API FastAPI bốc dữ liệu về đổ vào bảng
                 await ViewModel.LoadTasksAsync();
+                TaskListView.ItemsSource = ViewModel.Tasks;
+                System.Diagnostics.Debug.WriteLine($"[OK] Đã render thành công {ViewModel.Tasks.Count} gói thầu lên màn hình!");
             }
-            catch (Exception)
+            catch (Exception ex)
             {
-                // Chặn toàn bộ lỗi crash luồng nếu API có vấn đề
+                System.Diagnostics.Debug.WriteLine($"[LỖI] Lỗi nạp data lên giao diện: {ex.Message}");
             }
         }
 
-        // Xử lý sự kiện khi bấm nút Làm mới dữ liệu
-        private async void RefreshButton_Click(object sender, RoutedEventArgs e)
+        // Tối ưu IDE0060: Thay đổi tên tham số không dùng thành dấu gạch dưới
+        private async void RefreshButton_Click(object _, RoutedEventArgs _1)
         {
-            await ViewModel.LoadTasksAsync();
+            await InitializeDataAsync();
         }
 
-        // Xử lý sự kiện bấm nút: Mở OneDrive tương ứng máy trạm
-        private void OpenFolderButton_Click(object sender, RoutedEventArgs e)
+        // Tối ưu IDE0060: Thay đổi tên tham số không dùng thành dấu gạch dưới
+        private void OpenFolderButton_Click(object sender, RoutedEventArgs _)
         {
-            var button = sender as Button;
-            if (button != null && button.DataContext is TaskItem selectedTask)
+            if (sender is Button btn && btn.DataContext is TaskItem selectedTask)
             {
-                ViewModel.OpenOneDriveFolder(selectedTask);
+                TaskListViewModel.OpenOneDriveFolder(selectedTask);
             }
         }
     }
