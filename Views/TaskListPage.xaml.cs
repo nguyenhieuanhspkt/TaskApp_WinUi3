@@ -10,12 +10,11 @@ namespace TaskApp_WinUI3.Views
 {
     public sealed partial class TaskListPage : Page
     {
-        public TaskListViewModel ViewModel { get; }
+        public TaskListViewModel ViewModel { get; } = new();
 
         public TaskListPage()
         {
             this.InitializeComponent();
-            ViewModel = new TaskListViewModel();
         }
 
         protected override async void OnNavigatedTo(NavigationEventArgs e)
@@ -29,28 +28,113 @@ namespace TaskApp_WinUI3.Views
             try
             {
                 await ViewModel.LoadTasksAsync();
-                TaskListView.ItemsSource = ViewModel.Tasks;
-                System.Diagnostics.Debug.WriteLine($"[OK] Đã render thành công {ViewModel.Tasks.Count} gói thầu lên màn hình!");
             }
             catch (Exception ex)
             {
-                System.Diagnostics.Debug.WriteLine($"[LỖI] Lỗi nạp data lên giao diện: {ex.Message}");
+                System.Diagnostics.Debug.WriteLine($"[LỖI] Lỗi nạp data: {ex.Message}");
             }
         }
 
-        // Tối ưu IDE0060: Thay đổi tên tham số không dùng thành dấu gạch dưới
-        private async void RefreshButton_Click(object _, RoutedEventArgs _1)
+        // Đảm bảo tên hàm khớp với XAML: Click="OnCreateNewTaskClick"
+        private async void OnCreateNewTaskClick(object sender, RoutedEventArgs e)
         {
-            await InitializeDataAsync();
-        }
+            var form = new NewTaskForm();
+            form.ReceiveDateInput.Date = DateTimeOffset.Now;
 
-        // Tối ưu IDE0060: Thay đổi tên tham số không dùng thành dấu gạch dưới
-        private void OpenFolderButton_Click(object sender, RoutedEventArgs _)
-        {
-            if (sender is Button btn && btn.DataContext is TaskItem selectedTask)
+            ContentDialog dialog = new()
             {
-                TaskListViewModel.OpenOneDriveFolder(selectedTask);
+                Title = "Thêm hồ sơ thẩm định mới",
+                PrimaryButtonText = "Lưu hồ sơ",
+                CloseButtonText = "Hủy",
+                DefaultButton = ContentDialogButton.Primary,
+                Content = form,
+                XamlRoot = this.XamlRoot
+            };
+
+            if (await dialog.ShowAsync() == ContentDialogResult.Primary)
+            {
+                DateTime receiveDate = form.ReceiveDateInput.Date?.DateTime ?? DateTime.Today;
+
+                var newTask = new TaskItem
+                {
+                    Title = form.TitleInput.Text,
+                    Category = ((ComboBoxItem)form.CategoryInput.SelectedItem)?.Content?.ToString() ?? "Khác",
+                    Folder = form.GroupCodeInput.Text,
+                    Status = "Đang làm",
+                    StartDate = receiveDate.ToString("dd/MM/yyyy"),
+                    DueDate = receiveDate.AddDays(1).ToString("dd/MM/yyyy")
+                };
+
+                ViewModel.Tasks.Add(newTask);
             }
         }
+
+        // Đảm bảo tên hàm khớp với XAML: Click="OnFilterClick"
+        private void OnFilterClick(object sender, RoutedEventArgs e)
+        {
+            if (sender is MenuFlyoutItem { Tag: string filterType })
+            {
+                ViewModel.ApplyFilter(filterType);
+            }
+        }
+
+        // Helper lấy task từ ContextFlyout
+        private TaskItem? GetSelectedTaskFromMenu(object sender)
+        {
+            if (sender is MenuFlyoutItem { Parent: MenuFlyout flyout } &&
+                flyout.Target is FrameworkElement element)
+            {
+                return element.DataContext as TaskItem;
+            }
+            return null;
+        }
+
+        #region --- HÀM XỬ LÝ CONTEXT MENU ---
+
+        // Tính năng mới: Mở thư mục OneDrive
+        private void OnMenuOpenFolderClick(object sender, RoutedEventArgs e)
+        {
+            if (GetSelectedTaskFromMenu(sender) is TaskItem task)
+            {
+                ViewModel.OpenOneDriveFolder(task);
+            }
+        }
+
+        private void OnMenuStatusXongClick(object sender, RoutedEventArgs e)
+        {
+            if (GetSelectedTaskFromMenu(sender) is TaskItem task)
+                task.Status = "Hoàn thành";
+        }
+
+        private void OnMenuEditTaskClick(object sender, RoutedEventArgs e)
+        {
+            var task = GetSelectedTaskFromMenu(sender);
+            if (task != null)
+            {
+                // Logic chỉnh sửa của bạn ở đây
+            }
+        }
+
+        private async void OnMenuDeleteTaskClick(object sender, RoutedEventArgs e)
+        {
+            var task = GetSelectedTaskFromMenu(sender);
+            if (task == null) return;
+
+            ContentDialog deleteDialog = new()
+            {
+                Title = "Xác nhận xóa",
+                Content = $"Bạn có chắc muốn xóa hồ sơ: {task.Title}?",
+                PrimaryButtonText = "Xóa",
+                CloseButtonText = "Hủy",
+                XamlRoot = this.XamlRoot
+            };
+
+            if (await deleteDialog.ShowAsync() == ContentDialogResult.Primary)
+            {
+                ViewModel.Tasks.Remove(task);
+            }
+        }
+
+        #endregion
     }
 }

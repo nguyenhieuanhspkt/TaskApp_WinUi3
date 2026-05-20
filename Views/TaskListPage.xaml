@@ -1,5 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <Page
+    x:Name="rootPage"
     x:Class="TaskApp_WinUI3.Views.TaskListPage"
     xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
@@ -8,84 +9,174 @@
     xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
     xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
     mc:Ignorable="d"
-    Background="Transparent">
+    DataContext="{x:Bind ViewModel, Mode=OneWay}"
+    Background="#F3F3F3">
 
-    <Grid Padding="36,12,36,12" RowDefinitions="Auto,Auto,Auto,*">
+    <Grid RowDefinitions="Auto,Auto,*,Auto">
 
-        <StackPanel Grid.Row="0" Spacing="2" Margin="0,0,0,10">
-            <TextBlock Text="Hồ sơ Thẩm định" Style="{ThemeResource TitleTextBlockStyle}" FontWeight="SemiBold" FontSize="24"/>
-            <TextBlock Text="Quản lý danh sách gói thầu và hồ sơ đồng bộ OneDrive Tổ Thẩm định" Style="{ThemeResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}"/>
-        </StackPanel>
-
-        <CommandBar Grid.Row="1" Background="Transparent" IsOpen="False" DefaultLabelPosition="Right" Margin="0,0,0,8" HorizontalAlignment="Left">
-            <AppBarButton Icon="Refresh" Label="Làm mới dữ liệu" Click="RefreshButton_Click"/>
-        </CommandBar>
-
-        <Grid Grid.Row="2" Padding="16,12,16,12" Background="{ThemeResource SystemControlPageBackgroundChromeLowBrush}" CornerRadius="6,6,0,0">
-            <Grid.ColumnDefinitions>
-                <ColumnDefinition Width="*"/>
-                <ColumnDefinition Width="220"/>
-                <ColumnDefinition Width="140"/>
-                <ColumnDefinition Width="150"/>
-            </Grid.ColumnDefinitions>
-            <TextBlock Grid.Column="0" Text="Tên Gói Thầu" FontWeight="SemiBold" Style="{ThemeResource BodyStrongTextBlockStyle}" VerticalAlignment="Center"/>
-            <TextBlock Grid.Column="1" Text="Dự Án / Mã Nhóm" FontWeight="SemiBold" Style="{ThemeResource BodyStrongTextBlockStyle}" VerticalAlignment="Center" Margin="12,0,0,0"/>
-            <TextBlock Grid.Column="2" Text="Trạng Thái" FontWeight="SemiBold" Style="{ThemeResource BodyStrongTextBlockStyle}" VerticalAlignment="Center" Margin="12,0,0,0"/>
-            <TextBlock Grid.Column="3" Text="Hành Động" FontWeight="SemiBold" Style="{ThemeResource BodyStrongTextBlockStyle}" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+        <Grid Grid.Row="0" Height="44" Padding="24,0,24,0" Background="#FFFFFF">
+            <StackPanel Orientation="Horizontal" Spacing="12" VerticalAlignment="Center">
+                <FontIcon Glyph="&#xEABC;" Foreground="#0078D4" FontSize="16"/>
+                <TextBlock Text="QUẢN LÝ HỒ SƠ THẨM ĐỊNH" 
+                           FontFamily="Segoe UI Variable Text" 
+                           FontWeight="Bold" FontSize="13" CharacterSpacing="40" Foreground="#1A1A1A"/>
+            </StackPanel>
         </Grid>
 
-        <ListView x:Name="TaskListView" 
-                  Grid.Row="3" 
-                  SelectionMode="Single" 
-                  HorizontalAlignment="Stretch" 
-                  HorizontalContentAlignment="Stretch"
-                  CornerRadius="0,0,6,6"
-                  BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
-                  BorderThickness="1,0,1,1">
+        <Grid Grid.Row="1" Background="#F9F9F9" Padding="24,0,24,0" BorderBrush="#E5E5E5" BorderThickness="0,0,0,1">
+            <Pivot x:Name="RootPivot">
+                <PivotItem Header="DASHBOARD"/>
+                <PivotItem Header="REPORT"/>
+                <PivotItem Header="WEEKLY"/>
+            </Pivot>
+        </Grid>
 
-            <ListView.ItemContainerStyle>
-                <Style TargetType="ListViewItem">
-                    <Setter Property="MinHeight" Value="48"/>
-                    <Setter Property="Padding" Value="0"/>
-                    <Setter Property="Margin" Value="0"/>
-                    <Setter Property="HorizontalContentAlignment" Value="Stretch"/>
-                </Style>
-            </ListView.ItemContainerStyle>
+        <ScrollViewer Grid.Row="2" Padding="24" VerticalScrollBarVisibility="Auto">
+            <StackPanel Spacing="20">
 
-            <ListView.ItemTemplate>
-                <DataTemplate x:DataType="models:TaskItem">
-                    <Grid Padding="16,10,16,10" BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}" BorderThickness="0,0,0,1" HorizontalAlignment="Stretch">
-                        <Grid.ColumnDefinitions>
-                            <ColumnDefinition Width="*"/>
-                            <ColumnDefinition Width="220"/>
-                            <ColumnDefinition Width="140"/>
-                            <ColumnDefinition Width="150"/>
-                        </Grid.ColumnDefinitions>
+                <Border Background="#FFFFFF" BorderBrush="#E5E5E5" BorderThickness="1" CornerRadius="8" Padding="24">
+                    <StackPanel Spacing="16">
+                        <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="16">
+                            <AutoSuggestBox Grid.Column="0" Header="Tìm kiếm thông minh (Mã gói, sctx, đợt...)" QueryIcon="Find" PlaceholderText="Nhập từ khóa cần tìm..." Height="32"/>
+                            <ComboBox Grid.Column="1" Header="Tháng hồ sơ" Width="140" VerticalAlignment="Bottom" PlaceholderText="Tất cả tháng">
+                                <x:String>Tất cả tháng</x:String>
+                                <x:String>Tháng 01</x:String>
+                                <x:String>Tháng 02</x:String>
+                                <x:String>Tháng 03</x:String>
+                                <x:String>Tháng 04</x:String>
+                                <x:String>Tháng 05</x:String>
+                                <x:String>Tháng 06</x:String>
+                            </ComboBox>
+                            <ComboBox Grid.Column="2" Header="Năm" Width="110" VerticalAlignment="Bottom" SelectedIndex="0">
+                                <x:String>2026</x:String>
+                                <x:String>2025</x:String>
+                            </ComboBox>
+                        </Grid>
 
-                        <TextBlock Grid.Column="0" Text="{x:Bind Title, Mode=OneWay}" VerticalAlignment="Center" TextWrapping="Wrap" Style="{ThemeResource BodyTextBlockStyle}" Padding="0,0,16,0"/>
+                        <Grid ColumnDefinitions="2*,1*,1*" ColumnSpacing="16">
+                            <TextBox Grid.Column="0" Header="Tên dự án / Tên gói thầu sửa chữa" PlaceholderText="Nhập tên hạng mục cần thẩm định..."/>
+                            <NumberBox Grid.Column="1" Header="Giá trị dự toán (VNĐ)" PlaceholderText="0" SpinButtonPlacementMode="Compact"/>
+                            <TextBox Grid.Column="2" Header="Mã nhóm / Ký hiệu hồ sơ" PlaceholderText="Ví dụ: NH2026-VT03"/>
+                        </Grid>
 
-                        <ContentControl Grid.Column="1" Width="220" HorizontalContentAlignment="Left" VerticalContentAlignment="Center">
-                            <TextBlock Text="{x:Bind GroupId, Mode=OneWay}" VerticalAlignment="Center" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis" Foreground="{ThemeResource TextFillColorSecondaryBrush}" Padding="12,0,16,0"/>
-                        </ContentControl>
+                        <Grid ColumnDefinitions="1*,1*,1*,1*" ColumnSpacing="16">
+                            <ComboBox Grid.Column="0" Header="Phân loại hồ sơ" HorizontalAlignment="Stretch" PlaceholderText="Chọn phân loại...">
+                                <x:String>ĐẦU THẦU</x:String>
+                                <x:String>DỰ TOÁN</x:String>
+                            </ComboBox>
+                            <CalendarDatePicker Grid.Column="1" Header="Ngày Nhận" HorizontalAlignment="Stretch" DateFormat="{}{year.full}-{month.integer(2)}-{day.integer(2)}"/>
+                            <CalendarDatePicker Grid.Column="2" Header="Ngày Hẹn" HorizontalAlignment="Stretch" DateFormat="{}{year.full}-{month.integer(2)}-{day.integer(2)}"/>
+                            <CalendarDatePicker Grid.Column="3" Header="Hạn Cuối (Deadline)" HorizontalAlignment="Stretch" DateFormat="{}{year.full}-{month.integer(2)}-{day.integer(2)}" Foreground="#E81123"/>
+                        </Grid>
 
-                        <ContentControl Grid.Column="2" Width="140" HorizontalContentAlignment="Left" VerticalContentAlignment="Center">
-                            <Border HorizontalAlignment="Left" VerticalAlignment="Center" Padding="10,4,10,4" CornerRadius="4" Margin="12,0,0,0"
-                                    Background="{ThemeResource SystemFillColorAttentionBackgroundBrush}">
-                                <TextBlock Text="{x:Bind Status, Mode=OneWay}" Style="{ThemeResource CaptionTextBlockStyle}" FontWeight="SemiBold" Foreground="{ThemeResource SystemFillColorAttentionBrush}"/>
-                            </Border>
-                        </ContentControl>
+                        <MenuFlyoutSeparator Margin="0,8,0,8" Background="#E5E5E5"/>
 
-                        <Button Grid.Column="3" Width="130" HorizontalAlignment="Center" VerticalAlignment="Center"
-                                Style="{ThemeResource AccentButtonStyle}" Click="OpenFolderButton_Click" Padding="0,6,0,6">
-                            <StackPanel Orientation="Horizontal" Spacing="8" HorizontalAlignment="Center">
-                                <SymbolIcon Symbol="Folder"/>
-                                <TextBlock Text="Mở Hồ Sơ"/>
+                        <Grid>
+                            <StackPanel Orientation="Horizontal" Spacing="8" HorizontalAlignment="Left">
+                                <Button Style="{ThemeResource DefaultButtonStyle}">
+                                    <StackPanel Orientation="Horizontal" Spacing="8">
+                                        <FontIcon Glyph="&#xE7A7;" FontSize="14"/>
+                                        <TextBlock Text="Nhận lại (Alt+1)" FontFamily="Segoe UI Variable Text"/>
+                                    </StackPanel>
+                                </Button>
+                                <Button Style="{ThemeResource DefaultButtonStyle}">
+                                    <StackPanel Orientation="Horizontal" Spacing="8">
+                                        <FontIcon Glyph="&#xE134;" FontSize="14"/>
+                                        <TextBlock Text="Ý kiến (Alt+2)" FontFamily="Segoe UI Variable Text"/>
+                                    </StackPanel>
+                                </Button>
                             </StackPanel>
-                        </Button>
-                    </Grid>
-                </DataTemplate>
-            </ListView.ItemTemplate>
-        </ListView>
+                            <StackPanel Orientation="Horizontal" Spacing="12" HorizontalAlignment="Right">
+                                <Button Background="#E8F5E9" Foreground="#2E7D32" BorderBrush="#C8E6C9" BorderThickness="1" FontWeight="SemiBold">
+                                    <StackPanel Orientation="Horizontal" Spacing="8">
+                                        <FontIcon Glyph="&#xE930;" FontSize="14" Foreground="#2E7D32"/>
+                                        <TextBlock Text="Xong (Alt+3)" FontFamily="Segoe UI Variable Text"/>
+                                    </StackPanel>
+                                </Button>
+                                <Button Background="#0078D4" Foreground="#FFFFFF" Padding="24,0,24,0" Height="32" CornerRadius="4">
+                                    <StackPanel Orientation="Horizontal" Spacing="8">
+                                        <FontIcon Glyph="&#xE74E;" FontSize="14" Foreground="#FFFFFF"/>
+                                        <TextBlock Text="LƯU HỒ SƠ" FontFamily="Segoe UI Variable Text" FontWeight="Bold"/>
+                                    </StackPanel>
+                                </Button>
+                            </StackPanel>
+                        </Grid>
+                    </StackPanel>
+                </Border>
 
+                <ListView x:Name="TaskListView" SelectionMode="Single" ItemsSource="{x:Bind ViewModel.Tasks}">
+                    <ListView.ItemContainerStyle>
+                        <Style TargetType="ListViewItem">
+                            <Setter Property="HorizontalContentAlignment" Value="Stretch"/>
+                            <Setter Property="Padding" Value="0"/>
+                            <Setter Property="Margin" Value="0,0,0,12"/>
+                            <Setter Property="CornerRadius" Value="8"/>
+                        </Style>
+                    </ListView.ItemContainerStyle>
+
+                    <ListView.ItemTemplate>
+                        <DataTemplate x:DataType="models:TaskItem">
+                            <Border Background="#FFFFFF" BorderBrush="#E5E5E5" BorderThickness="1" CornerRadius="8" Padding="18">
+                                <Border.ContextFlyout>
+                                    <MenuFlyout>
+                                        <MenuFlyoutItem Text="Mở thư mục hồ sơ"
+                                            Icon="Folder"
+                                            Command="{Binding DataContext.OpenFolderCommand, ElementName=rootPage}"
+                                            CommandParameter="{Binding}" />
+
+                                    </MenuFlyout>
+                                </Border.ContextFlyout>
+
+                                <Grid ColumnDefinitions="*,Auto" RowDefinitions="Auto,Auto,Auto" RowSpacing="10">
+                                    <StackPanel Grid.Row="0" Grid.Column="0" Orientation="Horizontal" Spacing="12">
+                                        <TextBlock Text="{x:Bind Folder}" 
+                                           FontFamily="Segoe UI Variable Small" 
+                                           FontSize="12" 
+                                           Foreground="#5E5E5E"/>
+                                        <Border Background="#FFF3E0" CornerRadius="4" Padding="6,2,6,2">
+                                            <TextBlock Text="ĐẦU THẦU" FontSize="10" FontWeight="Bold" Foreground="#E65100"/>
+                                        </Border>
+                                        <Border Background="#E3F2FD" CornerRadius="4" Padding="6,2,6,2">
+                                            <TextBlock Text="DỰ TOÁN" FontSize="10" FontWeight="Bold" Foreground="#0D47A1"/>
+                                        </Border>
+                                    </StackPanel>
+                                    <Border Grid.Row="0" Grid.Column="1" Grid.RowSpan="2" VerticalAlignment="Top" Background="#E8F5E9" CornerRadius="4" Padding="8,4,8,4">
+                                        <TextBlock Text="Xong" FontSize="11" FontWeight="Bold" Foreground="#2E7D32"/>
+                                    </Border>
+                                    <StackPanel Grid.Row="1" Grid.Column="0" Orientation="Horizontal" Spacing="10" VerticalAlignment="Center" Padding="0,2,24,2">
+                                        <FontIcon Glyph="&#xE703;" FontSize="14" Foreground="#5E5E5E" VerticalAlignment="Top" Margin="0,3,0,0"/>
+                                        <TextBlock Text="{x:Bind Title}" FontFamily="Segoe UI Variable Text" FontSize="15" FontWeight="SemiBold" TextWrapping="Wrap" Foreground="#1A1A1A"/>
+                                    </StackPanel>
+                                    <StackPanel Grid.Row="2" Grid.Column="0" Grid.ColumnSpan="2" Orientation="Horizontal" Spacing="24">
+                                        <StackPanel Orientation="Horizontal" Spacing="6">
+                                            <FontIcon Glyph="&#xE787;" FontSize="12" Foreground="#8A8A8A"/>
+                                            <TextBlock Text="Tạo: 2026-03-02" FontFamily="Segoe UI Variable Small" FontSize="12" Foreground="#5E5E5E"/>
+                                        </StackPanel>
+                                        <StackPanel Orientation="Horizontal" Spacing="6">
+                                            <FontIcon Glyph="&#xE1F3;" FontSize="12" Foreground="#8A8A8A"/>
+                                            <TextBlock Text="Hẹn: 2026-03-12" FontFamily="Segoe UI Variable Small" FontSize="12" Foreground="#5E5E5E"/>
+                                        </StackPanel>
+                                        <StackPanel Orientation="Horizontal" Spacing="6">
+                                            <FontIcon Glyph="&#xE916;" FontSize="12" Foreground="#E81123"/>
+                                            <TextBlock Text="DL: 2026-03-15" FontFamily="Segoe UI Variable Small" FontSize="12" Foreground="#E81123" FontWeight="SemiBold"/>
+                                        </StackPanel>
+                                    </StackPanel>
+                                </Grid>
+                            </Border>
+                        </DataTemplate>
+                    </ListView.ItemTemplate>
+                </ListView>
+            </StackPanel>
+        </ScrollViewer>
+
+        <Border Grid.Row="3" Height="30" Background="#F9F9F9" BorderBrush="#E5E5E5" BorderThickness="0,1,0,0" Padding="24,0,24,0">
+            <Grid>
+                <StackPanel Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+                    <Ellipse Width="6" Height="6" Fill="#10B981"/>
+                    <TextBlock Text="Hệ thống sẵn sàng" FontFamily="Segoe UI Variable Small" FontSize="11" Foreground="#5E5E5E"/>
+                </StackPanel>
+                <TextBlock Text="Appraisal Team - EVN | Phiên bản 2026" HorizontalAlignment="Right" VerticalAlignment="Center" FontSize="11" Foreground="#8A8A8A"/>
+            </Grid>
+        </Border>
     </Grid>
 </Page>

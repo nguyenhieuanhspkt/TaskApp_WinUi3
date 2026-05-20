@@ -8,9 +8,12 @@
         <ResourceDictionary>
             <ResourceDictionary.MergedDictionaries>
                 <XamlControlsResources xmlns="using:Microsoft.UI.Xaml.Controls" />
-                <!-- Other merged dictionaries here -->
             </ResourceDictionary.MergedDictionaries>
-            <!-- Other app resources here -->
+
+            <LinearGradientBrush x:Key="LayerBackgroundGradientBrush" StartPoint="0,0" EndPoint="1,1">
+                <GradientStop Color="#F8FAFC" Offset="0.0" />
+                <GradientStop Color="#F1F5F9" Offset="1.0" />
+            </LinearGradientBrush>
         </ResourceDictionary>
     </Application.Resources>
 </Application>

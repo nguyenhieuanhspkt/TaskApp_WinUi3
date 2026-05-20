@@ -1,9 +1,10 @@
-﻿using System;
-using System.Collections.ObjectModel;
+﻿using CommunityToolkit.Mvvm.Input;
+using System;
 using System.Collections.Generic;
-using System.Diagnostics;
-using System.IO;
+using System.Collections.ObjectModel;
+using System.Linq;
 using System.Threading.Tasks;
+using System.Windows.Input;
 using TaskApp_WinUI3.Models;
 using TaskApp_WinUI3.Services;
 
@@ -13,59 +14,59 @@ namespace TaskApp_WinUI3.ViewModels
     {
         private readonly ApiService _apiService = new();
 
-        // Tối ưu dòng 17: Thay '= new()' bằng '= [];' để tắt hoàn toàn thông báo IDE0028
-        public ObservableCollection<TaskItem> Tasks { get; set; } = [];
+        public List<TaskItem> AllTasks { get; private set; } = new();
 
-        // Gọi hàm từ ApiService để đổ dữ liệu lên bảng WinUI 3
+        // Dùng { get; } để đảm bảo UI không thể thay thế cả list bằng list mới
+        public ObservableCollection<TaskItem> Tasks { get; } = new();
+
+        // Command an toàn hơn với biểu thức Lambda
+        public ICommand OpenFolderCommand { get; }
+
+        public TaskListViewModel()
+        {
+            // Khởi tạo Command với lambda để đảm bảo luôn nhận tham số TaskItem
+            OpenFolderCommand = new RelayCommand<TaskItem>(task =>
+            {
+                if (task != null)
+                    FolderService.OpenOneDriveFolder(task);
+            });
+        }
+
         public async Task LoadTasksAsync()
         {
-            var data = await _apiService.GetTasksAsync();
+            try
+            {
+                var data = await _apiService.GetTasksAsync();
+                AllTasks = new List<TaskItem>(data ?? new List<TaskItem>());
+                ApplyFilter("all");
+            }
+            catch (Exception ex)
+            {
+                System.Diagnostics.Debug.WriteLine($"[LỖI API] {ex.Message}");
+            }
+        }
+
+        public void ApplyFilter(string filterType)
+        {
+            var filtered = filterType switch
+            {
+                "doing" => AllTasks.Where(t => t.Status == "doing"),
+                "sent" => AllTasks.Where(t => t.Status == "sent"),
+                "done" => AllTasks.Where(t => t.Status == "done"),
+                _ => AllTasks
+            };
+
             Tasks.Clear();
-            foreach (var item in data)
+            foreach (var item in filtered)
             {
                 Tasks.Add(item);
             }
         }
 
-        // TỰ ĐỘNG CHECK TÊN USER WINDOWS ĐỂ MỞ ĐÚNG THƯ MỤC ONEDRIVE CỦA TỔ THẨM ĐỊNH
-        public static void OpenOneDriveFolder(TaskItem selectedTask)
+        // Logic cũ bạn vẫn dùng để gọi nhanh từ code-behind
+        public void OpenOneDriveFolder(TaskItem task)
         {
-            if (selectedTask == null || string.IsNullOrEmpty(selectedTask.Folder)) return;
-
-            try
-            {
-                // Lấy tên User đang đăng nhập Windows hiện tại (Ví dụ: Hieuna, Hoangbh...)
-                string currentUser = Environment.UserName.Trim();
-
-                // Bảng ánh xạ đường dẫn gốc OneDrive thực tế của 4 anh em trong tổ
-                var userPaths = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
-                {
-                    { "Hoangbh", @"D:\onedrive_bh\OneDrive - EVN\Nguyễn Anh Hiếu's files - Tổ Thẩm định" },
-                    { "Kietnht", @"E:\OneDrive - EVN\Tệp của Nguyễn Anh Hiếu - Tổ Thẩm định" },
-                    { "Chinvn",  @"D:\OneDrive - EVN\Tệp của Nguyễn Anh Hiếu - Tổ Thẩm định" },
-                    { "hieuna_3",  @"D:\onedrive_hieuna\OneDrive - EVN\Tổ Thẩm định" }
-                };
-
-                // Khai báo gộp biến 'out' trực tiếp trong hàm Check
-                if (userPaths.TryGetValue(currentUser, out string? oneDriveRoot) && !string.IsNullOrEmpty(oneDriveRoot))
-                {
-                    string fullPath = Path.Combine(oneDriveRoot, selectedTask.Folder.TrimStart('\\', '/'));
-
-                    // Kiểm tra nếu thư mục thực sự tồn tại trên ổ đĩa thì mới mở
-                    if (Directory.Exists(fullPath))
-                    {
-                        Process.Start(new ProcessStartInfo
-                        {
-                            FileName = fullPath,
-                            UseShellExecute = true
-                        });
-                    }
-                }
-            }
-            catch (Exception)
-            {
-                // Bỏ qua hoặc ghi log nếu có lỗi xảy ra
-            }
+            FolderService.OpenOneDriveFolder(task);
         }
     }
 }
