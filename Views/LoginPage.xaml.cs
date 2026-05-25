@@ -64,9 +64,7 @@ namespace TaskApp_WinUI3.Views
         private async Task<bool> ValidateUserEnvironment(string username)
         {
             string? path = ConfigLoader.GetPathForUser(username);
-            Debug.WriteLine($"[DEBUG] Đường dẫn code nhận được: '{path}'");
-            Debug.WriteLine($"[DEBUG] Độ dài chuỗi: {path.Length}");
-            Debug.WriteLine($"[DEBUG] Kiểm tra tồn tại: {Directory.Exists(path)}");
+            
             if (string.IsNullOrEmpty(path) || !Directory.Exists(path))
             {
                 await ShowMessage("Lỗi xác thực OneDrive",
