@@ -4,16 +4,41 @@
     xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
     xmlns:local="using:TaskApp_WinUI3">
+
     <Application.Resources>
         <ResourceDictionary>
             <ResourceDictionary.MergedDictionaries>
                 <XamlControlsResources xmlns="using:Microsoft.UI.Xaml.Controls" />
             </ResourceDictionary.MergedDictionaries>
 
+            <Style x:Key="PrimaryButtonStyle" TargetType="Button">
+                <Setter Property="Background" Value="#1E40AF"/>
+                <Setter Property="Foreground" Value="White"/>
+                <Setter Property="CornerRadius" Value="24"/>
+                <Setter Property="Height" Value="48"/>
+                <Setter Property="HorizontalAlignment" Value="Stretch"/>
+                <Setter Property="FontWeight" Value="SemiBold"/>
+
+            </Style>
+
+            <SolidColorBrush x:Key="ButtonBackgroundPointerOver" Color="#1E40AF"/>
+            <SolidColorBrush x:Key="ButtonForegroundPointerOver" Color="White"/>
+            <SolidColorBrush x:Key="ButtonBackgroundPressed" Color="#1D3691"/>
+
+            <Style x:Key="PrimaryComboBoxStyle" TargetType="ComboBox">
+                <Setter Property="HorizontalAlignment" Value="Stretch"/>
+                <Setter Property="Height" Value="48"/>
+                <Setter Property="CornerRadius" Value="12"/>
+                <Setter Property="FontSize" Value="14"/>
+                <Setter Property="VerticalContentAlignment" Value="Center"/>
+                <Setter Property="BorderThickness" Value="1"/>
+            </Style>
+
             <LinearGradientBrush x:Key="LayerBackgroundGradientBrush" StartPoint="0,0" EndPoint="1,1">
                 <GradientStop Color="#F8FAFC" Offset="0.0" />
                 <GradientStop Color="#F1F5F9" Offset="1.0" />
             </LinearGradientBrush>
+
         </ResourceDictionary>
     </Application.Resources>
 </Application>
