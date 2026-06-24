@@ -108,8 +108,8 @@ namespace TaskApp_WinUI3.ViewModels
                     }
                     else if (!string.IsNullOrEmpty(localRoot))
                     {
-                        // Dự phòng ghép thủ công
-                        task.CalculatedLocalPath = System.IO.Path.Combine(localRoot, task.Folder);
+                        // Dự phòng ghép thủ công chèn thêm subfolder Năm [Year] ở giữa
+                        task.CalculatedLocalPath = System.IO.Path.Combine(localRoot, "Năm " + task.Year.ToString(), task.Folder);
                     }
                 }
                 else

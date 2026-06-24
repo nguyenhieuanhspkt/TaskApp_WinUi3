@@ -146,6 +146,10 @@ namespace TaskApp_WinUI3.Views
 
             try
             {
+                // Lấy cấu hình cũ trước khi ghi đè để có thể cập nhật lại đường dẫn từ lịch sử
+                var (oldAdmin, oldUser) = SettingsService.LoadSettings();
+                string oldLocalRoot = oldUser.LocalRootPath;
+
                 // 3. Lưu thông số cấu hình xuống bộ nhớ cục bộ
                 var admin = new AdminSettings
                 {
@@ -177,20 +181,47 @@ namespace TaskApp_WinUI3.Views
                     // Lấy access token mới (có thể hiện popup đăng nhập)
                     string accessToken = await graphService.GetAccessTokenAsync(tenantId, clientId, hWnd);
 
-                    // Quét danh sách thư mục con
-                    var folders = await graphService.GetChildFoldersAsync(accessToken, driveId, rootFolderId);
+                    // Quét danh sách thư mục con cấp 1 (Tổ Thẩm định)
+                    var topFolders = await graphService.GetChildFoldersAsync(accessToken, driveId, rootFolderId);
 
-                    // Chuẩn hóa tên thư mục và tính toán đường dẫn local
+                    // Chuẩn hóa tên thư mục và tính toán đường dẫn local đệ quy cho các thư mục năm
                     var folderPaths = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
-                    foreach (var folder in folders)
+                    int totalMappedFolders = 0;
+
+                    foreach (var folder in topFolders)
                     {
-                        string cleanedName = SanitizeFolderName(folder.Name);
-                        // Chỉ ghép đường dẫn nếu User đã thiết lập Local Root Path
-                        string calculatedPath = !string.IsNullOrEmpty(localRootPath)
-                            ? Path.Combine(localRootPath, cleanedName)
-                            : string.Empty;
-                        
-                        folderPaths[folder.Name] = calculatedPath;
+                        if (folder.Name.Trim().StartsWith("năm ", StringComparison.OrdinalIgnoreCase))
+                        {
+                            try
+                            {
+                                // Quét danh sách thư mục con bên trong thư mục năm
+                                var subFolders = await graphService.GetChildFoldersAsync(accessToken, driveId, folder.Id);
+                                foreach (var subFolder in subFolders)
+                                {
+                                    string cleanedSubName = SanitizeFolderName(subFolder.Name);
+                                    string calculatedPath = !string.IsNullOrEmpty(localRootPath)
+                                        ? Path.Combine(localRootPath, folder.Name, cleanedSubName)
+                                        : string.Empty;
+                                    
+                                    folderPaths[subFolder.Name] = calculatedPath;
+                                    totalMappedFolders++;
+                                }
+                            }
+                            catch (Exception ex)
+                            {
+                                System.Diagnostics.Debug.WriteLine($"[SettingsPage] Không thể quét thư mục con của {folder.Name}: {ex.Message}");
+                            }
+                        }
+                        else
+                        {
+                            string cleanedName = SanitizeFolderName(folder.Name);
+                            string calculatedPath = !string.IsNullOrEmpty(localRootPath)
+                                ? Path.Combine(localRootPath, cleanedName)
+                                : string.Empty;
+                            
+                            folderPaths[folder.Name] = calculatedPath;
+                            totalMappedFolders++;
+                        }
                     }
 
                     // Lưu kết quả map và gửi tín hiệu đồng bộ cho MainPage/TaskListPage
@@ -198,7 +229,7 @@ namespace TaskApp_WinUI3.Views
                     WeakReferenceMessenger.Default.Send(new FoldersUpdatedMessage(folderPaths));
 
                     SetControlsEnabledState(true);
-                    await ShowMessageDialog("Đồng bộ thành công", $"Đã xác thực và đồng bộ thành công {folders.Count} thư mục hồ sơ.");
+                    await ShowMessageDialog("Đồng bộ thành công", $"Đã xác thực và đồng bộ thành công {totalMappedFolders} thư mục hồ sơ.");
                 }
                 // 5. Nếu KHÔNG có cấu hình Admin nhưng CÓ cấu hình User -> Tự động tính toán lại đường dẫn từ lịch sử
                 else if (hasUserConfig)
@@ -209,8 +240,24 @@ namespace TaskApp_WinUI3.Views
                         var updatedFolders = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
                         foreach (var pair in scannedFolders)
                         {
-                            string cleanedName = SanitizeFolderName(pair.Key);
-                            updatedFolders[pair.Key] = Path.Combine(localRootPath, cleanedName);
+                            string relativePath = pair.Value;
+                            if (!string.IsNullOrEmpty(oldLocalRoot) && pair.Value.StartsWith(oldLocalRoot, StringComparison.OrdinalIgnoreCase))
+                            {
+                                relativePath = pair.Value.Substring(oldLocalRoot.Length).TrimStart('\\', '/');
+                            }
+                            else
+                            {
+                                int index = pair.Value.IndexOf("Năm ", StringComparison.OrdinalIgnoreCase);
+                                if (index >= 0)
+                                {
+                                    relativePath = pair.Value.Substring(index);
+                                }
+                                else
+                                {
+                                    relativePath = SanitizeFolderName(pair.Key);
+                                }
+                            }
+                            updatedFolders[pair.Key] = Path.Combine(localRootPath, relativePath);
                         }
                         SettingsService.SaveScannedFolders(updatedFolders);
                         WeakReferenceMessenger.Default.Send(new FoldersUpdatedMessage(updatedFolders));
@@ -311,14 +358,35 @@ namespace TaskApp_WinUI3.Views
                 ProgressText.Text = "Đăng nhập thành công! Đang quét thử thư mục OneDrive...";
 
                 // 2. Kiểm thử gọi API quét thư mục
-                var folders = await graphService.GetChildFoldersAsync(accessToken, driveId, rootFolderId);
+                var topFolders = await graphService.GetChildFoldersAsync(accessToken, driveId, rootFolderId);
+                int totalMappedFolders = 0;
+
+                foreach (var folder in topFolders)
+                {
+                    if (folder.Name.Trim().StartsWith("năm ", StringComparison.OrdinalIgnoreCase))
+                    {
+                        try
+                        {
+                            var subFolders = await graphService.GetChildFoldersAsync(accessToken, driveId, folder.Id);
+                            totalMappedFolders += subFolders.Count;
+                        }
+                        catch (Exception ex)
+                        {
+                            System.Diagnostics.Debug.WriteLine($"[SettingsPage] Không thể quét thư mục con của {folder.Name}: {ex.Message}");
+                        }
+                    }
+                    else
+                    {
+                        totalMappedFolders++;
+                    }
+                }
 
                 // Mở khóa UI
                 SetControlsEnabledState(true);
 
                 // Thông báo thành công
                 await ShowMessageDialog("Kết nối thành công ✅", 
-                    $"Đã đăng nhập tài khoản và truy cập OneDrive thành công!\nQuét được {folders.Count} thư mục hồ sơ từ Cloud.");
+                    $"Đã đăng nhập tài khoản và truy cập OneDrive thành công!\nTổng cộng quét được {totalMappedFolders} thư mục hồ sơ từ Cloud.");
             }
             catch (Exception ex)
             {
