@@ -127,18 +127,22 @@ namespace TaskApp_WinUI3.Views
             string userEmail = UserEmailTextBox.Text.Trim();
             string localRootPath = LocalPathTextBox.Text.Trim();
 
-            // Kiểm tra các trường dữ liệu bắt buộc
-            if (string.IsNullOrEmpty(tenantId) || string.IsNullOrEmpty(clientId) ||
-                string.IsNullOrEmpty(driveId) || string.IsNullOrEmpty(rootFolderId) ||
-                string.IsNullOrEmpty(userEmail) || string.IsNullOrEmpty(localRootPath))
+            // Kiểm tra xem có cấu hình Admin và cấu hình User hay không
+            bool hasAdminConfig = !string.IsNullOrEmpty(tenantId) && !string.IsNullOrEmpty(clientId) &&
+                                  !string.IsNullOrEmpty(driveId) && !string.IsNullOrEmpty(rootFolderId);
+
+            bool hasUserConfig = !string.IsNullOrEmpty(userEmail) && !string.IsNullOrEmpty(localRootPath);
+
+            // Báo lỗi nếu không điền bất cứ tab nào
+            if (!hasAdminConfig && !hasUserConfig)
             {
-                await ShowMessageDialog("Thông báo", "Vui lòng nhập đầy đủ các trường thông tin cấu hình.");
+                await ShowMessageDialog("Thông báo", "Vui lòng nhập cấu hình Admin hoặc cấu hình User để thực hiện lưu.");
                 return;
             }
 
             // 2. Kích hoạt trạng thái loading (khóa UI)
             SetControlsEnabledState(false);
-            ProgressText.Text = "Đang xác thực tài khoản & Quét OneDrive...";
+            ProgressText.Text = "Đang lưu cấu hình...";
 
             try
             {
@@ -159,41 +163,62 @@ namespace TaskApp_WinUI3.Views
 
                 SettingsService.SaveSettings(admin, user);
 
-                // Buộc xóa Cache token cũ để thực hiện xác thực tươi (verify thông tin nhập mới)
-                SettingsService.ClearTokenCache();
-
-                // 4. Kết nối Microsoft Graph API và đồng bộ
-                var graphService = new GraphApiService();
-
-                // Lấy handle của ứng dụng để truyền cho popup Microsoft
-                IntPtr hWnd = GetWindowHandle();
-
-                // Lấy access token mới (có thể hiện popup đăng nhập)
-                string accessToken = await graphService.GetAccessTokenAsync(tenantId, clientId, hWnd);
-
-                // Quét danh sách thư mục con
-                var folders = await graphService.GetChildFoldersAsync(accessToken, driveId, rootFolderId);
-
-                // 5. Chuẩn hóa tên thư mục và tính toán đường dẫn local
-                var folderPaths = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
-                foreach (var folder in folders)
+                // 4. Nếu có cấu hình Admin -> Chạy đồng bộ OneDrive Cloud
+                if (hasAdminConfig)
                 {
-                    string cleanedName = SanitizeFolderName(folder.Name);
-                    string calculatedPath = Path.Combine(localRootPath, cleanedName);
+                    ProgressText.Text = "Đang xác thực & Quét OneDrive Cloud...";
                     
-                    // Lưu map: Tên thư mục gốc từ Cloud -> Đường dẫn cục bộ đã chuẩn hóa
-                    folderPaths[folder.Name] = calculatedPath;
+                    // Buộc xóa Cache token cũ để xác thực tươi
+                    SettingsService.ClearTokenCache();
+
+                    var graphService = new GraphApiService();
+                    IntPtr hWnd = GetWindowHandle();
+
+                    // Lấy access token mới (có thể hiện popup đăng nhập)
+                    string accessToken = await graphService.GetAccessTokenAsync(tenantId, clientId, hWnd);
+
+                    // Quét danh sách thư mục con
+                    var folders = await graphService.GetChildFoldersAsync(accessToken, driveId, rootFolderId);
+
+                    // Chuẩn hóa tên thư mục và tính toán đường dẫn local
+                    var folderPaths = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+                    foreach (var folder in folders)
+                    {
+                        string cleanedName = SanitizeFolderName(folder.Name);
+                        // Chỉ ghép đường dẫn nếu User đã thiết lập Local Root Path
+                        string calculatedPath = !string.IsNullOrEmpty(localRootPath)
+                            ? Path.Combine(localRootPath, cleanedName)
+                            : string.Empty;
+                        
+                        folderPaths[folder.Name] = calculatedPath;
+                    }
+
+                    // Lưu kết quả map và gửi tín hiệu đồng bộ cho MainPage/TaskListPage
+                    SettingsService.SaveScannedFolders(folderPaths);
+                    WeakReferenceMessenger.Default.Send(new FoldersUpdatedMessage(folderPaths));
+
+                    SetControlsEnabledState(true);
+                    await ShowMessageDialog("Đồng bộ thành công", $"Đã xác thực và đồng bộ thành công {folders.Count} thư mục hồ sơ.");
                 }
-
-                // 6. Lưu kết quả map và gửi tín hiệu đồng bộ cho MainPage/TaskListPage
-                SettingsService.SaveScannedFolders(folderPaths);
-                
-                // Gửi tin nhắn đồng bộ tức thì cho ViewModel
-                WeakReferenceMessenger.Default.Send(new FoldersUpdatedMessage(folderPaths));
-
-                // 7. Mở khóa UI và báo thành công
-                SetControlsEnabledState(true);
-                await ShowMessageDialog("Đồng bộ thành công", $"Đã xác thực và đồng bộ thành công {folders.Count} thư mục hồ sơ.");
+                // 5. Nếu KHÔNG có cấu hình Admin nhưng CÓ cấu hình User -> Tự động tính toán lại đường dẫn từ lịch sử
+                else if (hasUserConfig)
+                {
+                    var scannedFolders = SettingsService.GetScannedFolders();
+                    if (scannedFolders.Count > 0)
+                    {
+                        var updatedFolders = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+                        foreach (var pair in scannedFolders)
+                        {
+                            string cleanedName = SanitizeFolderName(pair.Key);
+                            updatedFolders[pair.Key] = Path.Combine(localRootPath, cleanedName);
+                        }
+                        SettingsService.SaveScannedFolders(updatedFolders);
+                        WeakReferenceMessenger.Default.Send(new FoldersUpdatedMessage(updatedFolders));
+                    }
+                    
+                    SetControlsEnabledState(true);
+                    await ShowMessageDialog("Thông báo", "Đã cập nhật đường dẫn thư mục cục bộ thành công.");
+                }
 
                 // Quay về trang danh sách
                 NavigateBack();
