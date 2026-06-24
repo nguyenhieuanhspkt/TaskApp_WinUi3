@@ -62,6 +62,11 @@ Tài liệu này tổng hợp các thay đổi đã thực hiện và hướng d
   * Tích hợp thêm nút bấm biểu tượng Thư mục (`&#xE8B7;`) và liên kết sự kiện Click của nút đó với hàm mở thư mục.
   * Thiết lập `ContextFlyout` trên viền của từng thẻ để hỗ trợ nhấn chuột phải hiển thị Menu thao tác nhanh. Đồng thời thêm MenuFlyout khi nhấp chuột trái vào nút `...` (More).
 
+### 8. Ghi nhớ Cache Admin & Ngăn chặn Ghi đè cấu hình trống
+* **[SettingsPage.xaml.cs](file:///d:/WinUI3/Views/SettingsPage.xaml.cs)**:
+  * Cải tiến `OnSaveClick` để gộp dữ liệu cấu hình thông minh: Nếu ô nhập trên giao diện bị để trống (chẳng hạn như khi User cập nhật thông tin mà không nhập lại tab Admin), hệ thống sẽ tự động giữ lại giá trị đã lưu trước đó thay vì ghi đè bằng chuỗi rỗng.
+  * Thiết lập luồng kiểm tra thay đổi (`isAdminModified`) và chỉ kích hoạt đồng bộ Cloud và hiện popup đăng nhập khi có sự thay đổi thực sự trong thông số Admin hoặc chưa từng có dữ liệu quét trước đó. Điều này giúp User sửa đổi đường dẫn cục bộ nhanh chóng mà không cần đăng nhập lại tài khoản Admin.
+
 ---
 
 ## Hướng dẫn Kiểm thử Thực tế (Manual Verification)
@@ -102,3 +107,9 @@ Bác vui lòng chạy ứng dụng WinUI 3 và kiểm tra các kịch bản sau:
    * Xác nhận xuất hiện nút bấm biểu tượng Thư mục bên cạnh nút `...`.
    * Khi nhấp vào nút biểu tượng Thư mục, hệ thống sẽ mở trực tiếp Windows Explorer đến đúng thư mục cục bộ tương ứng của gói thầu đó.
    * Nhấp chuột trái vào nút `...` hoặc nhấp chuột phải vào thẻ để hiển thị menu ngữ cảnh đầy đủ các chức năng (Mở thư mục OneDrive, Đánh dấu hoàn thành, Chỉnh sửa, Xóa).
+
+7. **Kiểm tra Ghi nhớ Cache Admin & Tránh ghi đè**:
+   * Điền đầy đủ thông tin Admin và User thành công.
+   * Vào lại trang Settings, xoá trắng toàn bộ tab Admin, chỉ sửa đổi nội dung tab User rồi bấm **Lưu & Đồng bộ**.
+   * Xác nhận ứng dụng lưu thành công mà không bắt buộc hiện popup đăng nhập lại.
+   * Vào lại trang Settings một lần nữa, xác nhận các thông tin tab Admin đã được tự động khôi phục và giữ nguyên đúng như bản lưu cũ trong cache cục bộ mà không bị mất hay bị ghi đè thành chuỗi rỗng.

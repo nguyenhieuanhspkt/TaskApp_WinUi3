@@ -118,14 +118,35 @@ namespace TaskApp_WinUI3.Views
         /// </summary>
         private async void OnSaveClick(object sender, RoutedEventArgs e)
         {
-            // 1. Thu thập dữ liệu nhập
-            string tenantId = TenantIdTextBox.Text.Trim();
-            string clientId = ClientIdTextBox.Text.Trim();
-            string driveId = DriveIdTextBox.Text.Trim();
-            string rootFolderId = RootFolderIdTextBox.Text.Trim();
+            // Lấy cấu hình cũ trước khi ghi đè để có thể cập nhật lại đường dẫn từ lịch sử và bảo toàn dữ liệu
+            var (oldAdmin, oldUser) = SettingsService.LoadSettings();
+            string oldLocalRoot = oldUser.LocalRootPath;
 
-            string userEmail = UserEmailTextBox.Text.Trim();
-            string localRootPath = LocalPathTextBox.Text.Trim();
+            // 1. Thu thập dữ liệu nhập
+            string inputTenantId = TenantIdTextBox.Text.Trim();
+            string inputClientId = ClientIdTextBox.Text.Trim();
+            string inputDriveId = DriveIdTextBox.Text.Trim();
+            string inputRootFolderId = RootFolderIdTextBox.Text.Trim();
+
+            string inputUserEmail = UserEmailTextBox.Text.Trim();
+            string inputLocalRootPath = LocalPathTextBox.Text.Trim();
+
+            // Xác định xem người dùng có thực sự thay đổi cấu hình Admin so với bản lưu cũ không
+            bool isAdminModified = !string.IsNullOrEmpty(inputTenantId) && (
+                inputTenantId != oldAdmin.TenantId ||
+                inputClientId != oldAdmin.ClientId ||
+                inputDriveId != oldAdmin.DriveId ||
+                inputRootFolderId != oldAdmin.RootFolderId
+            );
+
+            // Gộp cấu hình: Nếu để trống ô nhập trên giao diện thì giữ nguyên giá trị cũ đã lưu
+            string tenantId = string.IsNullOrEmpty(inputTenantId) ? oldAdmin.TenantId : inputTenantId;
+            string clientId = string.IsNullOrEmpty(inputClientId) ? oldAdmin.ClientId : inputClientId;
+            string driveId = string.IsNullOrEmpty(inputDriveId) ? oldAdmin.DriveId : inputDriveId;
+            string rootFolderId = string.IsNullOrEmpty(inputRootFolderId) ? oldAdmin.RootFolderId : inputRootFolderId;
+
+            string userEmail = string.IsNullOrEmpty(inputUserEmail) ? oldUser.UserEmail : inputUserEmail;
+            string localRootPath = string.IsNullOrEmpty(inputLocalRootPath) ? oldUser.LocalRootPath : inputLocalRootPath;
 
             // Kiểm tra xem có cấu hình Admin và cấu hình User hay không
             bool hasAdminConfig = !string.IsNullOrEmpty(tenantId) && !string.IsNullOrEmpty(clientId) &&
@@ -146,10 +167,6 @@ namespace TaskApp_WinUI3.Views
 
             try
             {
-                // Lấy cấu hình cũ trước khi ghi đè để có thể cập nhật lại đường dẫn từ lịch sử
-                var (oldAdmin, oldUser) = SettingsService.LoadSettings();
-                string oldLocalRoot = oldUser.LocalRootPath;
-
                 // 3. Lưu thông số cấu hình xuống bộ nhớ cục bộ
                 var admin = new AdminSettings
                 {
@@ -167,8 +184,11 @@ namespace TaskApp_WinUI3.Views
 
                 SettingsService.SaveSettings(admin, user);
 
-                // 4. Nếu có cấu hình Admin -> Chạy đồng bộ OneDrive Cloud
-                if (hasAdminConfig)
+                // 4. Nếu có cấu hình Admin và thực sự sửa đổi hoặc chưa có dữ liệu quét trước đó -> Chạy đồng bộ OneDrive Cloud
+                var scannedFolders = SettingsService.GetScannedFolders();
+                bool needCloudSync = hasAdminConfig && (isAdminModified || scannedFolders.Count == 0);
+
+                if (needCloudSync)
                 {
                     ProgressText.Text = "Đang xác thực & Quét OneDrive Cloud...";
                     
@@ -234,7 +254,6 @@ namespace TaskApp_WinUI3.Views
                 // 5. Nếu KHÔNG có cấu hình Admin nhưng CÓ cấu hình User -> Tự động tính toán lại đường dẫn từ lịch sử
                 else if (hasUserConfig)
                 {
-                    var scannedFolders = SettingsService.GetScannedFolders();
                     if (scannedFolders.Count > 0)
                     {
                         var updatedFolders = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
