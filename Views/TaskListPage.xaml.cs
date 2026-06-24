@@ -1,4 +1,4 @@
-﻿using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Navigation;
 using System;
@@ -76,6 +76,11 @@ namespace TaskApp_WinUI3.Views
             {
                 ViewModel.ApplyFilter(filterType);
             }
+        }
+
+        private void OnSettingsClick(object sender, RoutedEventArgs e)
+        {
+            this.Frame?.Navigate(typeof(SettingsPage));
         }
 
         // Helper lấy task từ ContextFlyout

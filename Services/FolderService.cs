@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Diagnostics;
 using System.IO;
 using TaskApp_WinUI3.Models; // Đảm bảo namespace này đúng với project của bạn
@@ -27,15 +27,32 @@ namespace TaskApp_WinUI3.Services
             }
 
             // 2. Lấy cấu hình và kết hợp đường dẫn
-            string? oneDriveRoot = ConfigLoader.GetPathForCurrentUser();
-            if (string.IsNullOrEmpty(oneDriveRoot))
+            string fullPath = string.Empty;
+
+            // Ưu tiên 1: Lấy trực tiếp từ thuộc tính CalculatedLocalPath của TaskItem
+            if (!string.IsNullOrEmpty(selectedTask.CalculatedLocalPath))
             {
-                Debug.WriteLine($"[ERROR] Không tìm thấy cấu hình đường dẫn cho user: {ConfigLoader.CurrentUser}");
-                return;
+                fullPath = selectedTask.CalculatedLocalPath;
+            }
+            // Ưu tiên 2: Truy vấn từ SettingsService theo tên Folder
+            else
+            {
+                fullPath = SettingsService.GetCalculatedPath(selectedTask.Folder);
             }
 
-            string yearStr = "Năm " + selectedTask.Year.ToString();
-            string fullPath = Path.Combine(oneDriveRoot, yearStr, selectedTask.Folder.TrimStart('\\', '/'));
+            // Ưu tiên 3 (Dự phòng): Nếu cả hai đều trống thì fallback về cơ chế cũ dùng ConfigLoader
+            if (string.IsNullOrEmpty(fullPath))
+            {
+                string? oneDriveRoot = ConfigLoader.GetPathForCurrentUser();
+                if (string.IsNullOrEmpty(oneDriveRoot))
+                {
+                    Debug.WriteLine($"[ERROR] Không tìm thấy cấu hình đường dẫn cho user: {ConfigLoader.CurrentUser}");
+                    return;
+                }
+
+                string yearStr = "Năm " + selectedTask.Year.ToString();
+                fullPath = Path.Combine(oneDriveRoot, yearStr, selectedTask.Folder.TrimStart('\\', '/'));
+            }
 
             // 3. Thực thi mở thư mục
             ExecuteOpenFolder(fullPath);

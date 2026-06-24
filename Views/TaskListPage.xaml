@@ -171,7 +171,8 @@
 
                         <Button Width="36"
                                 Height="36"
-                                CornerRadius="18">
+                                CornerRadius="18"
+                                Click="OnSettingsClick">
 
                             <FontIcon Glyph="&#xE713;"/>
 

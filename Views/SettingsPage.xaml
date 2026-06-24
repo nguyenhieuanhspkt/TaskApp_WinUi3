@@ -6,9 +6,122 @@
     xmlns:local="using:TaskApp_WinUI3.Views"
     xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
     xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
-    mc:Ignorable="d">
+    mc:Ignorable="d"
+    Background="{ThemeResource ApplicationPageBackgroundThemeBrush}">
 
     <Grid>
+        <!-- Bố cục chính -->
+        <Grid RowDefinitions="Auto,Auto,*,Auto" Padding="24">
+            
+            <!-- ROW 0: HEADER -->
+            <StackPanel Grid.Row="0" Orientation="Horizontal" Spacing="12" Margin="0,0,0,16">
+                <Button x:Name="BackButton" Click="OnBackClick" Width="36" Height="36" CornerRadius="18" Padding="0">
+                    <FontIcon Glyph="&#xE72B;" FontSize="14"/>
+                </Button>
+                <TextBlock Text="Cấu hình ứng dụng" FontSize="24" FontWeight="SemiBold" VerticalAlignment="Center"/>
+            </StackPanel>
 
+            <!-- ROW 1: TAB NAVIGATION -->
+            <NavigationView Grid.Row="1" x:Name="NavView" PaneDisplayMode="Top" IsBackButtonVisible="Collapsed" SelectionChanged="OnNavSelectionChanged" Margin="0,0,0,16">
+                <NavigationView.MenuItems>
+                    <NavigationViewItem x:Name="AdminTab" Content="Cấu hình Admin" Tag="admin" IsSelected="True">
+                        <NavigationViewItem.Icon>
+                            <FontIcon Glyph="&#xE776;" />
+                        </NavigationViewItem.Icon>
+                    </NavigationViewItem>
+                    <NavigationViewItem x:Name="UserTab" Content="Cấu hình User" Tag="user">
+                        <NavigationViewItem.Icon>
+                            <FontIcon Glyph="&#xE77B;" />
+                        </NavigationViewItem.Icon>
+                    </NavigationViewItem>
+                </NavigationView.MenuItems>
+            </NavigationView>
+
+            <!-- ROW 2: PANELS CONTENT -->
+            <Grid Grid.Row="2" Margin="0,8,0,16">
+                
+                <!-- ADMIN PANEL -->
+                <ScrollViewer x:Name="AdminPanel" Visibility="Visible" VerticalScrollBarVisibility="Auto">
+                    <StackPanel Spacing="16" MaxWidth="600" HorizontalAlignment="Left" Width="550">
+                        <Border Background="#FFFFFF" BorderBrush="#E5E5E5" BorderThickness="1" CornerRadius="8" Padding="20">
+                            <StackPanel Spacing="16">
+                                <TextBlock Text="Thông tin kết nối Microsoft Graph API" FontSize="16" FontWeight="SemiBold" Foreground="#333333"/>
+                                
+                                <StackPanel Spacing="6">
+                                    <TextBlock Text="Tenant ID (Mã định danh hệ thống)" FontSize="12" Foreground="#666666"/>
+                                    <TextBox x:Name="TenantIdTextBox" PlaceholderText="Nhập Tenant ID từ Azure Portal..."/>
+                                </StackPanel>
+
+                                <StackPanel Spacing="6">
+                                    <TextBlock Text="Client ID (Mã ứng dụng)" FontSize="12" Foreground="#666666"/>
+                                    <TextBox x:Name="ClientIdTextBox" PlaceholderText="Nhập Client ID (Application ID)..."/>
+                                </StackPanel>
+
+                                <StackPanel Spacing="6">
+                                    <TextBlock Text="OneDrive/SharePoint Drive ID" FontSize="12" Foreground="#666666"/>
+                                    <TextBox x:Name="DriveIdTextBox" PlaceholderText="Nhập Drive ID chứa thư mục làm việc..."/>
+                                </StackPanel>
+
+                                <StackPanel Spacing="6">
+                                    <TextBlock Text="Root Folder ID (Thư mục gốc Tổ Thẩm định)" FontSize="12" Foreground="#666666"/>
+                                    <TextBox x:Name="RootFolderIdTextBox" PlaceholderText="Nhập Folder ID của thư mục Tổ Thẩm định..."/>
+                                </StackPanel>
+
+                                <Button x:Name="TestConnectionButton" Click="OnTestConnectionClick" Margin="0,8,0,0" HorizontalAlignment="Right">
+                                    <StackPanel Orientation="Horizontal" Spacing="6">
+                                        <FontIcon Glyph="&#xE77B;" FontSize="14"/>
+                                        <TextBlock Text="Đăng nhập tài khoản"/>
+                                    </StackPanel>
+                                </Button>
+                            </StackPanel>
+                        </Border>
+                    </StackPanel>
+                </ScrollViewer>
+
+                <!-- USER PANEL -->
+                <ScrollViewer x:Name="UserPanel" Visibility="Collapsed" VerticalScrollBarVisibility="Auto">
+                    <StackPanel Spacing="16" MaxWidth="600" HorizontalAlignment="Left" Width="550">
+                        <Border Background="#FFFFFF" BorderBrush="#E5E5E5" BorderThickness="1" CornerRadius="8" Padding="20">
+                            <StackPanel Spacing="16">
+                                <TextBlock Text="Cấu hình tài khoản &amp; thư mục làm việc cục bộ" FontSize="16" FontWeight="SemiBold" Foreground="#333333"/>
+
+                                <StackPanel Spacing="6">
+                                    <TextBlock Text="User Email" FontSize="12" Foreground="#666666"/>
+                                    <TextBox x:Name="UserEmailTextBox" PlaceholderText="Nhập Email OneDrive của User (ví dụ: hieuna@evn.com.vn)..."/>
+                                </StackPanel>
+
+                                <StackPanel Spacing="6">
+                                    <TextBlock Text="Đường dẫn thư mục OneDrive cục bộ" FontSize="12" Foreground="#666666"/>
+                                    <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
+                                        <TextBox x:Name="LocalPathTextBox" PlaceholderText="D:\OneDrive - EVN\Tổ Thẩm định..."/>
+                                        <Button Grid.Column="1" x:Name="BrowseFolderButton" Click="OnBrowseFolderClick" Height="32">
+                                            <StackPanel Orientation="Horizontal" Spacing="6">
+                                                <FontIcon Glyph="&#xED25;" FontSize="14"/>
+                                                <TextBlock Text="Duyệt..."/>
+                                            </StackPanel>
+                                        </Button>
+                                    </Grid>
+                                </StackPanel>
+                            </StackPanel>
+                        </Border>
+                    </StackPanel>
+                </ScrollViewer>
+                
+            </Grid>
+
+            <!-- ROW 3: ACTIONS BUTTONS -->
+            <StackPanel Grid.Row="3" Orientation="Horizontal" HorizontalAlignment="Right" Spacing="12">
+                <Button x:Name="CancelButton" Click="OnCancelClick" Content="Hủy" Width="100"/>
+                <Button x:Name="SaveButton" Click="OnSaveClick" Content="Lưu &amp; Đồng bộ" Width="150" Background="#0078D4" Foreground="White" FontWeight="SemiBold"/>
+            </StackPanel>
+        </Grid>
+
+        <!-- PROGRESS RING OVERLAY (Khóa màn hình khi đang đồng bộ) -->
+        <Grid x:Name="ProgressOverlay" Background="#80FFFFFF" Visibility="Collapsed">
+            <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center" Spacing="16">
+                <ProgressRing x:Name="LoadingRing" Width="50" Height="50" IsActive="False"/>
+                <TextBlock x:Name="ProgressText" Text="Đang xác thực &amp; đồng bộ dữ liệu OneDrive..." FontSize="14" FontWeight="Medium" HorizontalAlignment="Center"/>
+            </StackPanel>
+        </Grid>
     </Grid>
 </Page>

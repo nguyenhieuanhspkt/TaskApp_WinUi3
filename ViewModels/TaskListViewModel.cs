@@ -1,4 +1,5 @@
-﻿using CommunityToolkit.Mvvm.Input;
+using CommunityToolkit.Mvvm.Input;
+using CommunityToolkit.Mvvm.Messaging;
 using System;
 using System.Collections.Generic;
 using System.Collections.ObjectModel;
@@ -7,6 +8,8 @@ using System.Threading.Tasks;
 using System.Windows.Input;
 using TaskApp_WinUI3.Models;
 using TaskApp_WinUI3.Services;
+using TaskApp_WinUI3.Messages;
+using TaskApp_WinUI3.Helpers;
 
 namespace TaskApp_WinUI3.ViewModels
 {
@@ -30,6 +33,12 @@ namespace TaskApp_WinUI3.ViewModels
                 if (task != null)
                     FolderService.OpenOneDriveFolder(task);
             });
+
+            // Đăng ký nhận tin nhắn cập nhật thư mục từ SettingsPage
+            WeakReferenceMessenger.Default.Register<FoldersUpdatedMessage>(this, (r, m) =>
+            {
+                UpdateTaskPaths(m.Value);
+            });
         }
 
         public async Task LoadTasksAsync()
@@ -39,6 +48,9 @@ namespace TaskApp_WinUI3.ViewModels
                 var data = await _apiService.GetTasksAsync();
                 AllTasks = new List<TaskItem>(data ?? new List<TaskItem>());
                 ApplyFilter("all");
+
+                // Tự động gán đường dẫn pre-calculated khi load xong
+                UpdateTaskPaths(SettingsService.GetScannedFolders());
             }
             catch (Exception ex)
             {
@@ -67,6 +79,54 @@ namespace TaskApp_WinUI3.ViewModels
         public void OpenOneDriveFolder(TaskItem task)
         {
             FolderService.OpenOneDriveFolder(task);
+        }
+
+        /// <summary>
+        /// Thực hiện lọc và cập nhật đường dẫn cục bộ CalculatedLocalPath cho từng TaskItem
+        /// </summary>
+        public void UpdateTaskPaths(Dictionary<string, string> folderMappings)
+        {
+            var (admin, userSettings) = SettingsService.LoadSettings();
+            string localRoot = userSettings.LocalRootPath;
+            string userEmail = userSettings.UserEmail;
+            string currentUser = ConfigLoader.CurrentUser;
+
+            // 1. Cập nhật AllTasks
+            foreach (var task in AllTasks)
+            {
+                // Kiểm tra điều kiện sở hữu/hiển thị:
+                // Đối chiếu Author của Task với tên User (đăng nhập) hoặc Email
+                bool isOwner = string.Equals(task.Author, currentUser, StringComparison.OrdinalIgnoreCase) ||
+                               (!string.IsNullOrEmpty(userEmail) && userEmail.StartsWith(task.Author, StringComparison.OrdinalIgnoreCase)) ||
+                               (!string.IsNullOrEmpty(userEmail) && userEmail.Contains(task.Author, StringComparison.OrdinalIgnoreCase));
+
+                if (isOwner)
+                {
+                    if (folderMappings.TryGetValue(task.Folder, out string? calculatedPath) && !string.IsNullOrEmpty(calculatedPath))
+                    {
+                        task.CalculatedLocalPath = calculatedPath;
+                    }
+                    else if (!string.IsNullOrEmpty(localRoot))
+                    {
+                        // Dự phòng ghép thủ công
+                        task.CalculatedLocalPath = System.IO.Path.Combine(localRoot, task.Folder);
+                    }
+                }
+                else
+                {
+                    task.CalculatedLocalPath = string.Empty; // Reset nếu không thuộc quyền
+                }
+            }
+
+            // 2. Đồng bộ các Task đang hiển thị trên UI (ObservableCollection)
+            foreach (var task in Tasks)
+            {
+                var matchingTask = AllTasks.FirstOrDefault(t => t.Id == task.Id && t.Year == task.Year);
+                if (matchingTask != null)
+                {
+                    task.CalculatedLocalPath = matchingTask.CalculatedLocalPath;
+                }
+            }
         }
     }
 }

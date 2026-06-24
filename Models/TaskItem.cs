@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.Text.Json.Serialization;
 
@@ -49,5 +49,8 @@ namespace TaskApp_WinUI3.Models
         // Thay new() bằng [] để sửa lỗi dòng 49
         [JsonPropertyName("final_report")]
         public Dictionary<string, string> FinalReport { get; set; } = [];
+
+        [JsonIgnore]
+        public string CalculatedLocalPath { get; set; } = string.Empty;
     }
 }
