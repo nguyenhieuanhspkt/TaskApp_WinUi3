@@ -52,5 +52,14 @@ namespace TaskApp_WinUI3.Models
 
         [JsonIgnore]
         public string CalculatedLocalPath { get; set; } = string.Empty;
+
+        [JsonIgnore]
+        public string StatusText => Status switch
+        {
+            "doing" => "Đang xử lý",
+            "sent" => "Đã gửi",
+            "done" => "Hoàn thành",
+            _ => Status
+        };
     }
 }

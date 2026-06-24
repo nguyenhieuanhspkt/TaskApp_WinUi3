@@ -83,6 +83,14 @@ namespace TaskApp_WinUI3.Views
             this.Frame?.Navigate(typeof(SettingsPage));
         }
 
+        private void OnOpenFolderClick(object sender, RoutedEventArgs e)
+        {
+            if (sender is Button button && button.DataContext is TaskItem task)
+            {
+                ViewModel.OpenOneDriveFolder(task);
+            }
+        }
+
         // Helper lấy task từ ContextFlyout
         private TaskItem? GetSelectedTaskFromMenu(object sender)
         {

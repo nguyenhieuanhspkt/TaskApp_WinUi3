@@ -53,6 +53,15 @@ Tài liệu này tổng hợp các thay đổi đã thực hiện và hướng d
   * Ghép đường dẫn cục bộ hoàn chỉnh dạng `[LocalRootPath] \ Năm [Year] \ [Tên thư mục gói thầu]` và lưu vào ánh xạ cấu hình.
   * Cải tiến logic cập nhật cấu hình User (khi không điền Admin): Tự động phát hiện cấu hình thư mục cũ để chuyển đổi chính xác phần đường dẫn tương đối (bao gồm cả thư mục năm) sang thư mục gốc cục bộ mới mà không bị mất cấu trúc thư mục năm.
 
+### 7. Hiển thị thông tin Tác giả và Nút mở thư mục OneDrive
+* **[TaskItem.cs](file:///d:/WinUI3/Models/TaskItem.cs)**: Bổ sung thuộc tính `StatusText` tự động chuyển đổi mã trạng thái (`doing`, `sent`, `done`) sang tiếng Việt trực quan.
+* **[TaskListPage.xaml.cs](file:///d:/WinUI3/Views/TaskListPage.xaml.cs)**: Bổ sung phương thức sự kiện `OnOpenFolderClick` để kích hoạt mở thư mục cục bộ của gói thầu khi người dùng nhấn nút biểu tượng thư mục.
+* **[TaskListPage.xaml](file:///d:/WinUI3/Views/TaskListPage.xaml)**:
+  * Loại bỏ các giá trị tĩnh (Mock data) của các nhãn trên thẻ Task, chuyển sang liên kết dữ liệu động bằng `x:Bind` (như `Category`, `GroupId`, `StartDate`, `Deadline`, `Author`, và `StatusText`).
+  * Bổ sung StackPanel chứa thông tin tác giả/người thực hiện với icon `&#xE77B;` (User) bên cạnh Ngày tháng và Hạn chót.
+  * Tích hợp thêm nút bấm biểu tượng Thư mục (`&#xE8B7;`) và liên kết sự kiện Click của nút đó với hàm mở thư mục.
+  * Thiết lập `ContextFlyout` trên viền của từng thẻ để hỗ trợ nhấn chuột phải hiển thị Menu thao tác nhanh. Đồng thời thêm MenuFlyout khi nhấp chuột trái vào nút `...` (More).
+
 ---
 
 ## Hướng dẫn Kiểm thử Thực tế (Manual Verification)
@@ -87,3 +96,9 @@ Bác vui lòng chạy ứng dụng WinUI 3 và kiểm tra các kịch bản sau:
    * Quay lại màn hình chính của ứng dụng.
    * Nhấn chuột phải hoặc chọn mở thư mục của một gói thầu thuộc Năm 2026.
    * Xác nhận thư mục được mở trên Windows Explorer đúng cấu trúc thư mục con có thư mục năm ở giữa, ví dụ: `D:\onedrive_hieuna\OneDrive - EVN\Tổ Thẩm định\Năm 2026\Thẩm định 1_hieuna_3`.
+
+6. **Kiểm tra Hiển thị Tác giả & Nút thư mục nhanh**:
+   * Trên danh sách thẻ hồ sơ, xác nhận thông tin Tác giả (Author) hiển thị rõ ràng bên cạnh ngày bắt đầu và hạn chót.
+   * Xác nhận xuất hiện nút bấm biểu tượng Thư mục bên cạnh nút `...`.
+   * Khi nhấp vào nút biểu tượng Thư mục, hệ thống sẽ mở trực tiếp Windows Explorer đến đúng thư mục cục bộ tương ứng của gói thầu đó.
+   * Nhấp chuột trái vào nút `...` hoặc nhấp chuột phải vào thẻ để hiển thị menu ngữ cảnh đầy đủ các chức năng (Mở thư mục OneDrive, Đánh dấu hoàn thành, Chỉnh sửa, Xóa).

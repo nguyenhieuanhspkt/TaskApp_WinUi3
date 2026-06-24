@@ -362,6 +362,14 @@
                                         BorderThickness="1"
                                         CornerRadius="18"
                                         Padding="22">
+                                    <Border.ContextFlyout>
+                                        <MenuFlyout>
+                                            <MenuFlyoutItem Text="Mở thư mục OneDrive" Click="OnMenuOpenFolderClick" Icon="Folder"/>
+                                            <MenuFlyoutItem Text="Đánh dấu Hoàn thành" Click="OnMenuStatusXongClick" Icon="Accept"/>
+                                            <MenuFlyoutItem Text="Chỉnh sửa" Click="OnMenuEditTaskClick" Icon="Edit"/>
+                                            <MenuFlyoutItem Text="Xóa" Click="OnMenuDeleteTaskClick" Icon="Delete"/>
+                                        </MenuFlyout>
+                                    </Border.ContextFlyout>
 
                                     <Grid ColumnDefinitions="*,Auto">
 
@@ -376,14 +384,14 @@
                                                         CornerRadius="999"
                                                         Padding="10,4">
 
-                                                    <TextBlock Text="ĐẦU THẦU"
+                                                    <TextBlock Text="{x:Bind Category}"
                                                                FontSize="11"
                                                                FontWeight="SemiBold"
                                                                Foreground="#1D4ED8"/>
 
                                                 </Border>
 
-                                                <TextBlock Text="NH2026-VT03"
+                                                <TextBlock Text="{x:Bind GroupId}"
                                                            Foreground="#666666"
                                                            VerticalAlignment="Center"/>
 
@@ -406,7 +414,7 @@
                                                               FontSize="12"
                                                               Foreground="#888888"/>
 
-                                                    <TextBlock Text="02/03/2026"
+                                                    <TextBlock Text="{x:Bind StartDate}"
                                                                FontSize="12"
                                                                Foreground="#666666"/>
 
@@ -419,10 +427,23 @@
                                                               FontSize="12"
                                                               Foreground="#E81123"/>
 
-                                                    <TextBlock Text="Deadline: 15/03"
+                                                    <TextBlock Text="{x:Bind Deadline}"
                                                                FontSize="12"
                                                                Foreground="#E81123"
                                                                FontWeight="SemiBold"/>
+
+                                                </StackPanel>
+
+                                                <StackPanel Orientation="Horizontal"
+                                                            Spacing="6">
+
+                                                    <FontIcon Glyph="&#xE77B;"
+                                                              FontSize="12"
+                                                              Foreground="#888888"/>
+
+                                                    <TextBlock Text="{x:Bind Author}"
+                                                               FontSize="12"
+                                                               Foreground="#666666"/>
 
                                                 </StackPanel>
 
@@ -447,7 +468,7 @@
                                                              Height="8"
                                                              Fill="#22C55E"/>
 
-                                                    <TextBlock Text="Đang xử lý"
+                                                    <TextBlock Text="{x:Bind StatusText}"
                                                                FontSize="12"
                                                                FontWeight="SemiBold"
                                                                Foreground="#15803D"/>
@@ -457,13 +478,38 @@
                                             </Border>
 
                                             <!-- ACTION -->
-                                            <Button Width="40"
-                                                    Height="40"
-                                                    CornerRadius="12">
+                                            <StackPanel Orientation="Horizontal"
+                                                        Spacing="8">
 
-                                                <FontIcon Glyph="&#xE712;"/>
+                                                <!-- FOLDER BUTTON -->
+                                                <Button Width="40"
+                                                        Height="40"
+                                                        CornerRadius="12"
+                                                        ToolTipService.ToolTip="Mở thư mục OneDrive"
+                                                        Click="OnOpenFolderClick">
 
-                                            </Button>
+                                                    <FontIcon Glyph="&#xE8B7;"/>
+
+                                                </Button>
+
+                                                <!-- MORE BUTTON -->
+                                                <Button Width="40"
+                                                        Height="40"
+                                                        CornerRadius="12">
+
+                                                    <FontIcon Glyph="&#xE712;"/>
+                                                    <Button.Flyout>
+                                                        <MenuFlyout>
+                                                            <MenuFlyoutItem Text="Mở thư mục OneDrive" Click="OnMenuOpenFolderClick" Icon="Folder"/>
+                                                            <MenuFlyoutItem Text="Đánh dấu Hoàn thành" Click="OnMenuStatusXongClick" Icon="Accept"/>
+                                                            <MenuFlyoutItem Text="Chỉnh sửa" Click="OnMenuEditTaskClick" Icon="Edit"/>
+                                                            <MenuFlyoutItem Text="Xóa" Click="OnMenuDeleteTaskClick" Icon="Delete"/>
+                                                        </MenuFlyout>
+                                                    </Button.Flyout>
+
+                                                </Button>
+
+                                            </StackPanel>
 
                                         </StackPanel>
 
