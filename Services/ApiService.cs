@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using System.Linq;
 using System.Net.Http;
 using System.Net.Http.Json;
 using System.Text.Json;
@@ -23,201 +24,144 @@ namespace TaskApp_WinUI3.Services
         }
 
         /// <summary>
-        /// Hàm nạp toàn bộ dữ liệu gói thầu Tổ Thẩm Định từ SharePoint List (nếu Online) hoặc từ File JSON cục bộ (nếu Offline)
+        /// Hàm nạp toàn bộ dữ liệu gói thầu Tổ Thẩm Định từ File JSON cục bộ (mô hình OneDrive tasks.json)
         /// </summary>
-        public async Task<List<TaskItem>> GetTasksAsync()
+        public Task<List<TaskItem>> GetTasksAsync()
         {
-            // 1. Thử nạp trực tiếp từ SharePoint List qua Graph API (Online)
-            try
-            {
-                var (admin, _) = SettingsService.LoadSettings();
-                string tenantId = admin.TenantId;
-                string clientId = admin.ClientId;
-                string siteId = admin.SiteId;
-                string listId = admin.ListId;
-
-                if (!string.IsNullOrEmpty(clientId) && !string.IsNullOrEmpty(siteId) && !string.IsNullOrEmpty(listId))
-                {
-                    var graphService = new GraphApiService();
-                    string? accessToken = await graphService.GetAccessTokenSilentAsync(tenantId, clientId);
-                    if (!string.IsNullOrEmpty(accessToken))
-                    {
-                        var sharePointService = new SharePointListService();
-                        var listTasks = await sharePointService.GetListItemsAsync(accessToken, siteId, listId);
-                        if (listTasks != null)
-                        {
-                            IsOffline = false;
-                            System.Diagnostics.Debug.WriteLine($"[ApiService] Nạp dữ liệu thành công từ SharePoint List ({listTasks.Count} hồ sơ).");
-                            
-                            // Sắp xếp danh sách (Năm giảm dần, ID giảm dần)
-                            listTasks.Sort((a, b) =>
-                            {
-                                int yearCompare = b.Year.CompareTo(a.Year);
-                                if (yearCompare != 0) return yearCompare;
-                                return b.Id.CompareTo(a.Id);
-                            });
-                            return listTasks;
-                        }
-                    }
-                }
-            }
-            catch (Exception ex)
-            {
-                System.Diagnostics.Debug.WriteLine($"[ApiService] Lỗi nạp dữ liệu từ SharePoint List: {ex.Message}");
-            }
-
-            // 2. Fallback: Nạp cục bộ từ máy tính (Offline)
-            System.Diagnostics.Debug.WriteLine("[ApiService] Không có kết nối Cloud/SharePoint. Chuyển sang chế độ Offline (Nạp JSON cục bộ)...");
-            IsOffline = true;
-            return LoadTasksFromLocalJson();
+            IsOffline = false; // Luôn coi là online với OneDrive Local để app chạy bình thường
+            return Task.FromResult(LoadTasksFromLocalJson());
         }
 
         /// <summary>
-        /// Tạo mới Task trên SharePoint List (nếu online).
+        /// Tạo mới Task trực tiếp ghi vào tệp tasks.json cục bộ của năm tương ứng.
         /// </summary>
         public async Task<bool> CreateTaskAsync(TaskItem task)
         {
             try
             {
-                var (admin, _) = SettingsService.LoadSettings();
-                string tenantId = admin.TenantId;
-                string clientId = admin.ClientId;
-                string siteId = admin.SiteId;
-                string listId = admin.ListId;
+                string? oneDriveRoot = GetOneDriveRootPath();
+                if (string.IsNullOrEmpty(oneDriveRoot)) return false;
 
-                if (!string.IsNullOrEmpty(clientId) && !string.IsNullOrEmpty(siteId) && !string.IsNullOrEmpty(listId))
+                // 1. Nạp danh sách active tasks hiện hành (không tính tasks_legacy.json)
+                var activeTasks = new List<TaskItem>();
+                int[] years = { 2025, 2026 };
+                foreach (int y in years)
                 {
-                    var graphService = new GraphApiService();
-                    string? accessToken = await graphService.GetAccessTokenSilentAsync(tenantId, clientId);
-                    if (!string.IsNullOrEmpty(accessToken))
-                    {
-                        var sharePointService = new SharePointListService();
-                        string? newItemId = await sharePointService.AddListItemAsync(accessToken, siteId, listId, task);
-                        if (!string.IsNullOrEmpty(newItemId))
-                        {
-                            task.SharePointItemId = newItemId;
-                            if (int.TryParse(newItemId, out int idVal))
-                            {
-                                task.Id = idVal;
-                            }
-                            IsOffline = false;
-                            return true;
-                        }
-                    }
+                    string jsonPath = Path.Combine(oneDriveRoot, $"Năm {y}", "TaskApp", "tasks.json");
+                    LoadTasksFromFile(jsonPath, y, activeTasks);
                 }
+
+                // 2. Tìm ID lớn nhất của năm hiện tại trong activeTasks để tăng liên tục tự động
+                int nextId = 1;
+                var yearTasks = activeTasks.Where(t => t.Year == task.Year);
+                if (yearTasks.Any())
+                {
+                    nextId = yearTasks.Max(t => t.Id) + 1;
+                }
+                task.Id = nextId;
+
+                // 3. Thêm task mới vào danh sách
+                activeTasks.Add(task);
+
+                // 4. Lưu lại vào file tasks.json tương ứng của năm
+                bool success = await SaveTasksOfYearAsync(task.Year, activeTasks);
+                return success;
             }
             catch (Exception ex)
             {
-                System.Diagnostics.Debug.WriteLine($"[ApiService] Lỗi tạo Task trên SharePoint: {ex.Message}");
+                System.Diagnostics.Debug.WriteLine($"[ApiService] Lỗi tạo Task cục bộ: {ex.Message}");
+                return false;
             }
-
-            IsOffline = true;
-            return false;
         }
 
         /// <summary>
-        /// Cập nhật Task trên SharePoint List (nếu online).
+        /// Cập nhật Task trực tiếp ghi đè vào tệp tasks.json cục bộ.
         /// </summary>
         public async Task<bool> UpdateTaskAsync(TaskItem task)
         {
             try
             {
-                var (admin, _) = SettingsService.LoadSettings();
-                string tenantId = admin.TenantId;
-                string clientId = admin.ClientId;
-                string siteId = admin.SiteId;
-                string listId = admin.ListId;
+                string? oneDriveRoot = GetOneDriveRootPath();
+                if (string.IsNullOrEmpty(oneDriveRoot)) return false;
 
-                if (!string.IsNullOrEmpty(clientId) && !string.IsNullOrEmpty(siteId) && !string.IsNullOrEmpty(listId) && !string.IsNullOrEmpty(task.SharePointItemId))
+                var activeTasks = new List<TaskItem>();
+                int[] years = { 2025, 2026 };
+                foreach (int y in years)
                 {
-                    var graphService = new GraphApiService();
-                    string? accessToken = await graphService.GetAccessTokenSilentAsync(tenantId, clientId);
-                    if (!string.IsNullOrEmpty(accessToken))
-                    {
-                        var sharePointService = new SharePointListService();
-                        bool success = await sharePointService.UpdateListItemAsync(accessToken, siteId, listId, task.SharePointItemId, task);
-                        if (success)
-                        {
-                            IsOffline = false;
-                            return true;
-                        }
-                    }
+                    string jsonPath = Path.Combine(oneDriveRoot, $"Năm {y}", "TaskApp", "tasks.json");
+                    LoadTasksFromFile(jsonPath, y, activeTasks);
                 }
+
+                var match = activeTasks.FirstOrDefault(t => t.Id == task.Id && t.Year == task.Year);
+                if (match != null)
+                {
+                    match.Title = task.Title;
+                    match.Category = task.Category;
+                    match.Folder = task.Folder;
+                    match.Status = task.Status;
+                    match.GroupId = task.GroupId;
+                    match.StartDate = task.StartDate;
+                    match.DueDate = task.DueDate;
+                    match.Deadline = task.Deadline;
+                    match.PendingReason = task.PendingReason;
+                    match.History = task.History;
+                    match.FinalReport = task.FinalReport;
+
+                    bool success = await SaveTasksOfYearAsync(task.Year, activeTasks);
+                    return success;
+                }
+                return false;
             }
             catch (Exception ex)
             {
-                System.Diagnostics.Debug.WriteLine($"[ApiService] Lỗi cập nhật Task trên SharePoint: {ex.Message}");
+                System.Diagnostics.Debug.WriteLine($"[ApiService] Lỗi cập nhật Task cục bộ: {ex.Message}");
+                return false;
             }
-
-            IsOffline = true;
-            return false;
         }
 
         /// <summary>
-        /// Xóa Task trên SharePoint List (nếu online).
+        /// Xóa Task trực tiếp bằng cách xóa khỏi tệp tasks.json cục bộ.
         /// </summary>
         public async Task<bool> DeleteTaskAsync(TaskItem task)
         {
             try
             {
-                var (admin, _) = SettingsService.LoadSettings();
-                string tenantId = admin.TenantId;
-                string clientId = admin.ClientId;
-                string siteId = admin.SiteId;
-                string listId = admin.ListId;
+                string? oneDriveRoot = GetOneDriveRootPath();
+                if (string.IsNullOrEmpty(oneDriveRoot)) return false;
 
-                if (!string.IsNullOrEmpty(clientId) && !string.IsNullOrEmpty(siteId) && !string.IsNullOrEmpty(listId) && !string.IsNullOrEmpty(task.SharePointItemId))
+                var activeTasks = new List<TaskItem>();
+                int[] years = { 2025, 2026 };
+                foreach (int y in years)
                 {
-                    var graphService = new GraphApiService();
-                    string? accessToken = await graphService.GetAccessTokenSilentAsync(tenantId, clientId);
-                    if (!string.IsNullOrEmpty(accessToken))
-                    {
-                        var sharePointService = new SharePointListService();
-                        bool success = await sharePointService.DeleteListItemAsync(accessToken, siteId, listId, task.SharePointItemId);
-                        if (success)
-                        {
-                            IsOffline = false;
-                            return true;
-                        }
-                    }
+                    string jsonPath = Path.Combine(oneDriveRoot, $"Năm {y}", "TaskApp", "tasks.json");
+                    LoadTasksFromFile(jsonPath, y, activeTasks);
                 }
+
+                var match = activeTasks.FirstOrDefault(t => t.Id == task.Id && t.Year == task.Year);
+                if (match != null)
+                {
+                    activeTasks.Remove(match);
+                    bool success = await SaveTasksOfYearAsync(task.Year, activeTasks);
+                    return success;
+                }
+                return false;
             }
             catch (Exception ex)
             {
-                System.Diagnostics.Debug.WriteLine($"[ApiService] Lỗi xóa Task trên SharePoint: {ex.Message}");
+                System.Diagnostics.Debug.WriteLine($"[ApiService] Lỗi xóa Task cục bộ: {ex.Message}");
+                return false;
             }
-
-            IsOffline = true;
-            return false;
         }
 
         /// <summary>
-        /// Đọc trực tiếp các file tasks.json cục bộ và merge dữ liệu (Offline Mode)
+        /// Đọc trực tiếp các file tasks.json và tasks_legacy.json cục bộ và merge dữ liệu hiển thị
         /// </summary>
         private List<TaskItem> LoadTasksFromLocalJson()
         {
             var allTasks = new List<TaskItem>();
             try
             {
-                string? oneDriveRoot = null;
-
-                // 1. Thử lấy đường dẫn cục bộ từ SettingsService trước
-                try
-                {
-                    var (_, userSettings) = SettingsService.LoadSettings();
-                    if (!string.IsNullOrEmpty(userSettings.LocalRootPath) && Directory.Exists(userSettings.LocalRootPath))
-                    {
-                        oneDriveRoot = userSettings.LocalRootPath;
-                    }
-                }
-                catch { }
-
-                // 2. Nếu trống hoặc không tồn tại, fallback lấy từ ConfigLoader
-                if (string.IsNullOrEmpty(oneDriveRoot))
-                {
-                    oneDriveRoot = ConfigLoader.GetPathForCurrentUser();
-                }
-
+                string? oneDriveRoot = GetOneDriveRootPath();
                 if (string.IsNullOrEmpty(oneDriveRoot) || !Directory.Exists(oneDriveRoot))
                 {
                     System.Diagnostics.Debug.WriteLine("[Offline Mode] Không tìm thấy đường dẫn OneDrive cục bộ hợp lệ để load JSON.");
@@ -228,43 +172,16 @@ namespace TaskApp_WinUI3.Services
                 int[] years = { 2025, 2026 };
                 foreach (int year in years)
                 {
+                    // 1. Quét file tasks.json (công việc hiện hành)
                     string jsonPath = Path.Combine(oneDriveRoot, $"Năm {year}", "TaskApp", "tasks.json");
-                    if (File.Exists(jsonPath))
-                    {
-                        try
-                        {
-                            System.Diagnostics.Debug.WriteLine($"[Offline Mode] Đang tải file JSON: {jsonPath}");
-                            string jsonString = File.ReadAllText(jsonPath);
-                            
-                            var options = new JsonSerializerOptions 
-                            { 
-                                PropertyNameCaseInsensitive = true,
-                                NumberHandling = System.Text.Json.Serialization.JsonNumberHandling.AllowReadingFromString
-                            };
-                            var tasks = JsonSerializer.Deserialize<List<TaskItem>>(jsonString, options);
-                            
-                            if (tasks != null)
-                            {
-                                foreach (var t in tasks)
-                                {
-                                    // Đảm bảo trường Year được gán chuẩn nếu file JSON thiếu
-                                    if (t.Year == 0) t.Year = year;
-                                }
-                                allTasks.AddRange(tasks);
-                            }
-                        }
-                        catch (Exception fileEx)
-                        {
-                            System.Diagnostics.Debug.WriteLine($"[Offline Mode] Lỗi đọc file JSON năm {year}: {fileEx.Message}");
-                        }
-                    }
-                    else
-                    {
-                        System.Diagnostics.Debug.WriteLine($"[Offline Mode] Không tìm thấy file JSON tại: {jsonPath}");
-                    }
+                    LoadTasksFromFile(jsonPath, year, allTasks);
+
+                    // 2. Quét file tasks_legacy.json (công việc lịch sử)
+                    string legacyJsonPath = Path.Combine(oneDriveRoot, $"Năm {year}", "TaskApp", "tasks_legacy.json");
+                    LoadTasksFromFile(legacyJsonPath, year, allTasks);
                 }
 
-                // Sắp xếp danh sách giống cơ chế của Backend (Năm giảm dần, ID giảm dần)
+                // Sắp xếp danh sách giống cơ chế cũ (Năm giảm dần, ID giảm dần)
                 allTasks.Sort((a, b) =>
                 {
                     int yearCompare = b.Year.CompareTo(a.Year);
@@ -280,6 +197,118 @@ namespace TaskApp_WinUI3.Services
             }
 
             return allTasks;
+        }
+
+        /// <summary>
+        /// Đọc và giải tuần tự dữ liệu từ một file JSON cụ thể, xử lý ép kiểu số an toàn
+        /// </summary>
+        private void LoadTasksFromFile(string jsonPath, int year, List<TaskItem> allTasks)
+        {
+            if (File.Exists(jsonPath))
+            {
+                try
+                {
+                    System.Diagnostics.Debug.WriteLine($"[Offline Mode] Đang tải file JSON: {jsonPath}");
+                    string jsonString = File.ReadAllText(jsonPath);
+                    
+                    var options = new JsonSerializerOptions 
+                    { 
+                        PropertyNameCaseInsensitive = true,
+                        NumberHandling = System.Text.Json.Serialization.JsonNumberHandling.AllowReadingFromString
+                    };
+                    var tasks = JsonSerializer.Deserialize<List<TaskItem>>(jsonString, options);
+                    
+                    if (tasks != null)
+                    {
+                        foreach (var t in tasks)
+                        {
+                            if (t.Year == 0) t.Year = year;
+                            // Đảm bảo không nạp trùng ID và Year
+                            if (!allTasks.Any(existing => existing.Id == t.Id && existing.Year == t.Year))
+                            {
+                                allTasks.Add(t);
+                            }
+                        }
+                    }
+                }
+                catch (Exception fileEx)
+                {
+                    System.Diagnostics.Debug.WriteLine($"[Offline Mode] Lỗi đọc file JSON {jsonPath}: {fileEx.Message}");
+                }
+            }
+        }
+
+        /// <summary>
+        /// Lưu trữ danh sách tasks thuộc về một năm cụ thể xuống file tasks.json tương ứng
+        /// </summary>
+        private async Task<bool> SaveTasksOfYearAsync(int year, List<TaskItem> allTasks)
+        {
+            try
+            {
+                string? oneDriveRoot = GetOneDriveRootPath();
+                if (string.IsNullOrEmpty(oneDriveRoot) || !Directory.Exists(oneDriveRoot))
+                {
+                    return false;
+                }
+
+                string taskAppDir = Path.Combine(oneDriveRoot, $"Năm {year}", "TaskApp");
+                if (!Directory.Exists(taskAppDir))
+                {
+                    Directory.CreateDirectory(taskAppDir);
+                }
+
+                string jsonPath = Path.Combine(taskAppDir, "tasks.json");
+
+                // Lọc chỉ lưu các task thuộc năm chỉ định và không phải dữ liệu lịch sử (legacy)
+                // Lưu ý: tệp tasks.json chỉ chứa dữ liệu active, tasks_legacy.json là file tĩnh không ghi đè
+                var tasksOfYear = allTasks.Where(t => t.Year == year).ToList();
+
+                // Loại bỏ bớt các task trùng khớp từ file legacy (nếu có nạp chung trong bộ nhớ)
+                string legacyJsonPath = Path.Combine(oneDriveRoot, $"Năm {year}", "TaskApp", "tasks_legacy.json");
+                if (File.Exists(legacyJsonPath))
+                {
+                    var legacyTasks = new List<TaskItem>();
+                    LoadTasksFromFile(legacyJsonPath, year, legacyTasks);
+                    tasksOfYear = tasksOfYear.Where(t => !legacyTasks.Any(l => l.Id == t.Id && l.Year == t.Year)).ToList();
+                }
+
+                var options = new JsonSerializerOptions 
+                { 
+                    WriteIndented = true,
+                    Encoder = System.Text.Encodings.Web.JavaScriptEncoder.UnsafeRelaxedJsonEscaping // Tiếng Việt có dấu chuẩn Json không bị escape
+                };
+                string jsonString = JsonSerializer.Serialize(tasksOfYear, options);
+                await File.WriteAllTextAsync(jsonPath, jsonString, System.Text.Encoding.UTF8);
+                return true;
+            }
+            catch (Exception ex)
+            {
+                System.Diagnostics.Debug.WriteLine($"[ApiService] Lỗi ghi file JSON cho năm {year}: {ex.Message}");
+                return false;
+            }
+        }
+
+        /// <summary>
+        /// Lấy thư mục gốc OneDrive của User từ Settings hoặc ConfigLoader
+        /// </summary>
+        private string? GetOneDriveRootPath()
+        {
+            string? oneDriveRoot = null;
+            try
+            {
+                var (_, userSettings) = SettingsService.LoadSettings();
+                if (!string.IsNullOrEmpty(userSettings.LocalRootPath) && Directory.Exists(userSettings.LocalRootPath))
+                {
+                    oneDriveRoot = userSettings.LocalRootPath;
+                }
+            }
+            catch { }
+
+            if (string.IsNullOrEmpty(oneDriveRoot))
+            {
+                oneDriveRoot = ConfigLoader.GetPathForCurrentUser();
+            }
+            return oneDriveRoot;
         }
 
         /// <summary>
