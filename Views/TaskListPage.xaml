@@ -161,23 +161,59 @@
                     <StackPanel Grid.Column="1"
                                 Orientation="Horizontal"
                                 VerticalAlignment="Center"
-                                Spacing="12">
+                                Spacing="16">
 
-                        <Button Width="36"
-                                Height="36"
-                                CornerRadius="18">
-
-                            <FontIcon Glyph="&#xE7F4;"/>
-
-                        </Button>
+                        <!-- User Info Pill -->
+                        <Border Background="#F3F3F3"
+                                CornerRadius="18"
+                                Padding="12,6,12,6"
+                                BorderBrush="#EAEAEA"
+                                BorderThickness="1">
+                            <StackPanel Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+                                <Border Width="24"
+                                        Height="24"
+                                        CornerRadius="12"
+                                        Background="#0078D4">
+                                    <TextBlock x:Name="UserInitialText" 
+                                               Text="U" 
+                                               Foreground="White" 
+                                               FontSize="11" 
+                                               FontWeight="SemiBold"
+                                               HorizontalAlignment="Center"
+                                               VerticalAlignment="Center"/>
+                                </Border>
+                                
+                                <StackPanel VerticalAlignment="Center">
+                                    <TextBlock x:Name="LoggedInUserText"
+                                               Text="Username"
+                                               FontSize="12"
+                                               FontWeight="SemiBold"
+                                               VerticalAlignment="Center"/>
+                                    <TextBlock x:Name="UserRoleText"
+                                               Text="Chuyên viên"
+                                               FontSize="10"
+                                               Foreground="#666666"
+                                               VerticalAlignment="Center"/>
+                                </StackPanel>
+                            </StackPanel>
+                        </Border>
 
                         <Button Width="36"
                                 Height="36"
                                 CornerRadius="18"
-                                Click="OnSettingsClick">
-
+                                Click="OnSettingsClick"
+                                ToolTipService.ToolTip="Cấu hình">
                             <FontIcon Glyph="&#xE713;"/>
+                        </Button>
 
+                        <Button x:Name="LogoutButton"
+                                Width="36"
+                                Height="36"
+                                CornerRadius="18"
+                                Click="OnLogoutClick"
+                                ToolTipService.ToolTip="Đăng xuất"
+                                Foreground="#E81123">
+                            <FontIcon Glyph="&#xF3B1;"/>
                         </Button>
 
                     </StackPanel>

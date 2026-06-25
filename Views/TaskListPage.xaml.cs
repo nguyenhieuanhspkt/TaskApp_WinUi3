@@ -7,6 +7,7 @@ using System.Threading.Tasks;
 using TaskApp_WinUI3.Models;
 using TaskApp_WinUI3.ViewModels;
 using TaskApp_WinUI3.Helpers;
+using TaskApp_WinUI3.Services;
 
 namespace TaskApp_WinUI3.Views
 {
@@ -29,6 +30,19 @@ namespace TaskApp_WinUI3.Views
         {
             try
             {
+                // Cập nhật thông tin User hiển thị trên UI
+                string currentUser = ConfigLoader.CurrentUser;
+                var (_, userSettings) = SettingsService.LoadSettings();
+                string userEmail = userSettings.UserEmail;
+                
+                bool isAdmin = string.Equals(currentUser, "hieuna_3", StringComparison.OrdinalIgnoreCase) ||
+                               currentUser.StartsWith("hieuna", StringComparison.OrdinalIgnoreCase) ||
+                               (!string.IsNullOrEmpty(userEmail) && userEmail.StartsWith("hieuna", StringComparison.OrdinalIgnoreCase));
+
+                LoggedInUserText.Text = string.IsNullOrEmpty(currentUser) ? "Chưa đăng nhập" : currentUser;
+                UserRoleText.Text = isAdmin ? "Trưởng phòng (Admin)" : "Chuyên viên";
+                UserInitialText.Text = !string.IsNullOrEmpty(currentUser) ? currentUser.Substring(0, 1).ToUpper() : "U";
+
                 await ViewModel.LoadTasksAsync();
                 UpdateSystemStatusUI(ViewModel.IsOffline);
             }
@@ -128,6 +142,12 @@ namespace TaskApp_WinUI3.Views
         private void OnSearchTextChanged(AutoSuggestBox sender, AutoSuggestBoxTextChangedEventArgs args)
         {
             ViewModel.SearchTasks(sender.Text);
+        }
+
+        private void OnLogoutClick(object sender, RoutedEventArgs e)
+        {
+            ConfigLoader.CurrentUser = string.Empty;
+            this.Frame?.Navigate(typeof(LoginPage));
         }
 
         // Đảm bảo tên hàm khớp với XAML: Click="OnFilterClick"
