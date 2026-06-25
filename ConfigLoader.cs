@@ -37,11 +37,20 @@ namespace TaskApp_WinUI3.Helpers
         // 3. Khởi tạo cấu hình (Gọi trong App.xaml.cs)
         public static void Initialize()
         {
-            // 1. Thử tìm trong thư mục cài đặt của gói ứng dụng
-            string filePath = Path.Combine(Package.Current.InstalledLocation.Path, "config.json");
+            string? filePath = null;
 
-            // 2. Nếu không thấy, thử tìm ở thư mục chứa file .exe (Dùng khi chạy Debug)
-            if (!File.Exists(filePath))
+            // 1. Thử tìm trong thư mục cài đặt của gói ứng dụng (chỉ khi chạy Packaged)
+            try
+            {
+                filePath = Path.Combine(Package.Current.InstalledLocation.Path, "config.json");
+            }
+            catch (Exception)
+            {
+                // Không có package identity (chạy Unpackaged) -> Bỏ qua và chuyển sang kiểm tra thư mục BaseDirectory
+            }
+
+            // 2. Nếu không thấy, thử tìm ở thư mục chứa file .exe (Dùng khi chạy Debug/Unpackaged)
+            if (string.IsNullOrEmpty(filePath) || !File.Exists(filePath))
             {
                 filePath = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "config.json");
             }
