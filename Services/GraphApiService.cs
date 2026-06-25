@@ -53,7 +53,25 @@ namespace TaskApp_WinUI3.Services
         private readonly HttpClient _httpClient;
         private static IPublicClientApplication? _pca;
         private static readonly object FileLock = new();
-        private static readonly string CacheFilePath = Path.Combine(Windows.Storage.ApplicationData.Current.LocalFolder.Path, "msal_cache.bin");
+        private static readonly string CacheFilePath = Path.Combine(GetLocalFolder(), "msal_cache.bin");
+
+        private static string GetLocalFolder()
+        {
+            try
+            {
+                return Windows.Storage.ApplicationData.Current.LocalFolder.Path;
+            }
+            catch (InvalidOperationException)
+            {
+                string localAppData = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
+                string path = Path.Combine(localAppData, "TaskApp_WinUI3");
+                if (!Directory.Exists(path))
+                {
+                    Directory.CreateDirectory(path);
+                }
+                return path;
+            }
+        }
 
         public GraphApiService()
         {

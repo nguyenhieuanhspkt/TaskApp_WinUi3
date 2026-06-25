@@ -47,23 +47,107 @@ namespace TaskApp_WinUI3.Services
         private const string KeyTokenExpiry = "TokenExpiry";
         private const string KeyScannedFolders = "ScannedFolders";
 
-        private static readonly ApplicationDataContainer LocalSettings = ApplicationData.Current.LocalSettings;
+        private static string GetLocalFolder()
+        {
+            try
+            {
+                return ApplicationData.Current.LocalFolder.Path;
+            }
+            catch (InvalidOperationException)
+            {
+                string localAppData = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
+                string path = Path.Combine(localAppData, "TaskApp_WinUI3");
+                if (!Directory.Exists(path))
+                {
+                    Directory.CreateDirectory(path);
+                }
+                return path;
+            }
+        }
+
+        private static readonly string UnpackagedSettingsFilePath = Path.Combine(GetLocalFolder(), "local_settings.json");
+
+        private static Dictionary<string, string> _unpackagedSettingsCache = new(StringComparer.OrdinalIgnoreCase);
+        private static bool _settingsLoaded = false;
+
+        private static void LoadUnpackagedSettings()
+        {
+            if (_settingsLoaded) return;
+            _settingsLoaded = true;
+            try
+            {
+                if (File.Exists(UnpackagedSettingsFilePath))
+                {
+                    string json = File.ReadAllText(UnpackagedSettingsFilePath);
+                    var dict = JsonSerializer.Deserialize<Dictionary<string, string>>(json);
+                    if (dict != null)
+                    {
+                        _unpackagedSettingsCache = new Dictionary<string, string>(dict, StringComparer.OrdinalIgnoreCase);
+                    }
+                }
+            }
+            catch (Exception ex)
+            {
+                System.Diagnostics.Debug.WriteLine($"[SettingsService] Lỗi đọc local settings: {ex.Message}");
+            }
+        }
+
+        private static void SaveUnpackagedSettings()
+        {
+            try
+            {
+                string json = JsonSerializer.Serialize(_unpackagedSettingsCache);
+                File.WriteAllText(UnpackagedSettingsFilePath, json);
+            }
+            catch (Exception ex)
+            {
+                System.Diagnostics.Debug.WriteLine($"[SettingsService] Lỗi ghi local settings: {ex.Message}");
+            }
+        }
+
+        private static string GetSettingString(string key)
+        {
+            try
+            {
+                return ApplicationData.Current.LocalSettings.Values[key] as string ?? string.Empty;
+            }
+            catch (InvalidOperationException)
+            {
+                LoadUnpackagedSettings();
+                _unpackagedSettingsCache.TryGetValue(key, out string? value);
+                return value ?? string.Empty;
+            }
+        }
+
+        private static void SetSettingString(string key, string value)
+        {
+            try
+            {
+                ApplicationData.Current.LocalSettings.Values[key] = value;
+            }
+            catch (InvalidOperationException)
+            {
+                LoadUnpackagedSettings();
+                _unpackagedSettingsCache[key] = value;
+                SaveUnpackagedSettings();
+            }
+        }
 
         /// <summary>
         /// Lưu cấu hình Admin & User vào LocalSettings
         /// </summary>
         public static void SaveSettings(AdminSettings admin, UserSettings user)
         {
-            LocalSettings.Values[KeyTenantId] = admin.TenantId;
-            LocalSettings.Values[KeyClientId] = admin.ClientId;
-            LocalSettings.Values[KeyDriveId] = admin.DriveId;
-            LocalSettings.Values[KeyRootFolderId] = admin.RootFolderId;
-            LocalSettings.Values[KeyFolderUrl] = admin.FolderUrl;
-            LocalSettings.Values[KeySiteId] = admin.SiteId;
-            LocalSettings.Values[KeyListId] = admin.ListId;
-            LocalSettings.Values[KeyListName] = admin.ListName;
-            LocalSettings.Values[KeyUserEmail] = user.UserEmail;
-            LocalSettings.Values[KeyLocalRootPath] = user.LocalRootPath;
+            SetSettingString(KeyTenantId, admin.TenantId);
+            SetSettingString(KeyClientId, admin.ClientId);
+            SetSettingString(KeyDriveId, admin.DriveId);
+            SetSettingString(KeyRootFolderId, admin.RootFolderId);
+            SetSettingString(KeyFolderUrl, admin.FolderUrl);
+            SetSettingString(KeySiteId, admin.SiteId);
+            SetSettingString(KeyListId, admin.ListId);
+            SetSettingString(KeyListName, admin.ListName);
+            SetSettingString(KeyUserEmail, user.UserEmail);
+            SetSettingString(KeyLocalRootPath, user.LocalRootPath);
         }
 
         /// <summary>
@@ -71,23 +155,23 @@ namespace TaskApp_WinUI3.Services
         /// </summary>
         public static (AdminSettings admin, UserSettings user) LoadSettings()
         {
-            string savedTenantId = LocalSettings.Values[KeyTenantId] as string ?? string.Empty;
+            string savedTenantId = GetSettingString(KeyTenantId);
             var admin = new AdminSettings
             {
                 TenantId = string.IsNullOrEmpty(savedTenantId) ? DefaultTenantId : savedTenantId,
-                ClientId = string.IsNullOrEmpty(LocalSettings.Values[KeyClientId] as string) ? DefaultClientId : (LocalSettings.Values[KeyClientId] as string ?? DefaultClientId),
-                DriveId = LocalSettings.Values[KeyDriveId] as string ?? string.Empty,
-                RootFolderId = LocalSettings.Values[KeyRootFolderId] as string ?? string.Empty,
-                FolderUrl = LocalSettings.Values[KeyFolderUrl] as string ?? string.Empty,
-                SiteId = LocalSettings.Values[KeySiteId] as string ?? string.Empty,
-                ListId = LocalSettings.Values[KeyListId] as string ?? string.Empty,
-                ListName = LocalSettings.Values[KeyListName] as string ?? "TaskApp_Database"
+                ClientId = string.IsNullOrEmpty(GetSettingString(KeyClientId)) ? DefaultClientId : GetSettingString(KeyClientId),
+                DriveId = GetSettingString(KeyDriveId),
+                RootFolderId = GetSettingString(KeyRootFolderId),
+                FolderUrl = GetSettingString(KeyFolderUrl),
+                SiteId = GetSettingString(KeySiteId),
+                ListId = GetSettingString(KeyListId),
+                ListName = string.IsNullOrEmpty(GetSettingString(KeyListName)) ? "TaskApp_Database" : GetSettingString(KeyListName)
             };
 
             var user = new UserSettings
             {
-                UserEmail = LocalSettings.Values[KeyUserEmail] as string ?? string.Empty,
-                LocalRootPath = LocalSettings.Values[KeyLocalRootPath] as string ?? string.Empty
+                UserEmail = GetSettingString(KeyUserEmail),
+                LocalRootPath = GetSettingString(KeyLocalRootPath)
             };
 
             return (admin, user);
@@ -144,8 +228,8 @@ namespace TaskApp_WinUI3.Services
             return string.Empty;
         }
 
-        private static readonly string ScannedFoldersFilePath = Path.Combine(ApplicationData.Current.LocalFolder.Path, "scanned_folders.json");
-        private static readonly string TokenCacheFilePath = Path.Combine(ApplicationData.Current.LocalFolder.Path, "token_cache.json");
+        private static readonly string ScannedFoldersFilePath = Path.Combine(GetLocalFolder(), "scanned_folders.json");
+        private static readonly string TokenCacheFilePath = Path.Combine(GetLocalFolder(), "token_cache.json");
 
         private static string _memoryToken = string.Empty;
         private static DateTime _memoryTokenExpiry = DateTime.MinValue;
