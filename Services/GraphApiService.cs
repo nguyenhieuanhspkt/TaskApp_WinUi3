@@ -115,7 +115,7 @@ namespace TaskApp_WinUI3.Services
                 throw new Exception("Không thể khởi tạo bộ xác thực PublicClientApplication.");
             }
 
-            var scopes = new[] { "Files.ReadWrite.All", "Sites.ReadWrite.All", "User.Read" };
+            var scopes = new[] { "Files.ReadWrite.All", "User.Read" };
 
             // 2. Thử lấy token từ Cache ngầm (Silent)
             if (!bypassCache)
@@ -281,7 +281,7 @@ namespace TaskApp_WinUI3.Services
                     var account = accounts.FirstOrDefault();
                     if (account != null)
                     {
-                        var scopes = new[] { "Files.ReadWrite.All", "Sites.ReadWrite.All", "User.Read" };
+                        var scopes = new[] { "Files.ReadWrite.All", "User.Read" };
                         var silentResult = await _pca.AcquireTokenSilent(scopes, account).ExecuteAsync();
                         SettingsService.SaveTokenCache(silentResult.AccessToken, silentResult.ExpiresOn.DateTime);
                         return silentResult.AccessToken;
