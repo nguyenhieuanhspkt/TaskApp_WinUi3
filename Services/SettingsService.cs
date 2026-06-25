@@ -10,7 +10,7 @@ namespace TaskApp_WinUI3.Services
     public class AdminSettings
     {
         public string TenantId { get; set; } = SettingsService.DefaultTenantId;
-        public string ClientId { get; set; } = string.Empty;
+        public string ClientId { get; set; } = SettingsService.DefaultClientId;
         public string DriveId { get; set; } = string.Empty;
         public string RootFolderId { get; set; } = string.Empty;
         public string FolderUrl { get; set; } = string.Empty;
@@ -28,6 +28,7 @@ namespace TaskApp_WinUI3.Services
     public static class SettingsService
     {
         public const string DefaultTenantId = "ef04341b-43f5-4419-b8e5-e2fb0723fbc2";
+        public const string DefaultClientId = "6fd72685-9d0c-4d00-8795-6fab9210f094";
         private const string CredentialResource = "TaskApp_WinUI3_GraphAPI";
         private const string CredentialUser = "ClientSecret";
 
@@ -74,7 +75,7 @@ namespace TaskApp_WinUI3.Services
             var admin = new AdminSettings
             {
                 TenantId = string.IsNullOrEmpty(savedTenantId) ? DefaultTenantId : savedTenantId,
-                ClientId = LocalSettings.Values[KeyClientId] as string ?? string.Empty,
+                ClientId = string.IsNullOrEmpty(LocalSettings.Values[KeyClientId] as string) ? DefaultClientId : (LocalSettings.Values[KeyClientId] as string ?? DefaultClientId),
                 DriveId = LocalSettings.Values[KeyDriveId] as string ?? string.Empty,
                 RootFolderId = LocalSettings.Values[KeyRootFolderId] as string ?? string.Empty,
                 FolderUrl = LocalSettings.Values[KeyFolderUrl] as string ?? string.Empty,

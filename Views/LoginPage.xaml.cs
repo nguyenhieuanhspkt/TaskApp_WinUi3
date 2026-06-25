@@ -37,6 +37,31 @@ namespace TaskApp_WinUI3.Views
             // 1. Kiểm tra xác thực đường dẫn qua ConfigLoader
             if (!await ValidateUserEnvironment(selectedUser)) return;
 
+            // 1.5 Tự động phân giải và lưu User Settings dựa trên User được chọn
+            var (admin, user) = SettingsService.LoadSettings();
+            string? resolvedEmail = ConfigLoader.GetEmailForUser(selectedUser);
+            string? resolvedLocalPath = ConfigLoader.GetPathForUser(selectedUser);
+
+            if (!string.IsNullOrEmpty(resolvedEmail))
+            {
+                user.UserEmail = resolvedEmail;
+            }
+            if (!string.IsNullOrEmpty(resolvedLocalPath))
+            {
+                user.LocalRootPath = resolvedLocalPath;
+            }
+
+            // Tự động cập nhật FolderUrl dùng chung từ config.json nếu có thay đổi
+            if (!string.IsNullOrEmpty(ConfigLoader.SharedFolderUrl) && admin.FolderUrl != ConfigLoader.SharedFolderUrl)
+            {
+                admin.FolderUrl = ConfigLoader.SharedFolderUrl;
+                // Buộc xóa DriveId và RootFolderId cũ để chạy phân giải lại theo URL mới
+                admin.DriveId = string.Empty;
+                admin.RootFolderId = string.Empty;
+            }
+
+            SettingsService.SaveSettings(admin, user);
+
             // 2. Lưu thông tin đăng nhập cục bộ
             ConfigLoader.CurrentUser = selectedUser;
             Debug.WriteLine($"[INFO] Đăng nhập thành công với user: {ConfigLoader.CurrentUser}");
@@ -45,7 +70,6 @@ namespace TaskApp_WinUI3.Views
             IntPtr hWnd = GetWindowHandle();
 
             // 3. Tự động đồng bộ hóa OneDrive Cloud nếu cấu hình Admin đã sẵn sàng
-            var (admin, user) = SettingsService.LoadSettings();
             
             string envTenantId = Environment.GetEnvironmentVariable("TENANT_ID") ?? string.Empty;
             string tenantId = !string.IsNullOrEmpty(admin.TenantId) ? admin.TenantId : (!string.IsNullOrEmpty(envTenantId) ? envTenantId : SettingsService.DefaultTenantId);

@@ -48,11 +48,6 @@
                                 <TextBlock Text="Thông tin kết nối Microsoft Graph API" FontSize="16" FontWeight="SemiBold" Foreground="#333333"/>
                                 
                                 <StackPanel Spacing="6">
-                                    <TextBlock Text="Client ID (Mã ứng dụng)" FontSize="12" Foreground="#666666"/>
-                                    <TextBox x:Name="ClientIdTextBox" PlaceholderText="Nhập Client ID (Application ID)..."/>
-                                </StackPanel>
-
-                                <StackPanel Spacing="6">
                                     <TextBlock Text="Đường dẫn OneDrive Web (URL chia sẻ thư mục Tổ Thẩm định)" FontSize="12" Foreground="#666666"/>
                                     <TextBox x:Name="FolderUrlTextBox" PlaceholderText="Dán liên kết (URL) chia sẻ hoặc xem online của thư mục Tổ Thẩm định..."/>
                                 </StackPanel>
@@ -60,6 +55,11 @@
                                 <!-- Cấu hình nâng cao -->
                                 <Expander Header="Cấu hình nâng cao (Tự động điền khi đăng nhập)" HorizontalAlignment="Stretch">
                                     <StackPanel Spacing="12" Margin="0,8,0,0">
+                                        <StackPanel Spacing="6">
+                                            <TextBlock Text="Client ID (Mã ứng dụng)" FontSize="12" Foreground="#666666"/>
+                                            <TextBox x:Name="ClientIdTextBox" PlaceholderText="Nhập Client ID (Application ID)..."/>
+                                        </StackPanel>
+
                                         <StackPanel Spacing="6">
                                             <TextBlock Text="Tenant ID (Mã định danh hệ thống)" FontSize="12" Foreground="#666666"/>
                                             <TextBox x:Name="TenantIdTextBox" PlaceholderText="Bỏ trống nếu dùng mặc định/Biến môi trường..."/>
@@ -109,6 +109,7 @@
                         <Border Background="#FFFFFF" BorderBrush="#E5E5E5" BorderThickness="1" CornerRadius="8" Padding="20">
                             <StackPanel Spacing="16">
                                 <TextBlock Text="Cấu hình tài khoản &amp; thư mục làm việc cục bộ" FontSize="16" FontWeight="SemiBold" Foreground="#333333"/>
+                                <TextBlock Text="💡 Các thông số này được tự động thiết lập từ config.json khi bác đăng nhập. Bạn chỉ cần sửa đường dẫn cục bộ nếu muốn lưu OneDrive ở ổ đĩa khác." FontSize="12" Foreground="#0078D4" TextWrapping="Wrap"/>
 
                                 <StackPanel Spacing="6">
                                     <TextBlock Text="User Email" FontSize="12" Foreground="#666666"/>

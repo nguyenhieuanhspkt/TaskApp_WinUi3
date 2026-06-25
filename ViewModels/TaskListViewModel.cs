@@ -56,10 +56,10 @@ namespace TaskApp_WinUI3.ViewModels
                 newTask.Year = DateTime.Now.Year;
             }
 
-            // Gán Author mặc định từ cấu hình hiện tại
+            // Gán Author mặc định từ cấu hình hiện tại (có ánh xạ sang định dạng CSDL cũ nếu cần)
             if (string.IsNullOrEmpty(newTask.Author))
             {
-                newTask.Author = ConfigLoader.CurrentUser;
+                newTask.Author = GetDatabaseAuthorForUser(ConfigLoader.CurrentUser);
             }
 
             bool success = await _apiService.CreateTaskAsync(newTask);
@@ -172,12 +172,8 @@ namespace TaskApp_WinUI3.ViewModels
             {
                 if (string.IsNullOrWhiteSpace(_searchQuery))
                 {
-                    // Trạng thái bình thường: Chỉ hiện thị task của chính mình
-                    filtered = filtered.Where(task =>
-                        string.Equals(task.Author, currentUser, StringComparison.OrdinalIgnoreCase) ||
-                        (!string.IsNullOrEmpty(userEmail) && userEmail.StartsWith(task.Author, StringComparison.OrdinalIgnoreCase)) ||
-                        (!string.IsNullOrEmpty(userEmail) && userEmail.Contains(task.Author, StringComparison.OrdinalIgnoreCase))
-                    );
+                    // Trạng thái bình thường: Chỉ hiển thị task của chính mình (áp dụng quy tắc ánh xạ cũ/mới)
+                    filtered = filtered.Where(task => IsUserOwnerOfTask(task.Author, currentUser, userEmail, false));
                 }
                 else
                 {
@@ -235,10 +231,7 @@ namespace TaskApp_WinUI3.ViewModels
             {
                 // Kiểm tra điều kiện sở hữu/hiển thị:
                 // Đối chiếu Author của Task với tên User (đăng nhập) hoặc Email hoặc là Admin
-                bool isOwner = isAdmin ||
-                               string.Equals(task.Author, currentUser, StringComparison.OrdinalIgnoreCase) ||
-                               (!string.IsNullOrEmpty(userEmail) && userEmail.StartsWith(task.Author, StringComparison.OrdinalIgnoreCase)) ||
-                               (!string.IsNullOrEmpty(userEmail) && userEmail.Contains(task.Author, StringComparison.OrdinalIgnoreCase));
+                bool isOwner = IsUserOwnerOfTask(task.Author, currentUser, userEmail, isAdmin);
 
                 if (isOwner)
                 {
@@ -267,6 +260,73 @@ namespace TaskApp_WinUI3.ViewModels
                     task.CalculatedLocalPath = matchingTask.CalculatedLocalPath;
                 }
             }
+        }
+
+        /// <summary>
+        /// Kiểm tra quyền sở hữu của người dùng hiện tại đối với một hồ sơ (bao gồm ánh xạ cũ -> mới)
+        /// </summary>
+        public static bool IsUserOwnerOfTask(string taskAuthor, string currentUser, string userEmail, bool isAdmin)
+        {
+            if (isAdmin) return true;
+            if (string.IsNullOrEmpty(taskAuthor)) return false;
+
+            // 1. So khớp trực tiếp (không phân biệt hoa thường)
+            if (string.Equals(taskAuthor, currentUser, StringComparison.OrdinalIgnoreCase)) return true;
+
+            // 2. So khớp qua email
+            if (!string.IsNullOrEmpty(userEmail) && 
+                (userEmail.StartsWith(taskAuthor, StringComparison.OrdinalIgnoreCase) || 
+                 userEmail.Contains(taskAuthor, StringComparison.OrdinalIgnoreCase)))
+            {
+                return true;
+            }
+
+            // 3. Ánh xạ đặc biệt (CSDL cũ -> CSDL mới)
+            // - Chuyên viên Chinvn sở hữu các task của Admins / admins
+            if (string.Equals(currentUser, "Chinvn", StringComparison.OrdinalIgnoreCase))
+            {
+                if (string.Equals(taskAuthor, "Admins", StringComparison.OrdinalIgnoreCase) ||
+                    string.Equals(taskAuthor, "admins", StringComparison.OrdinalIgnoreCase))
+                {
+                    return true;
+                }
+            }
+
+            // - Trưởng phòng hieuna_3 sở hữu các task của ADMIN / admin
+            if (string.Equals(currentUser, "hieuna_3", StringComparison.OrdinalIgnoreCase))
+            {
+                if (string.Equals(taskAuthor, "ADMIN", StringComparison.OrdinalIgnoreCase) ||
+                    string.Equals(taskAuthor, "admin", StringComparison.OrdinalIgnoreCase))
+                {
+                    return true;
+                }
+            }
+
+            return false;
+        }
+
+        /// <summary>
+        /// Chuyển đổi tên tài khoản mới đăng nhập sang tên tác giả cũ để lưu vào database (giữ nguyên tính tương thích cũ)
+        /// </summary>
+        public static string GetDatabaseAuthorForUser(string username)
+        {
+            if (string.IsNullOrEmpty(username)) return string.Empty;
+
+            // Chinvn sẽ lưu task với author là admins để kế thừa định dạng cũ
+            if (string.Equals(username, "Chinvn", StringComparison.OrdinalIgnoreCase))
+            {
+                return "admins"; 
+            }
+            if (string.Equals(username, "hieuna_3", StringComparison.OrdinalIgnoreCase))
+            {
+                return "hieuna_3";
+            }
+            if (string.Equals(username, "tuank", StringComparison.OrdinalIgnoreCase))
+            {
+                return "tuank";
+            }
+
+            return username;
         }
     }
 }

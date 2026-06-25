@@ -1,125 +1,119 @@
-# Walkthrough - Chuyển đổi sang Đăng nhập tương tác & Lưu cấu hình linh hoạt
+# Walkthrough - Tự động hóa Thư mục & Thắt chặt Phân quyền OneDrive
 
-Tài liệu này tổng hợp các thay đổi đã thực hiện và hướng dẫn kiểm thử các tính năng mới trên ứng dụng WinUI 3.
-
-## Các Thay đổi đã thực hiện
-
-### 1. Cài đặt Thư viện NuGet
-* **[TaskApp_WinUI3.csproj](file:///d:/WinUI3/TaskApp_WinUI3.csproj)**: Đã thêm tham chiếu gói thư viện chính thức từ Microsoft:
-  ```xml
-  <PackageReference Include="Microsoft.Identity.Client" Version="4.61.3" />
-  ```
-
-### 2. Loại bỏ Client Secret & Cập nhật UI SettingsPage
-* **[SettingsPage.xaml](file:///d:/WinUI3/Views/SettingsPage.xaml)**: 
-  * Loại bỏ trường nhập `Client Secret` (PasswordBox) khỏi giao diện cấu hình Admin.
-  * Đổi tên nút từ "Kiểm tra kết nối" thành **"Đăng nhập tài khoản"** có biểu tượng user (`&#xE77B;`).
-* **[SettingsPage.xaml.cs](file:///d:/WinUI3/Views/SettingsPage.xaml.cs)**:
-  * Loại bỏ logic lưu/tải `Client Secret` thông qua `PasswordVault`.
-  * Hàm `OnTestConnectionClick` (khi nhấn Đăng nhập tài khoản) và `OnSaveClick` sẽ lấy Window Handle (`hWnd`) của ứng dụng để làm cha cho popup Microsoft.
-  * Sử dụng phương thức `GetAccessTokenAsync` của `GraphApiService` để kích hoạt popup đăng nhập tương tác của Microsoft.
-  * **Tách biệt kiểm tra hợp lệ lưu trữ Admin/User (Lưu cấu hình linh hoạt)**: Khi nhấn nút **Lưu & Đồng bộ**, ứng dụng không bắt buộc điền cả 2 Tab nữa:
-    * Nếu chỉ điền cấu hình Admin: ứng dụng lưu cấu hình Admin và quét OneDrive Cloud bình thường, đường dẫn local (`CalculatedLocalPath`) tạm thời để trống.
-    * Nếu chỉ điền cấu hình User: ứng dụng chỉ lưu thông số User và tự động tính toán lại đường dẫn cục bộ cho các thư mục đã quét trước đó.
-    * Chỉ báo lỗi nếu người dùng không điền thông tin vào bất kỳ tab nào.
-
-### 3. Tích hợp Thư viện MSAL.NET & Quản lý Cache
-* **[GraphApiService.cs](file:///d:/WinUI3/Services/GraphApiService.cs)**:
-  * Khởi tạo `PublicClientApplication` tích hợp xác thực của Microsoft.
-  * Cấu hình lưu trữ Token Cache tự động xuống tệp tin cục bộ `msal_cache.bin` trong thư mục `LocalFolder` của ứng dụng qua cơ chế tuần tự hóa `SerializeMsalV3` và `DeserializeMsalV3`.
-  * Hàm `GetAccessTokenAsync` hoạt động theo hai giai đoạn:
-    1. **Đăng nhập ngầm (Silent)**: Nếu người dùng đã đăng nhập trước đó và tệp cache tồn tại, MSAL sẽ tự động lấy token ngầm (hoặc dùng Refresh Token tự động làm mới Access Token) mà không hiện popup.
-    2. **Đăng nhập tương tác (Interactive)**: Nếu chưa đăng nhập hoặc token cache không hợp lệ (hoặc bấm nút Đăng nhập thủ công), popup Microsoft Account sẽ hiện lên yêu cầu người dùng nhập email và mật khẩu.
-
-### 4. Chế độ dự phòng ngoại tuyến (Offline Mode) & Khắc phục lỗi ép kiểu JSON
-* **[ApiService.cs](file:///d:/WinUI3/Services/ApiService.cs)**:
-  * Đặt luồng gọi Backend API `/api/tasks` vào khối `try-catch`.
-  * Nếu bắt được lỗi kết nối (Backend Python chưa chạy), ứng dụng sẽ tự động chuyển sang chế độ **Offline** bằng cách gọi phương thức `LoadTasksFromLocalJson()`.
-  * Phương thức `LoadTasksFromLocalJson` sẽ tự động tìm kiếm thư mục OneDrive của User (đọc từ Settings hoặc dự phòng ConfigLoader), tìm đọc các tệp `tasks.json` từ thư mục `Năm 2025/TaskApp/tasks.json` và `Năm 2026/TaskApp/tasks.json`, deserialize dữ liệu và merge chúng lại. Danh sách sau đó được sắp xếp theo Năm giảm dần, ID giảm dần đồng bộ cấu trúc hiển thị của Backend.
-  * **Sửa lỗi ép kiểu JSON (CS0246 / JsonException)**: Khi đọc tệp `tasks.json` từ OneDrive, một số trường số nguyên (như `year` hoặc `id`) có thể bị lưu dưới dạng chuỗi kí tự (ví dụ: `"year": "2026"` thay vì `2026`). Tôi đã cấu hình thêm `NumberHandling = JsonNumberHandling.AllowReadingFromString` trong `JsonSerializerOptions` để tự động chuyển đổi dữ liệu số dạng chuỗi một cách an toàn mà không gây crash hay trả về `0 hồ sơ`.
-
-### 5. Tích hợp MVVM & Phân quyền User
-* **[TaskItem.cs](file:///d:/WinUI3/Models/TaskItem.cs)**: Thêm thuộc tính `CalculatedLocalPath` được đánh dấu `[JsonIgnore]` để lưu trữ đường dẫn thư mục cục bộ của Task.
-* **[FoldersUpdatedMessage.cs](file:///d:/WinUI3/Messages/FoldersUpdatedMessage.cs)**: Định nghĩa lớp thông điệp cập nhật dữ liệu thư mục qua `WeakReferenceMessenger`.
-* **[TaskListViewModel.cs](file:///d:/WinUI3/ViewModels/TaskListViewModel.cs)**:
-  * Đăng ký lắng nghe `FoldersUpdatedMessage` từ SettingsPage.
-  * Viết phương thức `UpdateTaskPaths` thực hiện lọc thư mục: Chỉ xử lý các thư mục thuộc sở hữu/phân quyền hiển thị của User hiện tại (so sánh `Author` của Task với tên User hoặc Email).
-  * Ghép chuỗi với thư mục OneDrive local của User để tính toán `CalculatedLocalPath` và tự động cập nhật lên giao diện.
-  * Tự động gọi `UpdateTaskPaths` sau khi load Task từ FastAPI Backend (hoặc khi nạp ngoại tuyến từ JSON).
-
-### 6. Quét đệ quy thư mục Năm (Năm 2025, Năm 2026)
-* **[SettingsPage.xaml.cs](file:///d:/WinUI3/Views/SettingsPage.xaml.cs)**:
-  * Cập nhật `OnSaveClick` và `OnTestConnectionClick` để quét đệ quy các thư mục năm. Khi quét thư mục gốc, hệ thống lọc ra các thư mục con có tên bắt đầu bằng `"Năm "` (không phân biệt chữ hoa/thường) và tiếp tục gọi Graph API quét danh sách các gói thầu bên trong đó.
-  * Ghép đường dẫn cục bộ hoàn chỉnh dạng `[LocalRootPath] \ Năm [Year] \ [Tên thư mục gói thầu]` và lưu vào ánh xạ cấu hình.
-  * Cải tiến logic cập nhật cấu hình User (khi không điền Admin): Tự động phát hiện cấu hình thư mục cũ để chuyển đổi chính xác phần đường dẫn tương đối (bao gồm cả thư mục năm) sang thư mục gốc cục bộ mới mà không bị mất cấu trúc thư mục năm.
-
-### 7. Hiển thị thông tin Tác giả và Nút mở thư mục OneDrive
-* **[TaskItem.cs](file:///d:/WinUI3/Models/TaskItem.cs)**: Bổ sung thuộc tính `StatusText` tự động chuyển đổi mã trạng thái (`doing`, `sent`, `done`) sang tiếng Việt trực quan.
-* **[TaskListPage.xaml.cs](file:///d:/WinUI3/Views/TaskListPage.xaml.cs)**: Bổ sung phương thức sự kiện `OnOpenFolderClick` để kích hoạt mở thư mục cục bộ của gói thầu khi người dùng nhấn nút biểu tượng thư mục.
-* **[TaskListPage.xaml](file:///d:/WinUI3/Views/TaskListPage.xaml)**:
-  * Loại bỏ các giá trị tĩnh (Mock data) của các nhãn trên thẻ Task, chuyển sang liên kết dữ liệu động bằng `x:Bind` (như `Category`, `GroupId`, `StartDate`, `Deadline`, `Author`, và `StatusText`).
-  * Bổ sung StackPanel chứa thông tin tác giả/người thực hiện với icon `&#xE77B;` (User) bên cạnh Ngày tháng và Hạn chót.
-  * Tích hợp thêm nút bấm biểu tượng Thư mục (`&#xE8B7;`) và liên kết sự kiện Click của nút đó với hàm mở thư mục.
-  * Thiết lập `ContextFlyout` trên viền của từng thẻ để hỗ trợ nhấn chuột phải hiển thị Menu thao tác nhanh. Đồng thời thêm MenuFlyout khi nhấp chuột trái vào nút `...` (More).
-
-### 8. Ghi nhớ Cache Admin & Ngăn chặn Ghi đè cấu hình trống
-* **[SettingsPage.xaml.cs](file:///d:/WinUI3/Views/SettingsPage.xaml.cs)**:
-  * Cải tiến `OnSaveClick` để gộp dữ liệu cấu hình thông minh: Nếu ô nhập trên giao diện bị để trống (chẳng hạn như khi User cập nhật thông tin mà không nhập lại tab Admin), hệ thống sẽ tự động giữ lại giá trị đã lưu trước đó thay vì ghi đè bằng chuỗi rỗng.
-  * Thiết lập luồng kiểm tra thay đổi (`isAdminModified`) và chỉ kích hoạt đồng bộ Cloud và hiện popup đăng nhập khi có sự thay đổi thực sự trong thông số Admin hoặc chưa từng có dữ liệu quét trước đó. Điều này giúp User sửa đổi đường dẫn cục bộ nhanh chóng mà không cần đăng nhập lại tài khoản Admin.
-
-### 9. Trạng thái Kết nối Hệ thống (Online / Offline Indicator)
-* **[ApiService.cs](file:///d:/WinUI3/Services/ApiService.cs)**: Thêm thuộc tính `IsOffline` để lưu trữ kết quả kết nối đến Backend SQLite.
-* **[TaskListViewModel.cs](file:///d:/WinUI3/ViewModels/TaskListViewModel.cs)**: Đọc trạng thái kết nối từ ApiService sau khi tải dữ liệu và lưu lại thông qua thuộc tính `IsOffline`.
-* **[TaskListPage.xaml](file:///d:/WinUI3/Views/TaskListPage.xaml)**: Gán `x:Name="SystemStatusIcon"` và `x:Name="SystemStatusText"` vào vòng tròn màu và nhãn chữ của khối Trạng thái Hệ thống (ở góc dưới bên trái).
-* **[TaskListPage.xaml.cs](file:///d:/WinUI3/Views/TaskListPage.xaml.cs)**: Viết phương thức `UpdateSystemStatusUI` tự động cập nhật màu sắc và nội dung trạng thái dựa trên kết quả nạp dữ liệu (Xanh lá / "Đồng bộ ổn định (Online)" khi Online, Vàng cam / "Ngoại tuyến (Offline)" khi Offline).
+Tài liệu này tổng hợp toàn bộ các thay đổi và hướng dẫn kiểm thử sau khi hoàn thành tích hợp tính năng **Tự động tạo thư mục công việc**, **Phân quyền bảo mật cục bộ (Permission Hardening)**, **Đổi tên lưu trữ khi xóa (Archive on Delete)**, **Tìm kiếm liên kết xin cấp quyền** và **Lưu trữ CSDL cục bộ bằng tệp JSON trên OneDrive** thông qua Microsoft Graph API.
 
 ---
 
-## Hướng dẫn Kiểm thử Thực tế (Manual Verification)
+## 1. Các thay đổi đã thực hiện
 
-Bác vui lòng chạy ứng dụng WinUI 3 và kiểm tra các kịch bản sau:
+### A. Cấu trúc CSDL Cục bộ qua tệp JSON (tasks.json và tasks_legacy.json)
+* **[ApiService.cs](file:///d:/TaskApp_kiet/TaskApp_WinUi3/Services/ApiService.cs)**:
+  * Loại bỏ hoàn toàn tất cả các logic nghiệp vụ tương tác với SharePoint Lists/Microsoft Lists để tránh rắc rối phân quyền và phụ thuộc IT Admin.
+  * Thiết lập CSDL Cấu trúc chạy trực tiếp offline-first trên OneDrive:
+    * `GetTasksAsync`: Đọc và giải tuần tự hóa từ file `tasks.json` và `tasks_legacy.json` ở thư mục OneDrive tương ứng với từng năm.
+    * `CreateTaskAsync`: Tính toán `nextId` lớn nhất của năm hiện hành chỉ dựa trên các active tasks hiện tại (đảm bảo khi chuyển giao sang Admin mới thì số ID tự động reset về 1), sau đó lưu dữ liệu cập nhật xuống file `tasks.json` cục bộ.
+    * `UpdateTaskAsync` / `DeleteTaskAsync`: Cập nhật trạng thái hoặc xóa dòng dữ liệu ra khỏi file `tasks.json` cục bộ tương ứng trên ổ đĩa. Các chỉnh sửa này sẽ được OneDrive Client tự động đồng bộ lên Cloud để chia sẻ với các chuyên viên khác.
 
-1. **Kiểm tra Popup Đăng nhập**:
-   * Khởi chạy ứng dụng WinUI 3 và vào trang Cài đặt.
-   * Tại tab Admin, nhập Tenant ID, Client ID, Drive ID, Root Folder ID.
-   * Nhấn nút **Đăng nhập tài khoản**.
-   * Xác nhận cửa sổ đăng nhập Microsoft chuẩn hiển thị (hỗ trợ nhập email, mật khẩu và xác thực hai lớp MFA/OTP của EVN).
-   * Thực hiện đăng nhập thành công. Xác nhận ứng dụng báo thành công và hiển thị số lượng thư mục OneDrive quét được.
+### B. Bổ sung các phương thức tương tác Graph API
+* **[GraphApiService.cs](file:///d:/TaskApp_kiet/TaskApp_WinUi3/Services/GraphApiService.cs)**:
+  * Hạ cấp Scope từ `Files.ReadWrite.All` xuống còn **`Files.ReadWrite`** (không có `.All`) và loại bỏ hoàn toàn `Sites.ReadWrite.All` để loại bỏ triệt để lỗi chặn đòi hỏi IT Admin Approval của EVN IT. Quyền `Files.ReadWrite` là quyền cá nhân cơ bản nên chuyên viên có thể tự đồng ý đăng nhập bình thường.
+  * `GetYearFolderIdAsync`: Phân giải ID của thư mục cha tương ứng với năm (ví dụ: `Năm 2026`).
+  * `CreateCloudFolderAsync`: Tạo thư mục con mới trên Cloud dưới thư mục năm.
+  * `InviteUserToFolderAsync`: Gửi lời mời chia sẻ trực tiếp (quyền đọc/ghi) tới email cụ thể. Việc gán quyền tường minh này sẽ kích hoạt cơ chế ngắt thừa kế quyền (Break Inheritance) của OneDrive.
+  * `GetFolderPermissionsAsync`: Quét toàn bộ danh sách phân quyền (Permission ID và Email đối tượng) hiện có trên thư mục.
+  * `DeleteFolderPermissionAsync`: Thu hồi quyền cụ thể của một đối tượng bằng cách xóa mã quyền của họ.
+  * `FindFolderIdByNameAsync`: Tìm ID của một thư mục con theo tên chính xác dưới thư mục năm.
+  * `RenameCloudFolderAsync`: Gửi yêu cầu `PATCH` để đổi tên thư mục trên Cloud.
+  * `GetFolderOwnerEmailAsync` / `GetDriveOwnerEmailAsync`: Phân giải động email của Trưởng phòng/Admin (chủ sở hữu OneDrive/thư mục dùng chung) mà không cần cấu hình tĩnh.
 
-2. **Kiểm tra Lưu cấu hình linh hoạt (Tách biệt Admin/User)**:
-   * Xóa toàn bộ các trường ở tab User (để trống).
-   * Nhấn **Lưu & Đồng bộ** ở tab Admin (đã điền đủ).
-   * Xác nhận ứng dụng cho phép lưu cấu hình Admin thành công và quay lại màn hình danh sách mà không báo lỗi "Vui lòng nhập đầy đủ...".
-   * Sau đó vào lại Cài đặt, chỉ nhập đường dẫn và Email ở Tab User (để trống hoặc giữ nguyên Admin), nhấn **Lưu & Đồng bộ**. Xác nhận hệ thống cập nhật đường dẫn cục bộ thành công.
+### C. Logic nghiệp vụ thư mục trong ApiService
+* **[ApiService.cs](file:///d:/TaskApp_kiet/TaskApp_WinUi3/Services/ApiService.cs)**:
+  * Viết hàm `CreateAndSecureFolderAsync(string folderName, int year)`:
+    1. Tự động lấy token silent và tìm thư mục `Năm {year}`. 
+    2. **Tự động khởi tạo thư mục Năm:** Nếu thư mục `Năm {year}` chưa tồn tại (trường hợp bàn giao mới hoàn toàn), App sẽ tự động tạo thư mục `Năm {year}` dưới thư mục gốc OneDrive trước khi tạo thư mục con.
+    3. Tạo thư mục công việc mới.
+    4. Tự động phân giải email của Admin từ thông tin sở hữu Drive/Thư mục chung.
+    5. Gửi lời mời tới Creator (`UserSettings.UserEmail`) và Admin để thiết lập quyền truy cập cứng.
+    6. Quét danh sách quyền và thu hồi (Revoke) tất cả các quyền của các chuyên viên khác ngoài Creator và Admin.
+  * Viết hàm `RenameFolderOnDeleteAsync(string folderName, int year)`:
+    1. Tìm ID của thư mục con theo tên trong thư mục `Năm {year}`.
+    2. Nếu tìm thấy, thực hiện PATCH đổi tên thư mục sang tên mới có hậu tố `_đã xóa` (ví dụ: `Thẩm định 1_hoangbh_đã xóa`).
 
-3. **Kiểm tra Tính năng Đăng nhập 1 lần**:
-   * Sau khi đăng nhập thành công lần đầu và lưu cấu hình, bác tắt hoàn toàn ứng dụng WinUI 3 đi.
-   * Khởi động lại ứng dụng.
-   * Vào lại phần Settings hoặc thực hiện đồng bộ, xác nhận ứng dụng tự động kết nối ngầm, nạp và đồng bộ danh sách thư mục OneDrive mà không hiển thị lại bất kỳ cửa sổ popup đăng nhập nào.
+### D. Đồng bộ với ViewModels & Cập nhật View
+* **[TaskListViewModel.cs](file:///d:/TaskApp_kiet/TaskApp_WinUi3/ViewModels/TaskListViewModel.cs)**:
+  * Expose `ApiService` thông qua thuộc tính public để View dễ dàng gọi.
+  * Cập nhật `DeleteTaskAsync`: Khi xóa thành công dòng dữ liệu trong CSDL JSON cục bộ, gọi `RenameFolderOnDeleteAsync` để đồng bộ đổi tên thư mục tương ứng trên OneDrive Cloud.
+* **[TaskListPage.xaml.cs](file:///d:/TaskApp_kiet/TaskApp_WinUi3/Views/TaskListPage.xaml.cs)**:
+  * Cập nhật `OnCreateNewTaskClick`:
+    1. Quét danh sách công việc hiện tại, lọc theo năm hiện hành, lấy ID lớn nhất cộng thêm 1 làm số liên tục `nextId`.
+    2. Điền sẵn Mã nhóm/Thư mục có định dạng chuẩn hóa: `Thẩm định {nextId}_{username.ToLower()}_v2` (sử dụng hậu tố `_v2` để tránh tuyệt đối việc trùng tên thư mục với kịch bản cũ khi reset ID về 1).
+    3. Khi nhấn lưu: Gọi `CreateAndSecureFolderAsync` trước. Nếu thành công (thư mục được tạo và khóa quyền ổn định), mới tiến hành lưu task mới vào file `tasks.json` cục bộ. Nếu thất bại, báo lỗi hiển thị hộp thoại và giữ nguyên form.
 
-4. **Kiểm tra Chế độ Offline (Tải JSON cục bộ)**:
-   * **Tắt Backend Python** (đảm bảo Backend không hoạt động).
-   * Khởi chạy ứng dụng WinUI 3 và đăng nhập.
-   * Xác nhận ứng dụng tự động phát hiện lỗi backend và nạp dữ liệu từ các file `tasks.json` cục bộ thuộc thư mục OneDrive của User hiện tại.
-   * Kiểm tra danh sách hiển thị mượt mà trên màn hình chính đúng theo các năm và hiển thị đầy đủ hồ sơ (kể cả các hồ sơ có trường năm ở dạng chuỗi như ID 122).
+### E. Tích hợp tính năng Tìm kiếm liên kết (Shared Search for Access Request)
+* **[TaskListPage.xaml](file:///d:/TaskApp_kiet/TaskApp_WinUi3/Views/TaskListPage.xaml)**:
+  * Thêm thuộc tính `x:Name="SearchBox"` và đăng ký sự kiện `TextChanged="OnSearchTextChanged"` vào `AutoSuggestBox` tìm kiếm trên giao diện.
+* **[TaskListPage.xaml.cs](file:///d:/TaskApp_kiet/TaskApp_WinUi3/Views/TaskListPage.xaml.cs)**:
+  * Triển khai hàm sự kiện `OnSearchTextChanged` để chuyển nội dung từ khóa sang ViewModel xử lý tức thì.
+* **[TaskListViewModel.cs](file:///d:/TaskApp_kiet/TaskApp_WinUi3/ViewModels/TaskListViewModel.cs)**:
+  * Triển khai hàm `SearchTasks(string query)` và hàm lọc hợp nhất `FilterAndSearchTasks()`.
+  * **Cơ chế hoạt động:** 
+    * Khi ô tìm kiếm để trống (mặc định), chuyên viên thông thường chỉ thấy task của chính mình.
+    * Khi nhập từ khóa tìm kiếm (như tiêu đề, mã hồ sơ hoặc tên chuyên viên khác), ứng dụng sẽ mở rộng phạm vi và cho phép tìm kiếm trên toàn bộ cơ sở dữ liệu `AllTasks` (bao gồm cả dữ liệu lịch sử trong `tasks_legacy.json`). Điều này giúp chuyên viên có thể tìm thấy đầu mục công việc của người khác để làm cơ sở gửi yêu cầu xin cấp quyền truy cập khi cần thiết.
+    * Admin (Trưởng phòng) luôn nhìn thấy tất cả các task ở mọi chế độ lọc và tìm kiếm.
 
-5. **Kiểm tra Mở thư mục cục bộ của gói thầu với thư mục Năm**:
-   * Quay lại màn hình chính của ứng dụng.
-   * Nhấn chuột phải hoặc chọn mở thư mục của một gói thầu thuộc Năm 2026.
-   * Xác nhận thư mục được mở trên Windows Explorer đúng cấu trúc thư mục con có thư mục năm ở giữa, ví dụ: `D:\onedrive_hieuna\OneDrive - EVN\Tổ Thẩm định\Năm 2026\Thẩm định 1_hieuna_3`.
+### F. Loại bỏ hoàn toàn và ẩn cấu hình SharePoint & Tự động điền Client ID
+* **[SettingsPage.xaml](file:///d:/TaskApp_kiet/TaskApp_WinUi3/Views/SettingsPage.xaml)** & **[SettingsPage.xaml.cs](file:///d:/TaskApp_kiet/TaskApp_WinUi3/Views/SettingsPage.xaml.cs)**:
+  * Ẩn hoàn toàn các cấu hình kỹ thuật bao gồm: `SharePoint Site ID`, `SharePoint List ID` và `Tên List Database trên Cloud` khỏi tầm nhìn của Admin bằng cách đặt `Visibility="Collapsed"`.
+  * **Loại bỏ logic lỗi thời:** Xóa bỏ hoàn toàn việc phân giải SharePoint Site ID và tự động tạo mới/tìm kiếm List `TaskApp_Database` trong các luồng lưu cấu hình và luồng bấm Đăng nhập/Test Connection. Việc này giúp chuyên viên thường không có quyền quản trị SharePoint vẫn đăng nhập và sử dụng hệ thống bình thường qua OneDrive cá nhân mà không gặp các lỗi quyền hạn (`Forbidden`, `accessDenied`).
+  * **Tự động điền mặc định Client ID và Tenant ID:** Thiết lập tự động điền sẵn các mã định danh ứng dụng mặc định trong [SettingsService.cs](file:///d:/TaskApp_kiet/TaskApp_WinUi3/Services/SettingsService.cs). Chuyên viên khi mở App trên máy mới chỉ cần nhập Link chia sẻ OneDrive và Email cá nhân của họ; Client ID và Tenant ID đã có sẵn mặc định dưới nền (hoặc tự động áp dụng nếu để trống), giúp tối giản hóa trải nghiệm người dùng.
+  * **Tự động hóa hoàn toàn từ màn hình Welcome (Login Screen):** Khi chuyên viên chọn tên tài khoản của họ (ví dụ: `Chinvn`, `Hoangbh`, `Kietnht`) và bấm nút **Bắt đầu làm việc**, App sẽ tự động truy vấn cấu hình email và đường dẫn cục bộ từ [config.json](file:///d:/TaskApp_kiet/TaskApp_WinUi3/config.json) rồi cập nhật thẳng vào Settings cache, sau đó thực hiện gọi popup đăng nhập MSAL để nhận Token ủy quyền (Delegate Token) và chạy quét đồng bộ tức thì. Người dùng hoàn toàn không cần phải mở trang Cài đặt cấu hình thủ công nữa.
+  * **Tự động hóa chuyển giao Tổ trưởng (SharedFolderUrl):** Bổ sung thuộc tính `"SharedFolderUrl"` vào [config.json](file:///d:/TaskApp_kiet/TaskApp_WinUi3/config.json). Khi Tổ trưởng mới nhận nhiệm vụ, họ chỉ cần tạo thư mục Tổ Thẩm định mới trên OneDrive của mình và cập nhật liên kết chia sẻ (URL) này vào file `config.json`. Khi các chuyên viên mở App và nhấn bắt đầu làm việc, App sẽ tự động phát hiện URL thay đổi, ghi đè vào cache cấu hình và phân giải lại Drive ID/Folder ID mới hoàn toàn tự động ở chế độ nền. Không yêu cầu bất cứ chuyên viên nào phải tự cấu hình lại bằng tay.
+  * **Tối giản hóa trang Cài đặt (Settings Page UI):**
+    * **Admin tab:** Di chuyển `Client ID` xuống nhóm "Cấu hình nâng cao" (Expander). Màn hình chính của cài đặt hệ thống giờ đây chỉ hiển thị duy nhất **1 ô nhập liệu** là OneDrive Folder URL.
+    * **User tab:** Thêm thông tin chỉ dẫn trực quan báo cho chuyên viên biết rằng email và đường dẫn đã được tự động đồng bộ từ hệ thống. Họ chỉ cần thay đổi đường dẫn nếu muốn lưu OneDrive ở ổ đĩa khác. Tránh sự bối rối khi cấu hình thủ công.
 
-6. **Kiểm tra Hiển thị Tác giả & Nút thư mục nhanh**:
-   * Trên danh sách thẻ hồ sơ, xác nhận thông tin Tác giả (Author) hiển thị rõ ràng bên cạnh ngày bắt đầu và hạn chót.
-   * Xác nhận xuất hiện nút bấm biểu tượng Thư mục bên cạnh nút `...`.
-   * Khi nhấp vào nút biểu tượng Thư mục, hệ thống sẽ mở trực tiếp Windows Explorer đến đúng thư mục cục bộ tương ứng của gói thầu đó.
-   * Nhấp chuột trái vào nút `...` hoặc nhấp chuột phải vào thẻ để hiển thị menu ngữ cảnh đầy đủ các chức năng (Mở thư mục OneDrive, Đánh dấu hoàn thành, Chỉnh sửa, Xóa).
+### G. Khung thông tin người dùng và Đăng xuất (User Info & Logout UI)
+* **[TaskListPage.xaml](file:///d:/TaskApp_kiet/TaskApp_WinUi3/Views/TaskListPage.xaml)**:
+  * Thiết kế khung thông tin User Profile Pill ở góc trên bên phải hiển thị Avatar với chữ cái đầu của Username, tên tài khoản đăng nhập hiện tại và vai trò tương ứng (Trưởng phòng (Admin) hoặc Chuyên viên).
+  * Bổ sung nút Đăng xuất (Logout) màu đỏ để xóa tài khoản đăng nhập hiện tại và quay về màn hình Login để dễ dàng chuyển đổi vai trò.
 
-7. **Kiểm tra Ghi nhớ Cache Admin & Tránh ghi đè**:
-   * Điền đầy đủ thông tin Admin và User thành công.
-   * Vào lại trang Settings, xoá trắng toàn bộ tab Admin, chỉ sửa đổi nội dung tab User rồi bấm **Lưu & Đồng bộ**.
-   * Xác nhận ứng dụng lưu thành công mà không bắt buộc hiện popup đăng nhập lại.
-   * Vào lại trang Settings một lần nữa, xác nhận các thông tin tab Admin đã được tự động khôi phục và giữ nguyên đúng như bản lưu cũ trong cache cục bộ mà không bị mất hay bị ghi đè thành chuỗi rỗng.
+---
 
-8. **Kiểm tra Trạng thái Kết nối Hệ thống (Online / Offline Indicator)**:
-   * Khi Backend Python (FastAPI) đang chạy, khởi chạy ứng dụng. Xác nhận biểu tượng vòng tròn ở góc dưới bên trái có màu **Xanh lá** và ghi chữ **"Đồng bộ ổn định (Online)"**.
-   * Khi Backend Python tắt, khởi chạy ứng dụng. Xác nhận biểu tượng vòng tròn chuyển sang màu **Vàng cam** và ghi chữ **"Ngoại tuyến (Offline)"** thể hiện rõ ứng dụng đang nạp dữ liệu từ file json cục bộ.
+## 2. Kết quả Biên dịch (Compilation Results)
+
+Dự án đã được biên dịch thành công bằng lệnh `dotnet build`:
+* **Kết quả:** **Build Succeeded**
+* **Cảnh báo:** **0 Warning(s)**
+* **Lỗi:** **0 Error(s)**
+
+---
+
+## 3. Hướng dẫn Kiểm thử Thủ công (Manual Verification)
+
+Bác vui lòng chạy ứng dụng và thực hiện các kịch bản kiểm thử phân quyền sau:
+
+### Kịch bản 1: Tạo mới & Khóa quyền thư mục tự động
+1. Đăng nhập ứng dụng bằng một tài khoản chuyên viên (ví dụ: `Hoangbh` hoặc `hieuna_3`).
+2. Bấm nút **Tạo mới hồ sơ**.
+3. Xác nhận ô Mã nhóm được điền sẵn số tiếp theo liên tục (ví dụ: `Thẩm định 1_hoangbh_v2` hoặc `Thẩm định 55_hieuna_3_v2`).
+4. Nhập Tiêu đề và bấm **Lưu hồ sơ**.
+5. Xác nhận hồ sơ lưu thành công và xuất hiện trên danh sách ứng dụng, đồng thời ghi đè dữ liệu xuống file `tasks.json` cục bộ của năm đó.
+6. Kiểm tra trên OneDrive Web (phần **Manage Access**):
+   * Xác nhận thư mục con đã được tạo thành công dưới thư mục năm tương ứng.
+   * Xác nhận **chỉ có Bác (Admin)** và **chuyên viên tạo hồ sơ** có quyền truy cập (Đọc/Ghi). Quyền của các chuyên viên khác (An, Minh, Kiet, Chi,...) đã được tự động loại bỏ hoàn toàn, không đồng bộ về máy tính của họ.
+
+### Kịch bản 2: Lưu trữ thư mục (Rename) khi xóa hồ sơ
+1. Chọn một hồ sơ thẩm định trong danh sách -> Click chuột phải chọn **Xóa**.
+2. Xác nhận hộp thoại cảnh báo hiển thị -> Chọn xác nhận xóa.
+3. Xác nhận hồ sơ đã biến mất khỏi bảng danh sách ứng dụng và bị xóa khỏi file `tasks.json` cục bộ.
+4. Kiểm tra trên OneDrive Web:
+   * Xác nhận thư mục công việc của hồ sơ đó **không bị xóa** để bảo vệ dữ liệu.
+   * Xác nhận thư mục đã được tự động đổi tên thành công bằng cách thêm hậu tố `_đã xóa` (ví dụ: `Thẩm định 1_hoangbh_v2_đã xóa`).
+
+### Kịch bản 3: Kịch bản tìm kiếm liên kết (Tìm hồ sơ của người khác)
+1. Đăng nhập bằng tài khoản chuyên viên A (ví dụ: `Hoangbh`).
+2. Mặc định trên danh sách chỉ hiển thị các hồ sơ do A tạo trong file `tasks.json` hiện hành.
+3. Nhập vào ô tìm kiếm từ khóa có liên quan đến hồ sơ của chuyên viên B hoặc dữ liệu cũ (ví dụ: gõ tên hồ sơ của B hoặc gõ tên hồ sơ thời Hiếu Admin cũ).
+4. Xác nhận danh sách hiển thị đúng đầu mục hồ sơ (bao gồm cả dữ liệu cũ trong `tasks_legacy.json` nếu có).
+5. Lúc này chuyên viên A có thể xem thông tin hồ sơ và thực hiện xin cấp quyền truy cập thư mục từ Admin hoặc chuyên viên B.
+6. Xóa từ khóa tìm kiếm, xác nhận danh sách tự động thu hẹp lại chỉ hiển thị các hồ sơ của riêng chuyên viên A.

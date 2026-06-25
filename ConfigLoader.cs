@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Text.Json;
@@ -11,7 +11,9 @@ namespace TaskApp_WinUI3.Helpers
     // Dùng để map cấu trúc JSON
     public class ConfigData
     {
+        public string SharedFolderUrl { get; set; } = string.Empty;
         public Dictionary<string, string> UserPaths { get; set; } = new(StringComparer.OrdinalIgnoreCase);
+        public Dictionary<string, string> UserEmails { get; set; } = new(StringComparer.OrdinalIgnoreCase);
     }
 
     public static class ConfigLoader
@@ -19,8 +21,12 @@ namespace TaskApp_WinUI3.Helpers
         // 1. Biến lưu trạng thái User toàn cục
         public static string CurrentUser { get; set; } = string.Empty;
 
-        // 2. Cache đường dẫn để tối ưu tốc độ
+        // 2. Chia sẻ Folder URL toàn cục
+        public static string SharedFolderUrl { get; private set; } = string.Empty;
+
+        // 3. Cache đường dẫn để tối ưu tốc độ
         private static Dictionary<string, string> _cachedPaths = new(StringComparer.OrdinalIgnoreCase);
+        private static Dictionary<string, string> _cachedEmails = new(StringComparer.OrdinalIgnoreCase);
 
         // Kiểm tra tiến trình OneDrive
         public static bool IsOneDriveRunning()
@@ -54,11 +60,22 @@ namespace TaskApp_WinUI3.Helpers
                 var options = new JsonSerializerOptions { PropertyNameCaseInsensitive = true };
                 var config = JsonSerializer.Deserialize<ConfigData>(jsonString, options);
 
-                if (config?.UserPaths != null)
+                if (config != null)
                 {
-                    _cachedPaths = config.UserPaths;
-                    Debug.WriteLine($"[INFO] Load cấu hình thành công với {_cachedPaths.Count} user.");
+                    if (!string.IsNullOrEmpty(config.SharedFolderUrl))
+                    {
+                        SharedFolderUrl = config.SharedFolderUrl;
+                    }
+                    if (config.UserPaths != null)
+                    {
+                        _cachedPaths = config.UserPaths;
+                    }
+                    if (config.UserEmails != null)
+                    {
+                        _cachedEmails = config.UserEmails;
+                    }
                 }
+                Debug.WriteLine($"[INFO] Load cấu hình thành công với {_cachedPaths.Count} user và {_cachedEmails.Count} email. Folder URL: {SharedFolderUrl}");
             }
             catch (Exception ex)
             {
@@ -90,6 +107,13 @@ namespace TaskApp_WinUI3.Helpers
         {
             string? path = GetPathForUser(username);
             return !string.IsNullOrEmpty(path) && Directory.Exists(path);
+        }
+        // 7. Lấy Email cho một User cụ thể
+        public static string? GetEmailForUser(string username)
+        {
+            if (string.IsNullOrEmpty(username)) return null;
+            _cachedEmails.TryGetValue(username, out string? email);
+            return email;
         }
     }
 }

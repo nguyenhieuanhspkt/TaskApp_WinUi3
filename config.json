@@ -1,7 +1,15 @@
-﻿{
+{
+  "SharedFolderUrl": "",
   "UserPaths": {
     "Hoangbh": "D:\\onedrive_hieuna\\OneDrive - EVN\\Tổ Thẩm định",
     "Kietnht": "D:\\onedrive_hieuna\\OneDrive - EVN\\Tổ Thẩm định",
+    "Chinvn": "D:\\onedrive_hieuna\\OneDrive - EVN\\Tổ Thẩm định",
     "hieuna_3": "D:\\onedrive_hieuna\\OneDrive - EVN\\Tổ Thẩm định"
+  },
+  "UserEmails": {
+    "Hoangbh": "hoangbh.vinhtan4tpp@evn.com.vn",
+    "Kietnht": "kietnht.vinhtan4tpp@evn.com.vn",
+    "Chinvn": "chinvn.vinhtan4tpp@evn.com.vn",
+    "hieuna_3": "hieuna.vinhtan4tpp@evn.com.vn"
   }
 }

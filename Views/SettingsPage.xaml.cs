@@ -165,7 +165,7 @@ namespace TaskApp_WinUI3.Views
 
             string envClientId = Environment.GetEnvironmentVariable("CLIENT_ID") ?? string.Empty;
             string clientId = string.IsNullOrEmpty(inputClientId)
-                ? (!string.IsNullOrEmpty(envClientId) ? envClientId : oldAdmin.ClientId)
+                ? (!string.IsNullOrEmpty(envClientId) ? envClientId : (!string.IsNullOrEmpty(oldAdmin.ClientId) ? oldAdmin.ClientId : SettingsService.DefaultClientId))
                 : inputClientId;
 
             string driveId = string.IsNullOrEmpty(inputDriveId) ? oldAdmin.DriveId : inputDriveId;
@@ -251,38 +251,7 @@ namespace TaskApp_WinUI3.Views
                         SettingsService.SaveSettings(admin, user);
                     }
 
-                    // Phân giải Site ID và List ID nếu sử dụng OneDrive/SharePoint
-                    if (!string.IsNullOrEmpty(folderUrl) && (string.IsNullOrEmpty(admin.SiteId) || string.IsNullOrEmpty(admin.ListId) || folderUrl != oldAdmin.FolderUrl || admin.ListName != oldAdmin.ListName))
-                    {
-                        ProgressText.Text = "Đang phân giải SharePoint Site ID và List ID...";
-                        var sharePointService = new SharePointListService();
-                        string? resolvedSiteId = await sharePointService.GetSiteIdAsync(accessToken, folderUrl);
-                        if (!string.IsNullOrEmpty(resolvedSiteId))
-                        {
-                            string? resolvedListId = await sharePointService.GetOrCreateListAsync(accessToken, resolvedSiteId, admin.ListName);
-                            
-                            if (!string.IsNullOrEmpty(resolvedListId))
-                            {
-                                siteId = resolvedSiteId;
-                                listId = resolvedListId;
-                                admin.SiteId = siteId;
-                                admin.ListId = listId;
-                                
-                                // Cập nhật lên UI
-                                SiteIdTextBox.Text = siteId;
-                                ListIdTextBox.Text = listId;
-                                SettingsService.SaveSettings(admin, user);
-                            }
-                            else
-                            {
-                                System.Diagnostics.Debug.WriteLine($"[SettingsPage] Không thể khởi tạo/tìm thấy List '{admin.ListName}'");
-                            }
-                        }
-                        else
-                        {
-                            System.Diagnostics.Debug.WriteLine("[SettingsPage] Không thể phân giải Site ID");
-                        }
-                    }
+                    // Đã bỏ hoàn toàn phương án SharePoint List Database, chỉ dùng tasks.json trên OneDrive local.
 
                     // Quét danh sách thư mục con cấp 1 (Tổ Thẩm định)
                     var topFolders = await graphService.GetChildFoldersAsync(accessToken, driveId, rootFolderId);
@@ -492,30 +461,6 @@ namespace TaskApp_WinUI3.Views
                     RootFolderIdTextBox.Text = rootFolderId;
                 }
 
-                // Phân giải Site ID và List ID nếu dùng liên kết chia sẻ
-                string siteId = inputSiteId;
-                string listId = inputListId;
-                string listName = string.IsNullOrEmpty(inputListName) ? "TaskApp_Database" : inputListName;
-
-                if (hasUrl && (string.IsNullOrEmpty(siteId) || string.IsNullOrEmpty(listId)))
-                {
-                    ProgressText.Text = "Đang phân giải SharePoint Site ID và List ID...";
-                    var sharePointService = new SharePointListService();
-                    string? resolvedSiteId = await sharePointService.GetSiteIdAsync(accessToken, inputFolderUrl);
-                    if (!string.IsNullOrEmpty(resolvedSiteId))
-                    {
-                        siteId = resolvedSiteId;
-                        SiteIdTextBox.Text = siteId;
-
-                        string? resolvedListId = await sharePointService.GetOrCreateListAsync(accessToken, siteId, listName);
-                        if (!string.IsNullOrEmpty(resolvedListId))
-                        {
-                            listId = resolvedListId;
-                            ListIdTextBox.Text = listId;
-                        }
-                    }
-                }
-
                 ProgressText.Text = "Đăng nhập thành công! Đang quét thử thư mục OneDrive...";
 
                 // 2. Kiểm thử gọi API quét thư mục
@@ -548,8 +493,6 @@ namespace TaskApp_WinUI3.Views
                 // Thông báo thành công
                 await ShowMessageDialog("Kết nối thành công ✅", 
                     $"Đã đăng nhập tài khoản và truy cập OneDrive thành công!\n" +
-                    $"Site ID: {(string.IsNullOrEmpty(siteId) ? "N/A" : siteId)}\n" +
-                    $"List ID: {(string.IsNullOrEmpty(listId) ? "N/A" : listId)}\n" +
                     $"Tổng cộng quét được {totalMappedFolders} thư mục hồ sơ từ Cloud.");
             }
             catch (Exception ex)

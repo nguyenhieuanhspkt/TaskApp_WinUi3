@@ -85,7 +85,11 @@ namespace TaskApp_WinUI3.Views
             }
 
             string username = ConfigLoader.CurrentUser;
-            if (string.IsNullOrEmpty(username))
+            if (string.Equals(username, "Chinvn", StringComparison.OrdinalIgnoreCase))
+            {
+                username = "admins";
+            }
+            else if (string.IsNullOrEmpty(username))
             {
                 username = "user";
             }
