@@ -67,6 +67,12 @@ Tài liệu này tổng hợp các thay đổi đã thực hiện và hướng d
   * Cải tiến `OnSaveClick` để gộp dữ liệu cấu hình thông minh: Nếu ô nhập trên giao diện bị để trống (chẳng hạn như khi User cập nhật thông tin mà không nhập lại tab Admin), hệ thống sẽ tự động giữ lại giá trị đã lưu trước đó thay vì ghi đè bằng chuỗi rỗng.
   * Thiết lập luồng kiểm tra thay đổi (`isAdminModified`) và chỉ kích hoạt đồng bộ Cloud và hiện popup đăng nhập khi có sự thay đổi thực sự trong thông số Admin hoặc chưa từng có dữ liệu quét trước đó. Điều này giúp User sửa đổi đường dẫn cục bộ nhanh chóng mà không cần đăng nhập lại tài khoản Admin.
 
+### 9. Trạng thái Kết nối Hệ thống (Online / Offline Indicator)
+* **[ApiService.cs](file:///d:/WinUI3/Services/ApiService.cs)**: Thêm thuộc tính `IsOffline` để lưu trữ kết quả kết nối đến Backend SQLite.
+* **[TaskListViewModel.cs](file:///d:/WinUI3/ViewModels/TaskListViewModel.cs)**: Đọc trạng thái kết nối từ ApiService sau khi tải dữ liệu và lưu lại thông qua thuộc tính `IsOffline`.
+* **[TaskListPage.xaml](file:///d:/WinUI3/Views/TaskListPage.xaml)**: Gán `x:Name="SystemStatusIcon"` và `x:Name="SystemStatusText"` vào vòng tròn màu và nhãn chữ của khối Trạng thái Hệ thống (ở góc dưới bên trái).
+* **[TaskListPage.xaml.cs](file:///d:/WinUI3/Views/TaskListPage.xaml.cs)**: Viết phương thức `UpdateSystemStatusUI` tự động cập nhật màu sắc và nội dung trạng thái dựa trên kết quả nạp dữ liệu (Xanh lá / "Đồng bộ ổn định (Online)" khi Online, Vàng cam / "Ngoại tuyến (Offline)" khi Offline).
+
 ---
 
 ## Hướng dẫn Kiểm thử Thực tế (Manual Verification)
@@ -113,3 +119,7 @@ Bác vui lòng chạy ứng dụng WinUI 3 và kiểm tra các kịch bản sau:
    * Vào lại trang Settings, xoá trắng toàn bộ tab Admin, chỉ sửa đổi nội dung tab User rồi bấm **Lưu & Đồng bộ**.
    * Xác nhận ứng dụng lưu thành công mà không bắt buộc hiện popup đăng nhập lại.
    * Vào lại trang Settings một lần nữa, xác nhận các thông tin tab Admin đã được tự động khôi phục và giữ nguyên đúng như bản lưu cũ trong cache cục bộ mà không bị mất hay bị ghi đè thành chuỗi rỗng.
+
+8. **Kiểm tra Trạng thái Kết nối Hệ thống (Online / Offline Indicator)**:
+   * Khi Backend Python (FastAPI) đang chạy, khởi chạy ứng dụng. Xác nhận biểu tượng vòng tròn ở góc dưới bên trái có màu **Xanh lá** và ghi chữ **"Đồng bộ ổn định (Online)"**.
+   * Khi Backend Python tắt, khởi chạy ứng dụng. Xác nhận biểu tượng vòng tròn chuyển sang màu **Vàng cam** và ghi chữ **"Ngoại tuyến (Offline)"** thể hiện rõ ứng dụng đang nạp dữ liệu từ file json cục bộ.

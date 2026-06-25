@@ -15,6 +15,8 @@ namespace TaskApp_WinUI3.Services
         private readonly HttpClient _httpClient;
         private const string BaseUrl = "http://127.0.0.1:8000";
 
+        public bool IsOffline { get; private set; }
+
         public ApiService()
         {
             _httpClient = new HttpClient();
@@ -30,12 +32,14 @@ namespace TaskApp_WinUI3.Services
                 string url = $"{BaseUrl}/api/tasks";
 
                 var response = await _httpClient.GetFromJsonAsync<List<TaskItem>>(url);
+                IsOffline = false;
 
                 return response ?? [];
             }
             catch (Exception ex)
             {
                 System.Diagnostics.Debug.WriteLine($"⚠️ Lỗi kết nối Backend: {ex.Message}. Tự động chuyển sang chế độ Offline (Load JSON cục bộ từ OneDrive)...");
+                IsOffline = true;
                 
                 // Dự phòng Offline: Đọc dữ liệu trực tiếp từ các file JSON lưu trên OneDrive local
                 return LoadTasksFromLocalJson();

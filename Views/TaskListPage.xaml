@@ -111,11 +111,13 @@
                             <StackPanel Orientation="Horizontal"
                                         Spacing="8">
 
-                                <Ellipse Width="8"
+                                <Ellipse x:Name="SystemStatusIcon"
+                                         Width="8"
                                          Height="8"
                                          Fill="#22C55E"/>
 
-                                <TextBlock Text="Đồng bộ ổn định"
+                                <TextBlock x:Name="SystemStatusText"
+                                           Text="Đồng bộ ổn định"
                                            FontSize="12"
                                            Foreground="#666666"/>
 

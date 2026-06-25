@@ -28,10 +28,25 @@ namespace TaskApp_WinUI3.Views
             try
             {
                 await ViewModel.LoadTasksAsync();
+                UpdateSystemStatusUI(ViewModel.IsOffline);
             }
             catch (Exception ex)
             {
                 System.Diagnostics.Debug.WriteLine($"[LỖI] Lỗi nạp data: {ex.Message}");
+            }
+        }
+
+        private void UpdateSystemStatusUI(bool isOffline)
+        {
+            if (isOffline)
+            {
+                SystemStatusIcon.Fill = new Microsoft.UI.Xaml.Media.SolidColorBrush(Windows.UI.Color.FromArgb(255, 234, 179, 8)); // Yellow/Orange
+                SystemStatusText.Text = "Ngoại tuyến (Offline)";
+            }
+            else
+            {
+                SystemStatusIcon.Fill = new Microsoft.UI.Xaml.Media.SolidColorBrush(Windows.UI.Color.FromArgb(255, 34, 197, 94)); // Green
+                SystemStatusText.Text = "Đồng bộ ổn định (Online)";
             }
         }
 

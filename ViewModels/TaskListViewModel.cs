@@ -41,11 +41,14 @@ namespace TaskApp_WinUI3.ViewModels
             });
         }
 
+        public bool IsOffline { get; private set; }
+
         public async Task LoadTasksAsync()
         {
             try
             {
                 var data = await _apiService.GetTasksAsync();
+                IsOffline = _apiService.IsOffline;
                 AllTasks = new List<TaskItem>(data ?? new List<TaskItem>());
                 ApplyFilter("all");
 
@@ -54,6 +57,7 @@ namespace TaskApp_WinUI3.ViewModels
             }
             catch (Exception ex)
             {
+                IsOffline = true;
                 System.Diagnostics.Debug.WriteLine($"[LỖI API] {ex.Message}");
             }
         }
