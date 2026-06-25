@@ -89,6 +89,10 @@ namespace TaskApp_WinUI3.Views
             {
                 username = "admins";
             }
+            else if (string.Equals(username, "Kietnht", StringComparison.OrdinalIgnoreCase))
+            {
+                username = "tuank";
+            }
             else if (string.IsNullOrEmpty(username))
             {
                 username = "user";

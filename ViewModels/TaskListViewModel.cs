@@ -292,6 +292,15 @@ namespace TaskApp_WinUI3.ViewModels
                 }
             }
 
+            // - Chuyên viên Kietnht sở hữu các task của tuank
+            if (string.Equals(currentUser, "Kietnht", StringComparison.OrdinalIgnoreCase))
+            {
+                if (string.Equals(taskAuthor, "tuank", StringComparison.OrdinalIgnoreCase))
+                {
+                    return true;
+                }
+            }
+
             // - Trưởng phòng hieuna_3 sở hữu các task của ADMIN / admin
             if (string.Equals(currentUser, "hieuna_3", StringComparison.OrdinalIgnoreCase))
             {
@@ -316,6 +325,10 @@ namespace TaskApp_WinUI3.ViewModels
             if (string.Equals(username, "Chinvn", StringComparison.OrdinalIgnoreCase))
             {
                 return "admins"; 
+            }
+            if (string.Equals(username, "Kietnht", StringComparison.OrdinalIgnoreCase))
+            {
+                return "tuank";
             }
             if (string.Equals(username, "hieuna_3", StringComparison.OrdinalIgnoreCase))
             {

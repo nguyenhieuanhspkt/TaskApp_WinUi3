@@ -7,6 +7,8 @@ using System.Text.Json;
 using System.Text.Json.Serialization;
 using System.Threading.Tasks;
 using Microsoft.Identity.Client;
+using TaskApp_WinUI3.Helpers;
+
 
 namespace TaskApp_WinUI3.Services
 {
@@ -123,7 +125,15 @@ namespace TaskApp_WinUI3.Services
                 try
                 {
                     var accounts = await _pca.GetAccountsAsync();
-                    var account = accounts.FirstOrDefault();
+                    var (_, userSettings) = SettingsService.LoadSettings();
+                    string targetEmail = userSettings.UserEmail;
+
+                    var account = accounts.FirstOrDefault(a => string.Equals(a.Username, targetEmail, StringComparison.OrdinalIgnoreCase));
+                    if (account == null && !string.IsNullOrEmpty(ConfigLoader.CurrentUser))
+                    {
+                        account = accounts.FirstOrDefault(a => a.Username.StartsWith(ConfigLoader.CurrentUser, StringComparison.OrdinalIgnoreCase));
+                    }
+
                     if (account != null)
                     {
                         System.Diagnostics.Debug.WriteLine($"[GraphApiService] Đang thử lấy Token ngầm cho tài khoản: {account.Username}...");
@@ -278,7 +288,15 @@ namespace TaskApp_WinUI3.Services
                 if (_pca != null)
                 {
                     var accounts = await _pca.GetAccountsAsync();
-                    var account = accounts.FirstOrDefault();
+                    var (_, userSettings) = SettingsService.LoadSettings();
+                    string targetEmail = userSettings.UserEmail;
+
+                    var account = accounts.FirstOrDefault(a => string.Equals(a.Username, targetEmail, StringComparison.OrdinalIgnoreCase));
+                    if (account == null && !string.IsNullOrEmpty(ConfigLoader.CurrentUser))
+                    {
+                        account = accounts.FirstOrDefault(a => a.Username.StartsWith(ConfigLoader.CurrentUser, StringComparison.OrdinalIgnoreCase));
+                    }
+
                     if (account != null)
                     {
                         var scopes = new[] { "Files.ReadWrite", "User.Read" };

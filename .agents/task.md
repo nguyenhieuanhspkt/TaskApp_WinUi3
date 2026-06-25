@@ -1,19 +1,12 @@
-# Danh sách công việc triển khai Đăng nhập tương tác MSAL.NET
+# Danh sách công việc: Sửa lỗi compile và ánh xạ Kietnht -> tuank
 
-- [x] Cài đặt thư viện NuGet
-    - [x] Cài đặt gói `Microsoft.Identity.Client` vào dự án WinUI 3
-- [x] Cập nhật các Dịch vụ và Tiện ích
-    - [x] Cập nhật `SettingsService.cs` loại bỏ Client Secret
-    - [x] Cập nhật `GraphApiService.cs` tích hợp MSAL.NET lấy Access Token tương tác và ngầm
-- [x] Điều chỉnh Giao diện (UI) SettingsPage
-    - [x] Sửa `SettingsPage.xaml` loại bỏ PasswordBox và cập nhật nút Đăng nhập
-    - [x] Cập nhật `SettingsPage.xaml.cs` tích hợp popup đăng nhập tương tác MSAL.NET
-- [x] Điều chỉnh lưu cấu hình linh hoạt
-    - [x] Sửa logic kiểm tra dữ liệu đầu vào trong `SettingsPage.xaml.cs` để cho phép lưu riêng Admin/User
-- [x] Cấu hình ghép đường dẫn theo cấu trúc thư mục năm
-    - [x] Cập nhật `TaskListViewModel.cs` bổ sung subfolder Năm [Year] vào đường dẫn dự phòng
-    - [x] Cập nhật `SettingsPage.xaml.cs` quét đệ quy các thư mục năm (Năm 2025, Năm 2026) để tính CalculatedLocalPath đầy đủ
-- [x] Xác minh và Kiểm thử
-    - [x] Biên dịch dự án thành công
-    - [x] Kiểm tra hiển thị màn hình đăng nhập tương tác
-    - [x] Kiểm tra cơ chế tự động làm mới Token (Refresh Token) ngầm
+- `[x]` 1. Sửa lỗi compile và token trong [GraphApiService.cs](file:///d:/TaskApp_kiet/TaskApp_WinUi3/Services/GraphApiService.cs):
+  - Thêm `using TaskApp_WinUI3.Helpers;`
+  - Nâng cấp `GetAccessTokenSilentAsync` để lọc chính xác tài khoản MSAL của user hiện tại.
+- `[x]` 2. Thêm ánh xạ `Kietnht` -> `tuank` trong [TaskListViewModel.cs](file:///d:/TaskApp_kiet/TaskApp_WinUi3/ViewModels/TaskListViewModel.cs):
+  - Trong `IsUserOwnerOfTask`, cho phép `Kietnht` sở hữu các task của `tuank`.
+  - Trong `GetDatabaseAuthorForUser`, chuyển đổi `Kietnht` sang `tuank`.
+- `[x]` 3. Đồng bộ folder prefix trong [TaskListPage.xaml.cs](file:///d:/TaskApp_kiet/TaskApp_WinUi3/Views/TaskListPage.xaml.cs):
+  - Chuyển đổi prefix `Kietnht` thành `tuank` khi khởi tạo hồ sơ thẩm định mới.
+- `[x]` 4. Chạy build kiểm tra (`dotnet build`) để đảm bảo không lỗi.
+- `[x]` 5. Commit và push thay đổi lên Git, cập nhật `walkthrough.md` trong `.agents`.
