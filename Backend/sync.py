@@ -4,8 +4,51 @@ from datetime import datetime, timedelta
 from sqlalchemy.orm import Session
 from models import TaskModel
 
-# 📌 ĐƯỜNG DẪN THƯ MỤC GỐC ONEDRIVE EVN CỦA BÁC
-ROOT_FOLDER = r"D:\onedrive_hieuna\OneDrive - EVN\Tổ Thẩm định"
+import getpass
+
+# 📌 ĐƯỜNG DẪN THƯ MỤC GỐC ONEDRIVE EVN CỦA BÁC (Tự động phân giải từ config.json)
+def get_dynamic_root_folder():
+    # Thử tìm config.json ở thư mục cha (thư mục gốc dự án WinUI 3)
+    parent_dir = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+    config_path = os.path.join(parent_dir, "config.json")
+    
+    # Mặc định (fallback)
+    fallback_root = r"D:\onedrive_hieuna\OneDrive - EVN\Tổ Thẩm định"
+    
+    if os.path.exists(config_path):
+        try:
+            with open(config_path, "r", encoding="utf-8") as f:
+                config_data = json.load(f)
+                user_paths = config_data.get("UserPaths", {})
+                
+                # Lấy user Windows hiện tại
+                current_user = getpass.getuser()
+                print(f"[Sync] User hệ thống hiện tại: {current_user}")
+                
+                # So khớp không phân biệt hoa thường
+                for user, path in user_paths.items():
+                    if user.lower() == current_user.lower():
+                        if os.path.exists(path):
+                            print(f"[Sync] Đã tìm thấy đường dẫn OneDrive tự động cho {user}: {path}")
+                            return path
+                        else:
+                            print(f"[Sync] Đường dẫn OneDrive của {user} không tồn tại trên đĩa: {path}")
+                
+                # Nếu không khớp user chính xác, thử tìm bất kỳ đường dẫn nào tồn tại trên đĩa để chạy
+                for user, path in user_paths.items():
+                    if os.path.exists(path):
+                        print(f"[Sync] Sử dụng đường dẫn OneDrive thay thế của {user}: {path}")
+                        return path
+        except Exception as e:
+            print(f"[Sync] Lỗi đọc config.json: {str(e)}")
+            
+    # Nếu không tìm thấy, dùng các vị trí mặc định khác
+    if os.path.exists(fallback_root):
+        return fallback_root
+        
+    return ""
+
+ROOT_FOLDER = get_dynamic_root_folder()
 
 def excel_date_to_str(excel_date_val):
     """

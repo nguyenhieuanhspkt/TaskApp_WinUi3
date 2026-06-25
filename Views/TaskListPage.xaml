@@ -300,10 +300,12 @@
                         </Grid.ColumnDefinitions>
 
                         <!-- SEARCH -->
-                        <AutoSuggestBox Width="420"
+                        <AutoSuggestBox x:Name="SearchBox"
+                                        Width="420"
                                         Height="40"
                                         PlaceholderText="Tìm kiếm hồ sơ..."
-                                        QueryIcon="Find"/>
+                                        QueryIcon="Find"
+                                        TextChanged="OnSearchTextChanged"/>
 
                         <!-- FILTER -->
                         <StackPanel Grid.Column="1"

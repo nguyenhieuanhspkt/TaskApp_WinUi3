@@ -32,10 +32,20 @@ namespace TaskApp_WinUI3.Views
             try
             {
                 var (admin, user) = SettingsService.LoadSettings();
-                TenantIdTextBox.Text = admin.TenantId;
-                ClientIdTextBox.Text = admin.ClientId;
+                
+                // Nạp từ biến môi trường nếu có, nếu không lấy từ cấu hình đã lưu
+                string envTenantId = Environment.GetEnvironmentVariable("TENANT_ID") ?? string.Empty;
+                TenantIdTextBox.Text = !string.IsNullOrEmpty(envTenantId) ? envTenantId : admin.TenantId;
+
+                string envClientId = Environment.GetEnvironmentVariable("CLIENT_ID") ?? string.Empty;
+                ClientIdTextBox.Text = !string.IsNullOrEmpty(envClientId) ? envClientId : admin.ClientId;
+
                 DriveIdTextBox.Text = admin.DriveId;
                 RootFolderIdTextBox.Text = admin.RootFolderId;
+                FolderUrlTextBox.Text = admin.FolderUrl;
+                SiteIdTextBox.Text = admin.SiteId;
+                ListIdTextBox.Text = admin.ListId;
+                ListNameTextBox.Text = string.IsNullOrEmpty(admin.ListName) ? "TaskApp_Database" : admin.ListName;
 
                 UserEmailTextBox.Text = user.UserEmail;
                 LocalPathTextBox.Text = user.LocalRootPath;
@@ -121,43 +131,63 @@ namespace TaskApp_WinUI3.Views
             // Lấy cấu hình cũ trước khi ghi đè để có thể cập nhật lại đường dẫn từ lịch sử và bảo toàn dữ liệu
             var (oldAdmin, oldUser) = SettingsService.LoadSettings();
             string oldLocalRoot = oldUser.LocalRootPath;
-
+ 
             // 1. Thu thập dữ liệu nhập
             string inputTenantId = TenantIdTextBox.Text.Trim();
             string inputClientId = ClientIdTextBox.Text.Trim();
             string inputDriveId = DriveIdTextBox.Text.Trim();
             string inputRootFolderId = RootFolderIdTextBox.Text.Trim();
+            string inputFolderUrl = FolderUrlTextBox.Text.Trim();
+            string inputSiteId = SiteIdTextBox.Text.Trim();
+            string inputListId = ListIdTextBox.Text.Trim();
+            string inputListName = ListNameTextBox.Text.Trim();
 
             string inputUserEmail = UserEmailTextBox.Text.Trim();
             string inputLocalRootPath = LocalPathTextBox.Text.Trim();
 
             // Xác định xem người dùng có thực sự thay đổi cấu hình Admin so với bản lưu cũ không
-            bool isAdminModified = !string.IsNullOrEmpty(inputTenantId) && (
+            bool isAdminModified = !string.IsNullOrEmpty(inputClientId) && (
                 inputTenantId != oldAdmin.TenantId ||
                 inputClientId != oldAdmin.ClientId ||
                 inputDriveId != oldAdmin.DriveId ||
-                inputRootFolderId != oldAdmin.RootFolderId
+                inputRootFolderId != oldAdmin.RootFolderId ||
+                inputFolderUrl != oldAdmin.FolderUrl ||
+                inputSiteId != oldAdmin.SiteId ||
+                inputListId != oldAdmin.ListId ||
+                inputListName != oldAdmin.ListName
             );
 
-            // Gộp cấu hình: Nếu để trống ô nhập trên giao diện thì giữ nguyên giá trị cũ đã lưu
-            string tenantId = string.IsNullOrEmpty(inputTenantId) ? oldAdmin.TenantId : inputTenantId;
-            string clientId = string.IsNullOrEmpty(inputClientId) ? oldAdmin.ClientId : inputClientId;
+            // Gộp cấu hình: Nếu để trống ô nhập trên giao diện thì lấy từ Env Var hoặc mặc định Tenant ID của tổ chức
+            string envTenantId = Environment.GetEnvironmentVariable("TENANT_ID") ?? string.Empty;
+            string tenantId = string.IsNullOrEmpty(inputTenantId)
+                ? (!string.IsNullOrEmpty(envTenantId) ? envTenantId : (!string.IsNullOrEmpty(oldAdmin.TenantId) ? oldAdmin.TenantId : SettingsService.DefaultTenantId))
+                : inputTenantId;
+
+            string envClientId = Environment.GetEnvironmentVariable("CLIENT_ID") ?? string.Empty;
+            string clientId = string.IsNullOrEmpty(inputClientId)
+                ? (!string.IsNullOrEmpty(envClientId) ? envClientId : oldAdmin.ClientId)
+                : inputClientId;
+
             string driveId = string.IsNullOrEmpty(inputDriveId) ? oldAdmin.DriveId : inputDriveId;
             string rootFolderId = string.IsNullOrEmpty(inputRootFolderId) ? oldAdmin.RootFolderId : inputRootFolderId;
+            string folderUrl = string.IsNullOrEmpty(inputFolderUrl) ? oldAdmin.FolderUrl : inputFolderUrl;
+            string siteId = string.IsNullOrEmpty(inputSiteId) ? oldAdmin.SiteId : inputSiteId;
+            string listId = string.IsNullOrEmpty(inputListId) ? oldAdmin.ListId : inputListId;
+            string listName = string.IsNullOrEmpty(inputListName) ? (string.IsNullOrEmpty(oldAdmin.ListName) ? "TaskApp_Database" : oldAdmin.ListName) : inputListName;
 
             string userEmail = string.IsNullOrEmpty(inputUserEmail) ? oldUser.UserEmail : inputUserEmail;
             string localRootPath = string.IsNullOrEmpty(inputLocalRootPath) ? oldUser.LocalRootPath : inputLocalRootPath;
 
             // Kiểm tra xem có cấu hình Admin và cấu hình User hay không
             bool hasAdminConfig = !string.IsNullOrEmpty(tenantId) && !string.IsNullOrEmpty(clientId) &&
-                                  !string.IsNullOrEmpty(driveId) && !string.IsNullOrEmpty(rootFolderId);
+                                  ((!string.IsNullOrEmpty(driveId) && !string.IsNullOrEmpty(rootFolderId)) || !string.IsNullOrEmpty(folderUrl));
 
             bool hasUserConfig = !string.IsNullOrEmpty(userEmail) && !string.IsNullOrEmpty(localRootPath);
 
             // Báo lỗi nếu không điền bất cứ tab nào
             if (!hasAdminConfig && !hasUserConfig)
             {
-                await ShowMessageDialog("Thông báo", "Vui lòng nhập cấu hình Admin hoặc cấu hình User để thực hiện lưu.");
+                await ShowMessageDialog("Thông báo", "Vui lòng nhập cấu hình Admin (Client ID & Folder URL/thủ công) hoặc cấu hình User để thực hiện lưu.");
                 return;
             }
 
@@ -167,13 +197,17 @@ namespace TaskApp_WinUI3.Views
 
             try
             {
-                // 3. Lưu thông số cấu hình xuống bộ nhớ cục bộ
+                // 3. Lưu thông số cấu hình xuống bộ nhớ cục bộ tạm thời (sẽ ghi đè DriveId/RootFolderId/SiteId/ListId sau khi phân giải nếu cần)
                 var admin = new AdminSettings
                 {
                     TenantId = tenantId,
                     ClientId = clientId,
                     DriveId = driveId,
-                    RootFolderId = rootFolderId
+                    RootFolderId = rootFolderId,
+                    FolderUrl = folderUrl,
+                    SiteId = siteId,
+                    ListId = listId,
+                    ListName = listName
                 };
 
                 var user = new UserSettings
@@ -200,6 +234,55 @@ namespace TaskApp_WinUI3.Views
 
                     // Lấy access token mới (có thể hiện popup đăng nhập)
                     string accessToken = await graphService.GetAccessTokenAsync(tenantId, clientId, hWnd);
+
+                    // Phân giải URL chia sẻ sang Drive ID và Root Folder ID nếu cần
+                    if (!string.IsNullOrEmpty(folderUrl) && (string.IsNullOrEmpty(driveId) || string.IsNullOrEmpty(rootFolderId) || folderUrl != oldAdmin.FolderUrl))
+                    {
+                        ProgressText.Text = "Đang phân giải đường dẫn OneDrive...";
+                        var resolved = await graphService.ResolveSharingUrlAsync(accessToken, folderUrl);
+                        driveId = resolved.driveId;
+                        rootFolderId = resolved.rootFolderId;
+                        
+                        // Cập nhật lên UI và lưu trữ cấu hình đầy đủ
+                        DriveIdTextBox.Text = driveId;
+                        RootFolderIdTextBox.Text = rootFolderId;
+                        admin.DriveId = driveId;
+                        admin.RootFolderId = rootFolderId;
+                        SettingsService.SaveSettings(admin, user);
+                    }
+
+                    // Phân giải Site ID và List ID nếu sử dụng OneDrive/SharePoint
+                    if (!string.IsNullOrEmpty(folderUrl) && (string.IsNullOrEmpty(admin.SiteId) || string.IsNullOrEmpty(admin.ListId) || folderUrl != oldAdmin.FolderUrl || admin.ListName != oldAdmin.ListName))
+                    {
+                        ProgressText.Text = "Đang phân giải SharePoint Site ID và List ID...";
+                        var sharePointService = new SharePointListService();
+                        string? resolvedSiteId = await sharePointService.GetSiteIdAsync(accessToken, folderUrl);
+                        if (!string.IsNullOrEmpty(resolvedSiteId))
+                        {
+                            string? resolvedListId = await sharePointService.GetOrCreateListAsync(accessToken, resolvedSiteId, admin.ListName);
+                            
+                            if (!string.IsNullOrEmpty(resolvedListId))
+                            {
+                                siteId = resolvedSiteId;
+                                listId = resolvedListId;
+                                admin.SiteId = siteId;
+                                admin.ListId = listId;
+                                
+                                // Cập nhật lên UI
+                                SiteIdTextBox.Text = siteId;
+                                ListIdTextBox.Text = listId;
+                                SettingsService.SaveSettings(admin, user);
+                            }
+                            else
+                            {
+                                System.Diagnostics.Debug.WriteLine($"[SettingsPage] Không thể khởi tạo/tìm thấy List '{admin.ListName}'");
+                            }
+                        }
+                        else
+                        {
+                            System.Diagnostics.Debug.WriteLine("[SettingsPage] Không thể phân giải Site ID");
+                        }
+                    }
 
                     // Quét danh sách thư mục con cấp 1 (Tổ Thẩm định)
                     var topFolders = await graphService.GetChildFoldersAsync(accessToken, driveId, rootFolderId);
@@ -329,6 +412,10 @@ namespace TaskApp_WinUI3.Views
             ClientIdTextBox.IsEnabled = enabled;
             DriveIdTextBox.IsEnabled = enabled;
             RootFolderIdTextBox.IsEnabled = enabled;
+            FolderUrlTextBox.IsEnabled = enabled;
+            SiteIdTextBox.IsEnabled = enabled;
+            ListIdTextBox.IsEnabled = enabled;
+            ListNameTextBox.IsEnabled = enabled;
             UserEmailTextBox.IsEnabled = enabled;
             LocalPathTextBox.IsEnabled = enabled;
             BrowseFolderButton.IsEnabled = enabled;
@@ -347,16 +434,31 @@ namespace TaskApp_WinUI3.Views
         /// </summary>
         private async void OnTestConnectionClick(object sender, RoutedEventArgs e)
         {
-            string tenantId = TenantIdTextBox.Text.Trim();
-            string clientId = ClientIdTextBox.Text.Trim();
-            string driveId = DriveIdTextBox.Text.Trim();
-            string rootFolderId = RootFolderIdTextBox.Text.Trim();
+            string inputTenantId = TenantIdTextBox.Text.Trim();
+            string inputClientId = ClientIdTextBox.Text.Trim();
+            string inputDriveId = DriveIdTextBox.Text.Trim();
+            string inputRootFolderId = RootFolderIdTextBox.Text.Trim();
+            string inputFolderUrl = FolderUrlTextBox.Text.Trim();
+            string inputSiteId = SiteIdTextBox.Text.Trim();
+            string inputListId = ListIdTextBox.Text.Trim();
+            string inputListName = ListNameTextBox.Text.Trim();
+
+            // Nạp cấu hình từ biến môi trường hoặc cấu hình nâng cao
+            string envTenantId = Environment.GetEnvironmentVariable("TENANT_ID") ?? string.Empty;
+            string tenantId = string.IsNullOrEmpty(inputTenantId)
+                ? (!string.IsNullOrEmpty(envTenantId) ? envTenantId : SettingsService.DefaultTenantId)
+                : inputTenantId;
+
+            string envClientId = Environment.GetEnvironmentVariable("CLIENT_ID") ?? string.Empty;
+            string clientId = string.IsNullOrEmpty(inputClientId) ? envClientId : inputClientId;
+
+            bool hasManual = !string.IsNullOrEmpty(inputDriveId) && !string.IsNullOrEmpty(inputRootFolderId);
+            bool hasUrl = !string.IsNullOrEmpty(inputFolderUrl);
 
             // Kiểm tra thông số Admin bắt buộc
-            if (string.IsNullOrEmpty(tenantId) || string.IsNullOrEmpty(clientId) ||
-                string.IsNullOrEmpty(driveId) || string.IsNullOrEmpty(rootFolderId))
+            if (string.IsNullOrEmpty(clientId) || (!hasManual && !hasUrl))
             {
-                await ShowMessageDialog("Đăng nhập tài khoản", "Vui lòng điền đầy đủ thông tin Admin (Tenant ID, Client ID, Drive ID, Root Folder ID) để kiểm tra.");
+                await ShowMessageDialog("Đăng nhập tài khoản", "Vui lòng nhập Client ID và dán Đường dẫn OneDrive Web (hoặc nhập thủ công Drive ID & Root Folder ID trong cấu hình nâng cao) để kiểm tra.");
                 return;
             }
 
@@ -373,6 +475,46 @@ namespace TaskApp_WinUI3.Views
 
                 // 1. Kiểm thử lấy Token qua đăng nhập popup tương tác (bypassCache: true)
                 string accessToken = await graphService.GetAccessTokenAsync(tenantId, clientId, hWnd, bypassCache: true);
+
+                // Phân giải URL nếu dùng liên kết chia sẻ
+                string driveId = inputDriveId;
+                string rootFolderId = inputRootFolderId;
+
+                if (hasUrl && (string.IsNullOrEmpty(driveId) || string.IsNullOrEmpty(rootFolderId)))
+                {
+                    ProgressText.Text = "Đang phân giải đường dẫn OneDrive...";
+                    var resolved = await graphService.ResolveSharingUrlAsync(accessToken, inputFolderUrl);
+                    driveId = resolved.driveId;
+                    rootFolderId = resolved.rootFolderId;
+                    
+                    // Cập nhật lại TextBox trên UI
+                    DriveIdTextBox.Text = driveId;
+                    RootFolderIdTextBox.Text = rootFolderId;
+                }
+
+                // Phân giải Site ID và List ID nếu dùng liên kết chia sẻ
+                string siteId = inputSiteId;
+                string listId = inputListId;
+                string listName = string.IsNullOrEmpty(inputListName) ? "TaskApp_Database" : inputListName;
+
+                if (hasUrl && (string.IsNullOrEmpty(siteId) || string.IsNullOrEmpty(listId)))
+                {
+                    ProgressText.Text = "Đang phân giải SharePoint Site ID và List ID...";
+                    var sharePointService = new SharePointListService();
+                    string? resolvedSiteId = await sharePointService.GetSiteIdAsync(accessToken, inputFolderUrl);
+                    if (!string.IsNullOrEmpty(resolvedSiteId))
+                    {
+                        siteId = resolvedSiteId;
+                        SiteIdTextBox.Text = siteId;
+
+                        string? resolvedListId = await sharePointService.GetOrCreateListAsync(accessToken, siteId, listName);
+                        if (!string.IsNullOrEmpty(resolvedListId))
+                        {
+                            listId = resolvedListId;
+                            ListIdTextBox.Text = listId;
+                        }
+                    }
+                }
 
                 ProgressText.Text = "Đăng nhập thành công! Đang quét thử thư mục OneDrive...";
 
@@ -405,7 +547,10 @@ namespace TaskApp_WinUI3.Views
 
                 // Thông báo thành công
                 await ShowMessageDialog("Kết nối thành công ✅", 
-                    $"Đã đăng nhập tài khoản và truy cập OneDrive thành công!\nTổng cộng quét được {totalMappedFolders} thư mục hồ sơ từ Cloud.");
+                    $"Đã đăng nhập tài khoản và truy cập OneDrive thành công!\n" +
+                    $"Site ID: {(string.IsNullOrEmpty(siteId) ? "N/A" : siteId)}\n" +
+                    $"List ID: {(string.IsNullOrEmpty(listId) ? "N/A" : listId)}\n" +
+                    $"Tổng cộng quét được {totalMappedFolders} thư mục hồ sơ từ Cloud.");
             }
             catch (Exception ex)
             {

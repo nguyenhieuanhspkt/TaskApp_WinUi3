@@ -1,10 +1,14 @@
-﻿using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using System;
+using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
 using System.Threading.Tasks;
 using TaskApp_WinUI3.Helpers;
+using TaskApp_WinUI3.Services;
+using TaskApp_WinUI3.Messages;
+using CommunityToolkit.Mvvm.Messaging;
 
 namespace TaskApp_WinUI3.Views
 {
@@ -33,19 +37,105 @@ namespace TaskApp_WinUI3.Views
             // 1. Kiểm tra xác thực đường dẫn qua ConfigLoader
             if (!await ValidateUserEnvironment(selectedUser)) return;
 
-            // 2. Lưu thông tin đăng nhập
+            // 2. Lưu thông tin đăng nhập cục bộ
             ConfigLoader.CurrentUser = selectedUser;
             Debug.WriteLine($"[INFO] Đăng nhập thành công với user: {ConfigLoader.CurrentUser}");
 
-            // 3. Xử lý kích thước cửa sổ
-            IntPtr hWnd = IntPtr.Zero;
-            if (this.XamlRoot != null && this.XamlRoot.ContentIslandEnvironment != null)
-            {
-                var windowId = this.XamlRoot.ContentIslandEnvironment.AppWindowId;
-                hWnd = Microsoft.UI.Win32Interop.GetWindowFromWindowId(windowId);
-            }
-            if (hWnd == IntPtr.Zero) hWnd = Process.GetCurrentProcess().MainWindowHandle;
+            // Lấy handle của ứng dụng để làm cha cho popup MSAL
+            IntPtr hWnd = GetWindowHandle();
 
+            // 3. Tự động đồng bộ hóa OneDrive Cloud nếu cấu hình Admin đã sẵn sàng
+            var (admin, user) = SettingsService.LoadSettings();
+            
+            string envTenantId = Environment.GetEnvironmentVariable("TENANT_ID") ?? string.Empty;
+            string tenantId = !string.IsNullOrEmpty(admin.TenantId) ? admin.TenantId : (!string.IsNullOrEmpty(envTenantId) ? envTenantId : SettingsService.DefaultTenantId);
+
+            string envClientId = Environment.GetEnvironmentVariable("CLIENT_ID") ?? string.Empty;
+            string clientId = !string.IsNullOrEmpty(admin.ClientId) ? admin.ClientId : envClientId;
+
+            string folderUrl = admin.FolderUrl;
+            string driveId = admin.DriveId;
+            string rootFolderId = admin.RootFolderId;
+
+            bool hasAdminConfig = !string.IsNullOrEmpty(clientId) && (!string.IsNullOrEmpty(folderUrl) || (!string.IsNullOrEmpty(driveId) && !string.IsNullOrEmpty(rootFolderId)));
+
+            if (hasAdminConfig)
+            {
+                SetControlsEnabledState(false);
+                ProgressText.Text = "Đang kết nối OneDrive Cloud...";
+
+                try
+                {
+                    var graphService = new GraphApiService();
+
+                    // Đăng nhập tương tác/ngầm (MSAL dùng Cache từ msal_cache.bin)
+                    string accessToken = await graphService.GetAccessTokenAsync(tenantId, clientId, hWnd);
+
+                    // Phân giải URL nếu chưa phân giải
+                    if (!string.IsNullOrEmpty(folderUrl) && (string.IsNullOrEmpty(driveId) || string.IsNullOrEmpty(rootFolderId)))
+                    {
+                        ProgressText.Text = "Đang phân giải đường dẫn OneDrive...";
+                        var resolved = await graphService.ResolveSharingUrlAsync(accessToken, folderUrl);
+                        driveId = resolved.driveId;
+                        rootFolderId = resolved.rootFolderId;
+
+                        // Lưu lại DriveID/RootFolderID đã phân giải
+                        admin.DriveId = driveId;
+                        admin.RootFolderId = rootFolderId;
+                        SettingsService.SaveSettings(admin, user);
+                    }
+
+                    ProgressText.Text = "Đang quét và đồng bộ danh sách hồ sơ...";
+                    var topFolders = await graphService.GetChildFoldersAsync(accessToken, driveId, rootFolderId);
+                    var folderPaths = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+
+                    foreach (var folder in topFolders)
+                    {
+                        if (folder.Name.Trim().StartsWith("năm ", StringComparison.OrdinalIgnoreCase))
+                        {
+                            try
+                            {
+                                var subFolders = await graphService.GetChildFoldersAsync(accessToken, driveId, folder.Id);
+                                foreach (var subFolder in subFolders)
+                                {
+                                    string cleanedSubName = SanitizeFolderName(subFolder.Name);
+                                    string calculatedPath = !string.IsNullOrEmpty(user.LocalRootPath)
+                                        ? Path.Combine(user.LocalRootPath, folder.Name, cleanedSubName)
+                                        : string.Empty;
+                                    folderPaths[subFolder.Name] = calculatedPath;
+                                }
+                            }
+                            catch (Exception ex)
+                            {
+                                Debug.WriteLine($"[LoginPage] Lỗi quét thư mục con của {folder.Name}: {ex.Message}");
+                            }
+                        }
+                        else
+                        {
+                            string cleanedName = SanitizeFolderName(folder.Name);
+                            string calculatedPath = !string.IsNullOrEmpty(user.LocalRootPath)
+                                ? Path.Combine(user.LocalRootPath, cleanedName)
+                                : string.Empty;
+                            folderPaths[folder.Name] = calculatedPath;
+                        }
+                    }
+
+                    // Lưu kết quả đồng bộ và gửi message cập nhật
+                    SettingsService.SaveScannedFolders(folderPaths);
+                    WeakReferenceMessenger.Default.Send(new FoldersUpdatedMessage(folderPaths));
+                }
+                catch (Exception ex)
+                {
+                    // Lỗi kết nối / Auth thất bại -> Bỏ qua và chạy Offline mode (sử dụng cache cũ)
+                    Debug.WriteLine($"[LoginPage] Không thể đồng bộ OneDrive Cloud: {ex.Message}. Chuyển sang ngoại tuyến.");
+                }
+                finally
+                {
+                    SetControlsEnabledState(true);
+                }
+            }
+
+            // 4. Xử lý kích thước cửa sổ
             if (hWnd != IntPtr.Zero)
             {
                 var finalWindowId = Microsoft.UI.Win32Interop.GetWindowIdFromWindow(hWnd);
@@ -56,7 +146,7 @@ namespace TaskApp_WinUI3.Views
                 }
             }
 
-            // 4. Chuyển trang
+            // 5. Chuyển trang
             this.Frame?.Navigate(typeof(TaskListPage));
         }
 
@@ -85,6 +175,40 @@ namespace TaskApp_WinUI3.Views
                 XamlRoot = this.XamlRoot
             };
             await dialog.ShowAsync();
+        }
+
+        private void SetControlsEnabledState(bool enabled)
+        {
+            UserComboBox.IsEnabled = enabled;
+            StartWorkButton.IsEnabled = enabled;
+            ProgressOverlay.Visibility = enabled ? Visibility.Collapsed : Visibility.Visible;
+            LoadingRing.IsActive = !enabled;
+        }
+
+        private string SanitizeFolderName(string folderName)
+        {
+            if (string.IsNullOrEmpty(folderName)) return string.Empty;
+            char[] invalidChars = Path.GetInvalidFileNameChars();
+            foreach (char c in invalidChars)
+            {
+                folderName = folderName.Replace(c, '-');
+            }
+            return folderName.Trim();
+        }
+
+        private IntPtr GetWindowHandle()
+        {
+            IntPtr hWnd = IntPtr.Zero;
+            if (this.XamlRoot != null && this.XamlRoot.ContentIslandEnvironment != null)
+            {
+                var windowId = this.XamlRoot.ContentIslandEnvironment.AppWindowId;
+                hWnd = Microsoft.UI.Win32Interop.GetWindowFromWindowId(windowId);
+            }
+            if (hWnd == IntPtr.Zero)
+            {
+                hWnd = Process.GetCurrentProcess().MainWindowHandle;
+            }
+            return hWnd;
         }
     }
 }

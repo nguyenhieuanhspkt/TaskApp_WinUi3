@@ -54,6 +54,9 @@ namespace TaskApp_WinUI3.Models
         public string CalculatedLocalPath { get; set; } = string.Empty;
 
         [JsonIgnore]
+        public string SharePointItemId { get; set; } = string.Empty;
+
+        [JsonIgnore]
         public string StatusText => Status switch
         {
             "doing" => "Đang xử lý",

@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.IO;
 using System.Text.Json;
 using Windows.Storage;
 using Windows.Security.Credentials;
@@ -8,10 +9,14 @@ namespace TaskApp_WinUI3.Services
 {
     public class AdminSettings
     {
-        public string TenantId { get; set; } = string.Empty;
+        public string TenantId { get; set; } = SettingsService.DefaultTenantId;
         public string ClientId { get; set; } = string.Empty;
         public string DriveId { get; set; } = string.Empty;
         public string RootFolderId { get; set; } = string.Empty;
+        public string FolderUrl { get; set; } = string.Empty;
+        public string SiteId { get; set; } = string.Empty;
+        public string ListId { get; set; } = string.Empty;
+        public string ListName { get; set; } = "TaskApp_Database";
     }
 
     public class UserSettings
@@ -22,6 +27,7 @@ namespace TaskApp_WinUI3.Services
 
     public static class SettingsService
     {
+        public const string DefaultTenantId = "ef04341b-43f5-4419-b8e5-e2fb0723fbc2";
         private const string CredentialResource = "TaskApp_WinUI3_GraphAPI";
         private const string CredentialUser = "ClientSecret";
 
@@ -30,6 +36,10 @@ namespace TaskApp_WinUI3.Services
         private const string KeyClientId = "ClientId";
         private const string KeyDriveId = "DriveId";
         private const string KeyRootFolderId = "RootFolderId";
+        private const string KeyFolderUrl = "FolderUrl";
+        private const string KeySiteId = "SiteId";
+        private const string KeyListId = "ListId";
+        private const string KeyListName = "ListName";
         private const string KeyUserEmail = "UserEmail";
         private const string KeyLocalRootPath = "LocalRootPath";
         private const string KeyTokenCache = "TokenCache";
@@ -47,6 +57,10 @@ namespace TaskApp_WinUI3.Services
             LocalSettings.Values[KeyClientId] = admin.ClientId;
             LocalSettings.Values[KeyDriveId] = admin.DriveId;
             LocalSettings.Values[KeyRootFolderId] = admin.RootFolderId;
+            LocalSettings.Values[KeyFolderUrl] = admin.FolderUrl;
+            LocalSettings.Values[KeySiteId] = admin.SiteId;
+            LocalSettings.Values[KeyListId] = admin.ListId;
+            LocalSettings.Values[KeyListName] = admin.ListName;
             LocalSettings.Values[KeyUserEmail] = user.UserEmail;
             LocalSettings.Values[KeyLocalRootPath] = user.LocalRootPath;
         }
@@ -56,12 +70,17 @@ namespace TaskApp_WinUI3.Services
         /// </summary>
         public static (AdminSettings admin, UserSettings user) LoadSettings()
         {
+            string savedTenantId = LocalSettings.Values[KeyTenantId] as string ?? string.Empty;
             var admin = new AdminSettings
             {
-                TenantId = LocalSettings.Values[KeyTenantId] as string ?? string.Empty,
+                TenantId = string.IsNullOrEmpty(savedTenantId) ? DefaultTenantId : savedTenantId,
                 ClientId = LocalSettings.Values[KeyClientId] as string ?? string.Empty,
                 DriveId = LocalSettings.Values[KeyDriveId] as string ?? string.Empty,
-                RootFolderId = LocalSettings.Values[KeyRootFolderId] as string ?? string.Empty
+                RootFolderId = LocalSettings.Values[KeyRootFolderId] as string ?? string.Empty,
+                FolderUrl = LocalSettings.Values[KeyFolderUrl] as string ?? string.Empty,
+                SiteId = LocalSettings.Values[KeySiteId] as string ?? string.Empty,
+                ListId = LocalSettings.Values[KeyListId] as string ?? string.Empty,
+                ListName = LocalSettings.Values[KeyListName] as string ?? "TaskApp_Database"
             };
 
             var user = new UserSettings
@@ -124,13 +143,31 @@ namespace TaskApp_WinUI3.Services
             return string.Empty;
         }
 
+        private static readonly string ScannedFoldersFilePath = Path.Combine(ApplicationData.Current.LocalFolder.Path, "scanned_folders.json");
+        private static readonly string TokenCacheFilePath = Path.Combine(ApplicationData.Current.LocalFolder.Path, "token_cache.json");
+
+        private static string _memoryToken = string.Empty;
+        private static DateTime _memoryTokenExpiry = DateTime.MinValue;
+        private static Dictionary<string, string>? _memoryFolders = null;
+
         /// <summary>
-        /// Lưu cache Access Token
+        /// Lưu cache Access Token (Ghi ra file tránh giới hạn 8KB của LocalSettings)
         /// </summary>
         public static void SaveTokenCache(string token, DateTime expiry)
         {
-            LocalSettings.Values[KeyTokenCache] = token;
-            LocalSettings.Values[KeyTokenExpiry] = expiry.ToString("o"); // Định dạng ISO 8601
+            _memoryToken = token;
+            _memoryTokenExpiry = expiry;
+
+            try
+            {
+                var data = new { Token = token, Expiry = expiry.ToString("o") };
+                string json = JsonSerializer.Serialize(data);
+                File.WriteAllText(TokenCacheFilePath, json);
+            }
+            catch (Exception ex)
+            {
+                System.Diagnostics.Debug.WriteLine($"[SettingsService] Lỗi lưu Token Cache vào file: {ex.Message}");
+            }
         }
 
         /// <summary>
@@ -138,21 +175,40 @@ namespace TaskApp_WinUI3.Services
         /// </summary>
         public static string GetCachedToken()
         {
-            string? token = LocalSettings.Values[KeyTokenCache] as string;
-            string? expiryStr = LocalSettings.Values[KeyTokenExpiry] as string;
-
-            if (string.IsNullOrEmpty(token) || string.IsNullOrEmpty(expiryStr))
+            // 1. Lấy từ memory cache trước
+            if (!string.IsNullOrEmpty(_memoryToken) && DateTime.Now.AddMinutes(5) < _memoryTokenExpiry)
             {
-                return string.Empty;
+                return _memoryToken;
             }
 
-            if (DateTime.TryParse(expiryStr, out DateTime expiry))
+            // 2. Đọc từ file
+            try
             {
-                // Thêm thời gian đệm an toàn là 5 phút
-                if (DateTime.Now.AddMinutes(5) < expiry)
+                if (File.Exists(TokenCacheFilePath))
                 {
-                    return token;
+                    string json = File.ReadAllText(TokenCacheFilePath);
+                    using var doc = JsonDocument.Parse(json);
+                    var root = doc.RootElement;
+                    string token = root.GetProperty("Token").GetString() ?? string.Empty;
+                    string expiryStr = root.GetProperty("Expiry").GetString() ?? string.Empty;
+
+                    if (!string.IsNullOrEmpty(token) && !string.IsNullOrEmpty(expiryStr))
+                    {
+                        if (DateTime.TryParse(expiryStr, out DateTime expiry))
+                        {
+                            if (DateTime.Now.AddMinutes(5) < expiry)
+                            {
+                                _memoryToken = token;
+                                _memoryTokenExpiry = expiry;
+                                return token;
+                            }
+                        }
+                    }
                 }
+            }
+            catch (Exception ex)
+            {
+                System.Diagnostics.Debug.WriteLine($"[SettingsService] Lỗi đọc Token Cache từ file: {ex.Message}");
             }
 
             return string.Empty;
@@ -163,43 +219,65 @@ namespace TaskApp_WinUI3.Services
         /// </summary>
         public static void ClearTokenCache()
         {
-            LocalSettings.Values.Remove(KeyTokenCache);
-            LocalSettings.Values.Remove(KeyTokenExpiry);
+            _memoryToken = string.Empty;
+            _memoryTokenExpiry = DateTime.MinValue;
+
+            try
+            {
+                if (File.Exists(TokenCacheFilePath))
+                {
+                    File.Delete(TokenCacheFilePath);
+                }
+            }
+            catch { }
         }
 
         /// <summary>
-        /// Lưu map thư mục quét được sang chuỗi JSON trong LocalSettings
+        /// Lưu map thư mục quét được sang tệp JSON trong thư mục cục bộ (tránh giới hạn 8KB của LocalSettings)
         /// </summary>
         public static void SaveScannedFolders(Dictionary<string, string> folderPaths)
         {
+            _memoryFolders = folderPaths;
+
             try
             {
                 string json = JsonSerializer.Serialize(folderPaths);
-                LocalSettings.Values[KeyScannedFolders] = json;
+                File.WriteAllText(ScannedFoldersFilePath, json);
             }
             catch (Exception ex)
             {
-                System.Diagnostics.Debug.WriteLine($"[SettingsService] Lỗi serialize thư mục: {ex.Message}");
+                System.Diagnostics.Debug.WriteLine($"[SettingsService] Lỗi ghi thư mục ra file: {ex.Message}");
             }
         }
 
         /// <summary>
-        /// Lấy map thư mục đã quét
+        /// Lấy map thư mục đã quét từ file
         /// </summary>
         public static Dictionary<string, string> GetScannedFolders()
         {
+            // 1. Thử lấy từ bộ nhớ tạm trước
+            if (_memoryFolders != null)
+            {
+                return _memoryFolders;
+            }
+
+            // 2. Thử đọc từ file
             try
             {
-                string? json = LocalSettings.Values[KeyScannedFolders] as string;
-                if (!string.IsNullOrEmpty(json))
+                if (File.Exists(ScannedFoldersFilePath))
                 {
+                    string json = File.ReadAllText(ScannedFoldersFilePath);
                     var result = JsonSerializer.Deserialize<Dictionary<string, string>>(json);
-                    return result ?? new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+                    if (result != null)
+                    {
+                        _memoryFolders = result;
+                        return result;
+                    }
                 }
             }
             catch (Exception ex)
             {
-                System.Diagnostics.Debug.WriteLine($"[SettingsService] Lỗi deserialize thư mục: {ex.Message}");
+                System.Diagnostics.Debug.WriteLine($"[SettingsService] Lỗi đọc thư mục từ file: {ex.Message}");
             }
             return new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
         }

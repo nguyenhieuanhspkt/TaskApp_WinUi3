@@ -8,7 +8,7 @@ echo =======================================================
 echo.
 
 :: 1. Nhảy vào đúng thư mục Backend (nơi chứa file main.py và folder env)
-cd /d "F:\Driver D\TaskApp_winui3\TaskApp_WinUI3\Backend"
+cd /d "%~dp0Backend"
 
 :: 2. Kiểm tra xem file uvicorn.exe có nằm trong môi trường ảo không
 if not exist "env\Scripts\uvicorn.exe" (

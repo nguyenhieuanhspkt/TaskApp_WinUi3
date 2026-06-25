@@ -48,24 +48,49 @@
                                 <TextBlock Text="Thông tin kết nối Microsoft Graph API" FontSize="16" FontWeight="SemiBold" Foreground="#333333"/>
                                 
                                 <StackPanel Spacing="6">
-                                    <TextBlock Text="Tenant ID (Mã định danh hệ thống)" FontSize="12" Foreground="#666666"/>
-                                    <TextBox x:Name="TenantIdTextBox" PlaceholderText="Nhập Tenant ID từ Azure Portal..."/>
-                                </StackPanel>
-
-                                <StackPanel Spacing="6">
                                     <TextBlock Text="Client ID (Mã ứng dụng)" FontSize="12" Foreground="#666666"/>
                                     <TextBox x:Name="ClientIdTextBox" PlaceholderText="Nhập Client ID (Application ID)..."/>
                                 </StackPanel>
 
                                 <StackPanel Spacing="6">
-                                    <TextBlock Text="OneDrive/SharePoint Drive ID" FontSize="12" Foreground="#666666"/>
-                                    <TextBox x:Name="DriveIdTextBox" PlaceholderText="Nhập Drive ID chứa thư mục làm việc..."/>
+                                    <TextBlock Text="Đường dẫn OneDrive Web (URL chia sẻ thư mục Tổ Thẩm định)" FontSize="12" Foreground="#666666"/>
+                                    <TextBox x:Name="FolderUrlTextBox" PlaceholderText="Dán liên kết (URL) chia sẻ hoặc xem online của thư mục Tổ Thẩm định..."/>
                                 </StackPanel>
 
-                                <StackPanel Spacing="6">
-                                    <TextBlock Text="Root Folder ID (Thư mục gốc Tổ Thẩm định)" FontSize="12" Foreground="#666666"/>
-                                    <TextBox x:Name="RootFolderIdTextBox" PlaceholderText="Nhập Folder ID của thư mục Tổ Thẩm định..."/>
-                                </StackPanel>
+                                <!-- Cấu hình nâng cao -->
+                                <Expander Header="Cấu hình nâng cao (Tự động điền khi đăng nhập)" HorizontalAlignment="Stretch">
+                                    <StackPanel Spacing="12" Margin="0,8,0,0">
+                                        <StackPanel Spacing="6">
+                                            <TextBlock Text="Tenant ID (Mã định danh hệ thống)" FontSize="12" Foreground="#666666"/>
+                                            <TextBox x:Name="TenantIdTextBox" PlaceholderText="Bỏ trống nếu dùng mặc định/Biến môi trường..."/>
+                                        </StackPanel>
+
+                                        <StackPanel Spacing="6">
+                                            <TextBlock Text="OneDrive/SharePoint Drive ID" FontSize="12" Foreground="#666666"/>
+                                            <TextBox x:Name="DriveIdTextBox" PlaceholderText="Tự động phân giải từ URL..."/>
+                                        </StackPanel>
+
+                                        <StackPanel Spacing="6">
+                                            <TextBlock Text="Root Folder ID (Thư mục gốc Tổ Thẩm định)" FontSize="12" Foreground="#666666"/>
+                                            <TextBox x:Name="RootFolderIdTextBox" PlaceholderText="Tự động phân giải từ URL..."/>
+                                        </StackPanel>
+
+                                        <StackPanel Spacing="6" Visibility="Collapsed">
+                                            <TextBlock Text="SharePoint Site ID" FontSize="12" Foreground="#666666"/>
+                                            <TextBox x:Name="SiteIdTextBox" PlaceholderText="Tự động phân giải từ URL..."/>
+                                        </StackPanel>
+
+                                        <StackPanel Spacing="6" Visibility="Collapsed">
+                                            <TextBlock Text="SharePoint List ID" FontSize="12" Foreground="#666666"/>
+                                            <TextBox x:Name="ListIdTextBox" PlaceholderText="Tự động phân giải từ tên List..."/>
+                                        </StackPanel>
+
+                                        <StackPanel Spacing="6" Visibility="Collapsed">
+                                            <TextBlock Text="Tên List Database trên Cloud" FontSize="12" Foreground="#666666"/>
+                                            <TextBox x:Name="ListNameTextBox" PlaceholderText="Mặc định: TaskApp_Database"/>
+                                        </StackPanel>
+                                    </StackPanel>
+                                </Expander>
 
                                 <Button x:Name="TestConnectionButton" Click="OnTestConnectionClick" Margin="0,8,0,0" HorizontalAlignment="Right">
                                     <StackPanel Orientation="Horizontal" Spacing="6">

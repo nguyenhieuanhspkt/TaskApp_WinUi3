@@ -142,5 +142,13 @@
             </Border>
 
         </StackPanel>
+
+        <!-- PROGRESS RING OVERLAY (Khóa màn hình khi đang đồng bộ) -->
+        <Grid x:Name="ProgressOverlay" Background="#80FFFFFF" Visibility="Collapsed">
+            <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center" Spacing="16">
+                <ProgressRing x:Name="LoadingRing" Width="50" Height="50" IsActive="False"/>
+                <TextBlock x:Name="ProgressText" Text="Đang đăng nhập Microsoft &amp; đồng bộ OneDrive..." FontSize="14" FontWeight="Medium" HorizontalAlignment="Center"/>
+            </StackPanel>
+        </Grid>
     </Grid>
 </Page>

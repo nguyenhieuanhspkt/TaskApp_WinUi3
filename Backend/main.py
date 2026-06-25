@@ -44,6 +44,12 @@ def startup_event():
 @app.get("/api/tasks")
 def get_all_tasks(db: Session = Depends(get_db)):
     try:
+        # Tự động đồng bộ dữ liệu từ JSON trên OneDrive vào database trước khi truy vấn
+        try:
+            sync_onedrive_to_db(db)
+        except Exception as sync_err:
+            print(f"⚠️ Không thể tự động đồng bộ khi nhận request API: {str(sync_err)}")
+
         # Truy vấn toàn bộ dữ liệu từ bảng SQLite
         tasks = db.query(models.TaskModel).order_by(
             models.TaskModel.year.desc(), 

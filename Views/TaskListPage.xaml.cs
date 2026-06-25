@@ -2,9 +2,11 @@ using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Navigation;
 using System;
+using System.Linq;
 using System.Threading.Tasks;
 using TaskApp_WinUI3.Models;
 using TaskApp_WinUI3.ViewModels;
+using TaskApp_WinUI3.Helpers;
 
 namespace TaskApp_WinUI3.Views
 {
@@ -56,6 +58,25 @@ namespace TaskApp_WinUI3.Views
             var form = new NewTaskForm();
             form.ReceiveDateInput.Date = DateTimeOffset.Now;
 
+            // Tính toán nextId dựa trên năm hiện tại và AllTasks
+            int currentYear = DateTime.Today.Year;
+            int nextId = 1;
+            if (ViewModel.AllTasks != null && ViewModel.AllTasks.Any())
+            {
+                var yearTasks = ViewModel.AllTasks.Where(t => t.Year == currentYear);
+                if (yearTasks.Any())
+                {
+                    nextId = yearTasks.Max(t => t.Id) + 1;
+                }
+            }
+
+            string username = ConfigLoader.CurrentUser;
+            if (string.IsNullOrEmpty(username))
+            {
+                username = "user";
+            }
+            form.GroupCodeInput.Text = $"Thẩm định {nextId}_{username.ToLower()}";
+
             ContentDialog dialog = new()
             {
                 Title = "Thêm hồ sơ thẩm định mới",
@@ -68,20 +89,45 @@ namespace TaskApp_WinUI3.Views
 
             if (await dialog.ShowAsync() == ContentDialogResult.Primary)
             {
+                string folderName = form.GroupCodeInput.Text?.Trim() ?? string.Empty;
+                if (string.IsNullOrEmpty(folderName))
+                {
+                    await ShowErrorDialog("Lỗi nhập liệu", "Mã nhóm/Thư mục không được để trống.");
+                    return;
+                }
+
                 DateTime receiveDate = form.ReceiveDateInput.Date?.DateTime ?? DateTime.Today;
 
                 var newTask = new TaskItem
                 {
                     Title = form.TitleInput.Text,
                     Category = ((ComboBoxItem)form.CategoryInput.SelectedItem)?.Content?.ToString() ?? "Khác",
-                    Folder = form.GroupCodeInput.Text,
-                    Status = "Đang làm",
+                    Folder = folderName,
+                    Status = "doing",
                     StartDate = receiveDate.ToString("dd/MM/yyyy"),
-                    DueDate = receiveDate.AddDays(1).ToString("dd/MM/yyyy")
+                    DueDate = receiveDate.AddDays(1).ToString("dd/MM/yyyy"),
+                    Year = receiveDate.Year
                 };
 
-                ViewModel.Tasks.Add(newTask);
+                // Tạo và bảo mật thư mục trên Cloud trước
+                bool folderSuccess = await ViewModel.ApiService.CreateAndSecureFolderAsync(newTask.Folder, newTask.Year);
+                if (!folderSuccess)
+                {
+                    await ShowErrorDialog("Lỗi tạo thư mục", "Không thể tạo hoặc phân quyền thư mục trên OneDrive Cloud. Vui lòng kiểm tra lại kết nối mạng.");
+                    return;
+                }
+
+                bool success = await ViewModel.CreateTaskAsync(newTask);
+                if (!success)
+                {
+                    await ShowErrorDialog("Lỗi lưu hồ sơ", "Không thể lưu hồ sơ mới lên Cloud. Vui lòng kiểm tra lại kết nối mạng hoặc cấu hình.");
+                }
             }
+        }
+
+        private void OnSearchTextChanged(AutoSuggestBox sender, AutoSuggestBoxTextChangedEventArgs args)
+        {
+            ViewModel.SearchTasks(sender.Text);
         }
 
         // Đảm bảo tên hàm khớp với XAML: Click="OnFilterClick"
@@ -128,10 +174,24 @@ namespace TaskApp_WinUI3.Views
             }
         }
 
-        private void OnMenuStatusXongClick(object sender, RoutedEventArgs e)
+        private async void OnMenuStatusXongClick(object sender, RoutedEventArgs e)
         {
             if (GetSelectedTaskFromMenu(sender) is TaskItem task)
-                task.Status = "Hoàn thành";
+            {
+                string oldStatus = task.Status;
+                task.Status = "done";
+                
+                bool success = await ViewModel.UpdateTaskAsync(task);
+                if (success)
+                {
+                    ViewModel.ApplyFilter("all");
+                }
+                else
+                {
+                    task.Status = oldStatus;
+                    await ShowErrorDialog("Lỗi cập nhật", "Không thể cập nhật trạng thái lên Cloud. Vui lòng kiểm tra lại kết nối.");
+                }
+            }
         }
 
         private void OnMenuEditTaskClick(object sender, RoutedEventArgs e)
@@ -159,8 +219,24 @@ namespace TaskApp_WinUI3.Views
 
             if (await deleteDialog.ShowAsync() == ContentDialogResult.Primary)
             {
-                ViewModel.Tasks.Remove(task);
+                bool success = await ViewModel.DeleteTaskAsync(task);
+                if (!success)
+                {
+                    await ShowErrorDialog("Lỗi xóa hồ sơ", "Không thể xóa hồ sơ trên Cloud. Vui lòng kiểm tra lại kết nối.");
+                }
             }
+        }
+
+        private async Task ShowErrorDialog(string title, string content)
+        {
+            ContentDialog dialog = new()
+            {
+                Title = title,
+                Content = content,
+                CloseButtonText = "OK",
+                XamlRoot = this.XamlRoot
+            };
+            await dialog.ShowAsync();
         }
 
         #endregion
