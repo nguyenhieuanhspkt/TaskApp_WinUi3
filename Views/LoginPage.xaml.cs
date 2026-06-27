@@ -21,157 +21,137 @@ namespace TaskApp_WinUI3.Views
 
         private async void StartWorkButton_Click(object sender, RoutedEventArgs e)
         {
-            object? selected = UserComboBox?.SelectedItem;
-
-            // Kiểm tra lựa chọn từ ComboBox
-            string selectedUser = selected is ComboBoxItem item
-                ? (item.Content?.ToString() ?? string.Empty)
-                : (selected?.ToString() ?? string.Empty);
-
-            if (string.IsNullOrEmpty(selectedUser))
+            try
             {
-                await ShowMessage("Lỗi", "Vui lòng chọn tài khoản từ danh sách.");
-                return;
-            }
+                object? selected = UserComboBox?.SelectedItem;
 
-            // 1. Kiểm tra xác thực đường dẫn qua ConfigLoader
-            if (!await ValidateUserEnvironment(selectedUser)) return;
+                string selectedUser = selected is ComboBoxItem item
+                    ? (item.Content?.ToString() ?? string.Empty)
+                    : (selected?.ToString() ?? string.Empty);
 
-            // 1.5 Tự động phân giải và lưu User Settings dựa trên User được chọn
-            var (admin, user) = SettingsService.LoadSettings();
-            string? resolvedEmail = ConfigLoader.GetEmailForUser(selectedUser);
-            string? resolvedLocalPath = ConfigLoader.GetPathForUser(selectedUser);
-
-            if (!string.IsNullOrEmpty(resolvedEmail))
-            {
-                user.UserEmail = resolvedEmail;
-            }
-            if (!string.IsNullOrEmpty(resolvedLocalPath))
-            {
-                user.LocalRootPath = resolvedLocalPath;
-            }
-
-            // Tự động cập nhật FolderUrl dùng chung từ config.json nếu có thay đổi
-            if (!string.IsNullOrEmpty(ConfigLoader.SharedFolderUrl) && admin.FolderUrl != ConfigLoader.SharedFolderUrl)
-            {
-                admin.FolderUrl = ConfigLoader.SharedFolderUrl;
-                // Buộc xóa DriveId và RootFolderId cũ để chạy phân giải lại theo URL mới
-                admin.DriveId = string.Empty;
-                admin.RootFolderId = string.Empty;
-            }
-
-            SettingsService.SaveSettings(admin, user);
-
-            // 2. Lưu thông tin đăng nhập cục bộ
-            ConfigLoader.CurrentUser = selectedUser;
-            Debug.WriteLine($"[INFO] Đăng nhập thành công với user: {ConfigLoader.CurrentUser}");
-
-            // Lấy handle của ứng dụng để làm cha cho popup MSAL
-            IntPtr hWnd = GetWindowHandle();
-
-            // 3. Tự động đồng bộ hóa OneDrive Cloud nếu cấu hình Admin đã sẵn sàng
-            
-            string envTenantId = Environment.GetEnvironmentVariable("TENANT_ID") ?? string.Empty;
-            string tenantId = !string.IsNullOrEmpty(admin.TenantId) ? admin.TenantId : (!string.IsNullOrEmpty(envTenantId) ? envTenantId : SettingsService.DefaultTenantId);
-
-            string envClientId = Environment.GetEnvironmentVariable("CLIENT_ID") ?? string.Empty;
-            string clientId = !string.IsNullOrEmpty(admin.ClientId) ? admin.ClientId : envClientId;
-
-            string folderUrl = admin.FolderUrl;
-            string driveId = admin.DriveId;
-            string rootFolderId = admin.RootFolderId;
-
-            bool hasAdminConfig = !string.IsNullOrEmpty(clientId) && (!string.IsNullOrEmpty(folderUrl) || (!string.IsNullOrEmpty(driveId) && !string.IsNullOrEmpty(rootFolderId)));
-
-            if (hasAdminConfig)
-            {
-                SetControlsEnabledState(false);
-                ProgressText.Text = "Đang kết nối OneDrive Cloud...";
-
-                try
+                if (string.IsNullOrEmpty(selectedUser))
                 {
-                    var graphService = new GraphApiService();
+                    await ShowMessage("Lỗi", "Vui lòng chọn tài khoản từ danh sách.");
+                    return;
+                }
 
-                    // Đăng nhập tương tác/ngầm (MSAL dùng Cache từ msal_cache.bin)
-                    string accessToken = await graphService.GetAccessTokenAsync(tenantId, clientId, hWnd);
+                if (!await ValidateUserEnvironment(selectedUser)) return;
 
-                    // Phân giải URL nếu chưa phân giải
-                    if (!string.IsNullOrEmpty(folderUrl) && (string.IsNullOrEmpty(driveId) || string.IsNullOrEmpty(rootFolderId)))
+                var (admin, user) = SettingsService.LoadSettings();
+                string? resolvedEmail = ConfigLoader.GetEmailForUser(selectedUser);
+                string? resolvedLocalPath = ConfigLoader.GetPathForUser(selectedUser);
+
+                if (!string.IsNullOrEmpty(resolvedEmail))
+                    user.UserEmail = resolvedEmail;
+                if (!string.IsNullOrEmpty(resolvedLocalPath))
+                    user.LocalRootPath = resolvedLocalPath;
+
+                if (!string.IsNullOrEmpty(ConfigLoader.SharedFolderUrl) && admin.FolderUrl != ConfigLoader.SharedFolderUrl)
+                {
+                    admin.FolderUrl = ConfigLoader.SharedFolderUrl;
+                    admin.DriveId = string.Empty;
+                    admin.RootFolderId = string.Empty;
+                }
+
+                SettingsService.SaveSettings(admin, user);
+                ConfigLoader.CurrentUser = selectedUser;
+                Debug.WriteLine($"[INFO] Đăng nhập thành công với user: {ConfigLoader.CurrentUser}");
+
+                string envTenantId = Environment.GetEnvironmentVariable("TENANT_ID") ?? string.Empty;
+                string tenantId = !string.IsNullOrEmpty(admin.TenantId) ? admin.TenantId : (!string.IsNullOrEmpty(envTenantId) ? envTenantId : SettingsService.DefaultTenantId);
+
+                string envClientId = Environment.GetEnvironmentVariable("CLIENT_ID") ?? string.Empty;
+                string clientId = !string.IsNullOrEmpty(admin.ClientId) ? admin.ClientId : envClientId;
+
+                string folderUrl = admin.FolderUrl;
+                string driveId = admin.DriveId;
+                string rootFolderId = admin.RootFolderId;
+
+                bool hasAdminConfig = !string.IsNullOrEmpty(clientId) && (!string.IsNullOrEmpty(folderUrl) || (!string.IsNullOrEmpty(driveId) && !string.IsNullOrEmpty(rootFolderId)));
+
+                if (hasAdminConfig)
+                {
+                    SetControlsEnabledState(false);
+                    ProgressText.Text = "Đang kết nối OneDrive Cloud...";
+
+                    try
                     {
-                        ProgressText.Text = "Đang phân giải đường dẫn OneDrive...";
-                        var resolved = await graphService.ResolveSharingUrlAsync(accessToken, folderUrl);
-                        driveId = resolved.driveId;
-                        rootFolderId = resolved.rootFolderId;
+                        IntPtr hWnd = GetWindowHandle();
+                        var graphService = new GraphApiService();
 
-                        // Lưu lại DriveID/RootFolderID đã phân giải
-                        admin.DriveId = driveId;
-                        admin.RootFolderId = rootFolderId;
-                        SettingsService.SaveSettings(admin, user);
-                    }
+                        string accessToken = await graphService.GetAccessTokenAsync(tenantId, clientId, hWnd);
 
-                    ProgressText.Text = "Đang quét và đồng bộ danh sách hồ sơ...";
-                    var topFolders = await graphService.GetChildFoldersAsync(accessToken, driveId, rootFolderId);
-                    var folderPaths = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
-
-                    foreach (var folder in topFolders)
-                    {
-                        if (folder.Name.Trim().StartsWith("năm ", StringComparison.OrdinalIgnoreCase))
+                        if (!string.IsNullOrEmpty(folderUrl) && (string.IsNullOrEmpty(driveId) || string.IsNullOrEmpty(rootFolderId)))
                         {
-                            try
+                            ProgressText.Text = "Đang phân giải đường dẫn OneDrive...";
+                            var resolved = await graphService.ResolveSharingUrlAsync(accessToken, folderUrl);
+                            driveId = resolved.driveId;
+                            rootFolderId = resolved.rootFolderId;
+
+                            admin.DriveId = driveId;
+                            admin.RootFolderId = rootFolderId;
+                            SettingsService.SaveSettings(admin, user);
+                        }
+
+                        ProgressText.Text = "Đang quét và đồng bộ danh sách hồ sơ...";
+                        var topFolders = await graphService.GetChildFoldersAsync(accessToken, driveId, rootFolderId);
+                        var folderPaths = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+
+                        foreach (var folder in topFolders)
+                        {
+                            if (folder.Name.Trim().StartsWith("năm ", StringComparison.OrdinalIgnoreCase))
                             {
-                                var subFolders = await graphService.GetChildFoldersAsync(accessToken, driveId, folder.Id);
-                                foreach (var subFolder in subFolders)
+                                try
                                 {
-                                    string cleanedSubName = SanitizeFolderName(subFolder.Name);
-                                    string calculatedPath = !string.IsNullOrEmpty(user.LocalRootPath)
-                                        ? Path.Combine(user.LocalRootPath, folder.Name, cleanedSubName)
-                                        : string.Empty;
-                                    folderPaths[subFolder.Name] = calculatedPath;
+                                    var subFolders = await graphService.GetChildFoldersAsync(accessToken, driveId, folder.Id);
+                                    foreach (var subFolder in subFolders)
+                                    {
+                                        string cleanedSubName = SanitizeFolderName(subFolder.Name);
+                                        string calculatedPath = !string.IsNullOrEmpty(user.LocalRootPath)
+                                            ? Path.Combine(user.LocalRootPath, folder.Name, cleanedSubName)
+                                            : string.Empty;
+                                        folderPaths[subFolder.Name] = calculatedPath;
+                                    }
+                                }
+                                catch (Exception ex)
+                                {
+                                    Debug.WriteLine($"[LoginPage] Lỗi quét thư mục con của {folder.Name}: {ex.Message}");
                                 }
                             }
-                            catch (Exception ex)
+                            else
                             {
-                                Debug.WriteLine($"[LoginPage] Lỗi quét thư mục con của {folder.Name}: {ex.Message}");
+                                string cleanedName = SanitizeFolderName(folder.Name);
+                                string calculatedPath = !string.IsNullOrEmpty(user.LocalRootPath)
+                                    ? Path.Combine(user.LocalRootPath, cleanedName)
+                                    : string.Empty;
+                                folderPaths[folder.Name] = calculatedPath;
                             }
                         }
-                        else
-                        {
-                            string cleanedName = SanitizeFolderName(folder.Name);
-                            string calculatedPath = !string.IsNullOrEmpty(user.LocalRootPath)
-                                ? Path.Combine(user.LocalRootPath, cleanedName)
-                                : string.Empty;
-                            folderPaths[folder.Name] = calculatedPath;
-                        }
+
+                        SettingsService.SaveScannedFolders(folderPaths);
+                        WeakReferenceMessenger.Default.Send(new FoldersUpdatedMessage(folderPaths));
                     }
+                    catch (Exception ex)
+                    {
+                        Debug.WriteLine($"[LoginPage] Không thể đồng bộ OneDrive Cloud: {ex.Message}. Chuyển sang ngoại tuyến.");
+                    }
+                    finally
+                    {
+                        SetControlsEnabledState(true);
+                    }
+                }
 
-                    // Lưu kết quả đồng bộ và gửi message cập nhật
-                    SettingsService.SaveScannedFolders(folderPaths);
-                    WeakReferenceMessenger.Default.Send(new FoldersUpdatedMessage(folderPaths));
-                }
-                catch (Exception ex)
+                bool navSuccess = this.Frame?.Navigate(typeof(TaskListPage)) ?? false;
+                if (!navSuccess)
                 {
-                    // Lỗi kết nối / Auth thất bại -> Bỏ qua và chạy Offline mode (sử dụng cache cũ)
-                    Debug.WriteLine($"[LoginPage] Không thể đồng bộ OneDrive Cloud: {ex.Message}. Chuyển sang ngoại tuyến.");
-                }
-                finally
-                {
-                    SetControlsEnabledState(true);
+                    await ShowMessage("Lỗi", "Không thể chuyển sang trang quản lý hồ sơ. Frame.Navigate trả về false.");
                 }
             }
-
-            // 4. Xử lý kích thước cửa sổ
-            if (hWnd != IntPtr.Zero)
+            catch (Exception ex)
             {
-                var finalWindowId = Microsoft.UI.Win32Interop.GetWindowIdFromWindow(hWnd);
-                var appWindow = Microsoft.UI.Windowing.AppWindow.GetFromWindowId(finalWindowId);
-                if (appWindow != null)
-                {
-                    appWindow.Resize(new Windows.Graphics.SizeInt32(1200, 800));
-                }
+                await ShowMessage("Lỗi", $"Đã xảy ra lỗi: {ex.Message}\n\nChi tiết: {ex}");
+                System.Diagnostics.Debug.WriteLine($"[LoginPage] LỖI: {ex}");
             }
-
-            // 5. Chuyển trang
-            this.Frame?.Navigate(typeof(TaskListPage));
         }
 
         // Phương thức kiểm tra thư mục riêng biệt

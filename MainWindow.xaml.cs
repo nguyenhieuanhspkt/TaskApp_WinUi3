@@ -7,36 +7,37 @@ namespace TaskApp_WinUI3
 {
     public sealed partial class MainWindow : Window
     {
-        private readonly Microsoft.UI.Windowing.AppWindow? _appWindow;
+        private Microsoft.UI.Windowing.AppWindow? _appWindow;
 
         public MainWindow()
         {
             this.InitializeComponent();
             this.Closed += MainWindow_Closed;
 
-            // 1. Lấy Handle (HWND) của cửa sổ hiện tại
-            IntPtr hWnd = WinRT.Interop.WindowNative.GetWindowHandle(this);
-
-            // 2. GIẢI PHÁP ĐỘC ĐẮC: Tự map thủ công cấu trúc ID thay vì gọi Win32Interop bị lỗi
-            Microsoft.UI.WindowId windowId;
-            windowId.Value = (ulong)hWnd; // Ép kiểu Handle thẳng vào Value chuẩn hệ thống Windows
-
-            // 3. Lấy AppWindow điều khiển kích thước khung hình
-            _appWindow = Microsoft.UI.Windowing.AppWindow.GetFromWindowId(windowId);
-
-            if (_appWindow != null)
+            if (this.Content is FrameworkElement root)
             {
-                // ĐÃ SỬA: Tăng chiều rộng lên 500 để danh sách xổ xuống không bị bóp nghẹt, chiều cao 620 cho thoáng
-                _appWindow.Resize(new Windows.Graphics.SizeInt32(500, 620));
-
-                if (_appWindow.Presenter is Microsoft.UI.Windowing.OverlappedPresenter presenter)
+                root.Loaded += (s, e) =>
                 {
-                    presenter.IsResizable = false;
-                    presenter.IsMaximizable = false;
-                }
+                    try
+                    {
+                        IntPtr hWnd = WinRT.Interop.WindowNative.GetWindowHandle(this);
+                        Microsoft.UI.WindowId windowId;
+                        windowId.Value = (ulong)hWnd;
+
+                        _appWindow = Microsoft.UI.Windowing.AppWindow.GetFromWindowId(windowId);
+
+                        if (_appWindow != null)
+                        {
+                            _appWindow.Resize(new Windows.Graphics.SizeInt32(800, 650));
+                        }
+                    }
+                    catch (Exception ex)
+                    {
+                        System.Diagnostics.Debug.WriteLine($"[MainWindow] Lỗi init window: {ex.Message}");
+                    }
+                };
             }
 
-            // Gọi màn hình đăng nhập lên chạy đầu tiên
             RootFrame?.Navigate(typeof(LoginPage));
         }
 

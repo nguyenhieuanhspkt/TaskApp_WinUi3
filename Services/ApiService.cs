@@ -5,6 +5,7 @@ using System.Linq;
 using System.Net.Http;
 using System.Net.Http.Json;
 using System.Text.Json;
+using System.Text.RegularExpressions;
 using System.Threading.Tasks;
 using TaskApp_WinUI3.Models;
 using TaskApp_WinUI3.Helpers;
@@ -16,6 +17,10 @@ namespace TaskApp_WinUI3.Services
         private readonly HttpClient _httpClient;
         private const string BaseUrl = "http://127.0.0.1:8000";
 
+        private List<TaskItem>? _tasksCache;
+        private DateTime _cacheTimestamp = DateTime.MinValue;
+        private static readonly TimeSpan CacheDuration = TimeSpan.FromSeconds(30);
+
         public bool IsOffline { get; private set; }
 
         public ApiService()
@@ -23,13 +28,27 @@ namespace TaskApp_WinUI3.Services
             _httpClient = new HttpClient();
         }
 
+        public void InvalidateCache()
+        {
+            _tasksCache = null;
+            _cacheTimestamp = DateTime.MinValue;
+        }
+
         /// <summary>
         /// Hàm nạp toàn bộ dữ liệu gói thầu Tổ Thẩm Định từ File JSON cục bộ (mô hình OneDrive tasks.json)
         /// </summary>
         public Task<List<TaskItem>> GetTasksAsync()
         {
-            IsOffline = false; // Luôn coi là online với OneDrive Local để app chạy bình thường
-            return Task.FromResult(LoadTasksFromLocalJson());
+            IsOffline = false;
+
+            if (_tasksCache != null && DateTime.Now - _cacheTimestamp < CacheDuration)
+            {
+                return Task.FromResult(_tasksCache);
+            }
+
+            _tasksCache = LoadTasksFromLocalJson();
+            _cacheTimestamp = DateTime.Now;
+            return Task.FromResult(_tasksCache);
         }
 
         /// <summary>
@@ -104,6 +123,9 @@ namespace TaskApp_WinUI3.Services
                     match.DueDate = task.DueDate;
                     match.Deadline = task.Deadline;
                     match.PendingReason = task.PendingReason;
+                    match.Content = task.Content;
+                    match.IsPrivate = task.IsPrivate;
+                    match.SharedWith = task.SharedWith;
                     match.History = task.History;
                     match.FinalReport = task.FinalReport;
 
@@ -469,6 +491,117 @@ namespace TaskApp_WinUI3.Services
                 System.Diagnostics.Debug.WriteLine($"[ApiService] Ngoại lệ khi đổi tên thư mục khi xóa: {ex.Message}");
                 return false;
             }
+        }
+
+        // ──────────────────────────────────────────────
+        // Folder operations (physical OneDrive folders)
+        // ──────────────────────────────────────────────
+
+        /// <summary>
+        /// Tạo thư mục vật lý cho task mới. Trả về đường dẫn đầy đủ.
+        /// </summary>
+        public string CreateTaskFolder(string folderName, int year)
+        {
+            string? root = GetOneDriveRootPath();
+            if (string.IsNullOrEmpty(root)) return string.Empty;
+
+            string path = Path.Combine(root, $"Năm {year}", folderName);
+            Directory.CreateDirectory(path);
+            System.Diagnostics.Debug.WriteLine($"[ApiService] Đã tạo thư mục: {path}");
+            return path;
+        }
+
+        /// <summary>
+        /// Quét tên folder để tìm ID lớn nhất hiện có.
+        /// </summary>
+        public int GetMaxPhysicalId(int year)
+        {
+            string? root = GetOneDriveRootPath();
+            if (string.IsNullOrEmpty(root)) return 0;
+
+            string basePath = Path.Combine(root, $"Năm {year}");
+            if (!Directory.Exists(basePath)) return 0;
+
+            int maxId = 0;
+            foreach (string dir in Directory.GetDirectories(basePath))
+            {
+                string name = Path.GetFileName(dir);
+                var match = Regex.Match(name, @"Thẩm định (\d+)");
+                if (match.Success)
+                {
+                    int id = int.Parse(match.Groups[1].Value);
+                    if (id > maxId) maxId = id;
+                }
+            }
+            return maxId;
+        }
+
+        /// <summary>
+        /// Tìm folder _đã xóa trống và khôi phục để tái sử dụng.
+        /// Trả về tên folder (không có đường dẫn), hoặc "" nếu không có.
+        /// </summary>
+        public string ClaimDeletedFolder(int year)
+        {
+            string? root = GetOneDriveRootPath();
+            if (string.IsNullOrEmpty(root)) return string.Empty;
+
+            string basePath = Path.Combine(root, $"Năm {year}");
+            if (!Directory.Exists(basePath)) return string.Empty;
+
+            foreach (string dir in Directory.GetDirectories(basePath))
+            {
+                string name = Path.GetFileName(dir);
+                if (!name.EndsWith("_đã xóa", StringComparison.OrdinalIgnoreCase)) continue;
+
+                if (!IsFolderReallyEmpty(dir)) continue;
+
+                string cleanName = name.Replace("_đã xóa", "");
+                try
+                {
+                    Directory.Move(dir, Path.Combine(basePath, cleanName));
+                    System.Diagnostics.Debug.WriteLine($"[ApiService] Đã khôi phục folder '{name}' -> '{cleanName}'");
+                    return cleanName;
+                }
+                catch (Exception ex)
+                {
+                    System.Diagnostics.Debug.WriteLine($"[ApiService] Lỗi khôi phục folder '{name}': {ex.Message}");
+                }
+            }
+            return string.Empty;
+        }
+
+        /// <summary>
+        /// Đổi tên thư mục thành {name}_đã xóa (xóa mềm).
+        /// </summary>
+        public bool MarkFolderDeleted(string folderName, int year)
+        {
+            string? root = GetOneDriveRootPath();
+            if (string.IsNullOrEmpty(root)) return false;
+
+            string oldPath = Path.Combine(root, $"Năm {year}", folderName);
+            if (!Directory.Exists(oldPath)) return false;
+
+            try
+            {
+                Directory.Move(oldPath, oldPath + "_đã xóa");
+                System.Diagnostics.Debug.WriteLine($"[ApiService] Đã đánh dấu xóa folder: {oldPath}");
+                return true;
+            }
+            catch (Exception ex)
+            {
+                System.Diagnostics.Debug.WriteLine($"[ApiService] Lỗi đánh dấu xóa folder {oldPath}: {ex.Message}");
+                return false;
+            }
+        }
+
+        private static bool IsFolderReallyEmpty(string folderPath)
+        {
+            if (!Directory.Exists(folderPath)) return true;
+            var files = Directory.GetFiles(folderPath)
+                .Select(Path.GetFileName)
+                .Where(f => f != ".DS_Store" && f != "Thumbs.db" && f != "desktop.ini");
+            var dirs = Directory.GetDirectories(folderPath).Select(Path.GetFileName);
+            return !files.Any() && !dirs.Any();
         }
     }
 }

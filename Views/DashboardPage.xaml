@@ -1,0 +1,57 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Page
+    x:Class="TaskApp_WinUI3.Views.DashboardPage"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+    xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+    mc:Ignorable="d">
+
+    <ScrollViewer Padding="24">
+        <StackPanel Spacing="16">
+            <TextBlock Text="Bảng điều khiển" FontSize="24" FontWeight="Bold"/>
+
+            <Grid ColumnSpacing="12" RowSpacing="12">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*"/>
+                    <ColumnDefinition Width="*"/>
+                    <ColumnDefinition Width="*"/>
+                </Grid.ColumnDefinitions>
+
+                <Border Grid.Column="0" CornerRadius="12" Background="#E0F2FE" Padding="16">
+                    <StackPanel>
+                        <TextBlock x:Name="DoingCountText" Text="0" FontSize="32" FontWeight="Bold" Foreground="#0369A1"/>
+                        <TextBlock Text="Đang xử lý" FontSize="13" Foreground="#0369A1"/>
+                    </StackPanel>
+                </Border>
+
+                <Border Grid.Column="1" CornerRadius="12" Background="#FEF3C7" Padding="16">
+                    <StackPanel>
+                        <TextBlock x:Name="SentCountText" Text="0" FontSize="32" FontWeight="Bold" Foreground="#B45309"/>
+                        <TextBlock Text="Đã gửi" FontSize="13" Foreground="#B45309"/>
+                    </StackPanel>
+                </Border>
+
+                <Border Grid.Column="2" CornerRadius="12" Background="#D1FAE5" Padding="16">
+                    <StackPanel>
+                        <TextBlock x:Name="DoneCountText" Text="0" FontSize="32" FontWeight="Bold" Foreground="#047857"/>
+                        <TextBlock Text="Hoàn thành" FontSize="13" Foreground="#047857"/>
+                    </StackPanel>
+                </Border>
+            </Grid>
+
+            <Border CornerRadius="12" Background="#F8FAFC" Padding="16">
+                <StackPanel Spacing="8">
+                    <TextBlock Text="Tổng quan" FontSize="16" FontWeight="SemiBold"/>
+                    <TextBlock x:Name="TotalCountText" Text="" FontSize="14"/>
+                    <TextBlock x:Name="AdminStatusText" Text="" FontSize="14"/>
+                    <TextBlock x:Name="UserStatusText" Text="" FontSize="14"/>
+                </StackPanel>
+            </Border>
+
+            <Button Content="Làm mới" CornerRadius="8" 
+                    HorizontalAlignment="Stretch" Height="40"
+                    Click="RefreshButton_Click"/>
+        </StackPanel>
+    </ScrollViewer>
+</Page>

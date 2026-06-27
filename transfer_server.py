@@ -1,0 +1,483 @@
+# utils/transfer_server.py
+import logging
+import os
+import urllib.parse
+from flask import Flask, request, jsonify, render_template_string
+import threading
+
+app = Flask(__name__)
+ROOT_FOLDER = ""   # Sẽ được gán động từ start_flask_server()
+CURRENT_YEAR = 2026  # Gán qua module-level thay vì thread attribute
+
+# --- File logging (để debug ngay cả khi không có terminal) ---
+_log_path = os.path.join(os.path.dirname(__file__), '..', 'flask_server.log')
+logging.basicConfig(
+    filename=os.path.abspath(_log_path),
+    level=logging.DEBUG,
+    format='%(asctime)s [%(levelname)s] %(message)s',
+    encoding='utf-8',
+)
+_log = logging.getLogger('transfer_server')
+
+# Giao diện HTML kéo thả Premium hỗ trợ kéo thả Folder đệ quy
+HTML_TEMPLATE = """
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+    <meta charset="UTF-8">
+    <title>Cổng Nhận Tài Liệu - Tổ Thẩm Định</title>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <style>
+        body {
+            font-family: 'Inter', sans-serif;
+            background-color: #F4F6F9;
+            color: #333;
+            margin: 0;
+            padding: 20px;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            min-height: 90vh;
+        }
+        .container {
+            width: 100%;
+            max-width: 600px;
+            background: white;
+            border-radius: 12px;
+            box-shadow: 0 8px 30px rgba(0,0,0,0.08);
+            padding: 30px;
+            box-sizing: border-box;
+        }
+        h2 {
+            color: #003366;
+            margin-top: 0;
+            font-weight: 700;
+            font-size: 22px;
+            text-align: center;
+            letter-spacing: -0.5px;
+        }
+        .folder-info {
+            background: #E1F5FE;
+            color: #0288D1;
+            padding: 10px 15px;
+            border-radius: 6px;
+            font-weight: 600;
+            font-size: 13px;
+            margin-bottom: 20px;
+            text-align: center;
+            word-break: break-all;
+        }
+        .upload-area {
+            border: 2px dashed #B0BEC5;
+            border-radius: 8px;
+            padding: 40px 20px;
+            text-align: center;
+            cursor: pointer;
+            transition: all 0.3s ease;
+            background: #FAFAFA;
+        }
+        .upload-area:hover, .upload-area.dragover {
+            border-color: #0078D4;
+            background: #F0F4FF;
+        }
+        .upload-icon {
+            font-size: 48px;
+            color: #0078D4;
+            margin-bottom: 10px;
+        }
+        .upload-text {
+            font-size: 14px;
+            color: #555;
+        }
+        #file-input { display: none; }
+        .progress-container {
+            margin-top: 20px;
+            display: none;
+        }
+        .progress-bar {
+            height: 8px;
+            background-color: #E0E0E0;
+            border-radius: 4px;
+            overflow: hidden;
+        }
+        .progress-fill {
+            height: 100%;
+            width: 0%;
+            background-color: #4CAF50;
+            transition: width 0.1s linear;
+        }
+        .progress-text {
+            font-size: 12px;
+            color: #666;
+            margin-top: 5px;
+            text-align: right;
+        }
+        .file-list-section {
+            margin-top: 30px;
+        }
+        .file-list-title {
+            font-weight: 600;
+            font-size: 15px;
+            color: #003366;
+            border-bottom: 2px solid #EEE;
+            padding-bottom: 8px;
+            margin-bottom: 12px;
+        }
+        .file-list-container {
+            max-height: 250px;
+            overflow-y: auto;
+        }
+        .file-item {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            padding: 8px 10px;
+            border-bottom: 1px solid #F0F0F0;
+            font-size: 13px;
+        }
+        .file-name {
+            color: #333;
+            font-weight: 500;
+            overflow: hidden;
+            text-overflow: ellipsis;
+            white-space: nowrap;
+            max-width: 75%;
+            text-align: left;
+        }
+        .file-meta {
+            color: #888;
+            font-size: 11px;
+            white-space: nowrap;
+        }
+        .status-msg {
+            margin-top: 15px;
+            padding: 10px;
+            border-radius: 6px;
+            font-size: 13px;
+            display: none;
+            text-align: center;
+            font-weight: 600;
+        }
+        .status-success { background: #E8F5E9; color: #2E7D32; border: 1px solid #C8E6C9; }
+        .status-error { background: #FFEBEE; color: #C62828; border: 1px solid #FFCDD2; }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <h2>Cổng Tải Tài Liệu Lên</h2>
+        <div class="folder-info">
+            Thư mục nhận: <span id="folder-name-lbl">Đang tải...</span>
+        </div>
+        
+        <div class="upload-area" id="drop-zone" onclick="document.getElementById('file-input').click()">
+            <div class="upload-icon">📤</div>
+            <div class="upload-text">Kéo thả file/folder vào đây hoặc <b>Nhấp để chọn file</b></div>
+            <input type="file" id="file-input" multiple>
+        </div>
+
+        <div class="progress-container" id="progress-area">
+            <div class="progress-bar">
+                <div class="progress-fill" id="progress-fill"></div>
+            </div>
+            <div class="progress-text" id="progress-lbl">Đang tải lên: 0%</div>
+        </div>
+
+        <div class="status-msg" id="status-box"></div>
+
+        <div class="file-list-section">
+            <div class="file-list-title">Tài liệu đã nhận gần đây</div>
+            <div class="file-list-container" id="file-list">
+                <div style="text-align: center; color: #888; padding: 15px; font-size: 13px;">Chưa có tài liệu nào</div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        const urlParams = new URLSearchParams(window.location.search);
+        const rawFolder = urlParams.get('folder') || 'Thư mục chung';
+        const folderName = decodeURIComponent(rawFolder);
+        
+        document.getElementById('folder-name-lbl').textContent = folderName;
+
+        const dropZone = document.getElementById('drop-zone');
+        const fileInput = document.getElementById('file-input');
+        const progressArea = document.getElementById('progress-area');
+        const progressFill = document.getElementById('progress-fill');
+        const progressLbl = document.getElementById('progress-lbl');
+        const statusBox = document.getElementById('status-box');
+        const fileListContainer = document.getElementById('file-list');
+
+        // Ngăn chặn hành vi mặc định khi kéo thả file vào trình duyệt
+        ['dragenter', 'dragover', 'dragleave', 'drop'].forEach(eventName => {
+            dropZone.addEventListener(eventName, e => e.preventDefault(), false);
+            document.body.addEventListener(eventName, e => e.preventDefault(), false);
+        });
+
+        // Hiệu ứng kéo thả
+        ['dragenter', 'dragover'].forEach(eventName => {
+            dropZone.addEventListener(eventName, () => dropZone.classList.add('dragover'), false);
+        });
+        ['dragleave', 'drop'].forEach(eventName => {
+            dropZone.addEventListener(eventName, () => dropZone.classList.remove('dragover'), false);
+        });
+
+        // Hàm đệ quy quét tất cả các file từ entries (Kéo thả cả folder)
+        async function scanFiles(entry, fileList = []) {
+            if (entry.isFile) {
+                const file = await new Promise((resolve) => entry.file(resolve));
+                // Lấy đường dẫn tương đối (bỏ dấu gạch chéo đầu tiên)
+                const relativePath = entry.fullPath.startsWith('/') ? entry.fullPath.substring(1) : entry.fullPath;
+                file.relativePath = relativePath;
+                fileList.push(file);
+            } else if (entry.isDirectory) {
+                const reader = entry.createReader();
+                let entries = [];
+                const readAllEntries = async () => {
+                    const results = await new Promise((resolve) => reader.readEntries(resolve));
+                    if (results.length > 0) {
+                        entries = entries.concat(results);
+                        await readAllEntries();
+                    }
+                };
+                await readAllEntries();
+                for (const subEntry of entries) {
+                    await scanFiles(subEntry, fileList);
+                }
+            }
+            return fileList;
+        }
+
+        // Khi drop file/folder
+        dropZone.addEventListener('drop', async e => {
+            const items = e.dataTransfer.items;
+            if (!items) return;
+            
+            const entries = [];
+            for (let i = 0; i < items.length; i++) {
+                const item = items[i];
+                if (item.kind === 'file') {
+                    const entry = item.webkitGetAsEntry();
+                    if (entry) {
+                        entries.push(entry);
+                    }
+                }
+            }
+            
+            if (entries.length > 0) {
+                progressArea.style.display = 'block';
+                progressFill.style.width = '0%';
+                progressLbl.textContent = 'Đang quét thư mục...';
+                
+                let allFiles = [];
+                for (const entry of entries) {
+                    await scanFiles(entry, allFiles);
+                }
+                
+                if (allFiles.length > 0) {
+                    uploadFiles(allFiles);
+                } else {
+                    progressArea.style.display = 'none';
+                }
+            }
+        });
+
+        // Khi chọn file qua nút bấm (chọn file đơn lẻ)
+        fileInput.addEventListener('change', () => {
+            if (fileInput.files.length > 0) {
+                uploadFiles(Array.from(fileInput.files));
+            }
+        });
+
+        // Tải danh sách file đã có
+        function loadFiles() {
+            fetch(`/colleague/files?folder=${encodeURIComponent(folderName)}`)
+                .then(res => res.json())
+                .then(data => {
+                    if (!Array.isArray(data)) {
+                        console.error("Lỗi lấy danh sách file:", data.message || "Server error");
+                        return;
+                    }
+                    if (data.length === 0) {
+                        fileListContainer.innerHTML = '<div style="text-align: center; color: #888; padding: 15px; font-size: 13px;">Chưa có tài liệu nào</div>';
+                        return;
+                    }
+                    fileListContainer.innerHTML = data.map(f => `
+                        <div class="file-item">
+                            <span class="file-name" title="${f.name}">${f.name}</span>
+                            <span class="file-meta">${f.size} MB</span>
+                        </div>
+                    `).join('');
+                })
+                .catch(err => console.error("Lỗi lấy danh sách file:", err));
+        }
+
+        // Hàm upload file sử dụng XMLHttpRequest để hiển thị Progress bar
+        function uploadFiles(files) {
+            const formData = new FormData();
+            formData.append('folder', folderName);
+            for (let i = 0; i < files.length; i++) {
+                const file = files[i];
+                // Gửi kèm relativePath nếu có (kéo thả folder) hoặc file.name
+                const filepath = file.relativePath || file.name;
+                formData.append('files', file, filepath);
+            }
+
+            const xhr = new XMLHttpRequest();
+            xhr.open('POST', '/colleague/upload', true);
+
+            // Hiển thị progress bar
+            progressArea.style.display = 'block';
+            statusBox.style.display = 'none';
+
+            xhr.upload.onprogress = e => {
+                if (e.lengthComputable) {
+                    const percent = Math.round((e.loaded / e.total) * 100);
+                    progressFill.style.width = percent + '%';
+                    progressLbl.textContent = `Đang tải lên: ${percent}%`;
+                }
+            };
+
+            xhr.onload = () => {
+                progressArea.style.display = 'none';
+                statusBox.style.display = 'block';
+                
+                if (xhr.status === 200) {
+                    const res = JSON.parse(xhr.responseText);
+                    statusBox.className = 'status-msg status-success';
+                    statusBox.textContent = `Thành công: Đã tải lên ${res.files.length} file!`;
+                    loadFiles();
+                } else {
+                    statusBox.className = 'status-msg status-error';
+                    statusBox.textContent = 'Thất bại: Đã có lỗi xảy ra khi tải file!';
+                }
+            };
+
+            xhr.onerror = () => {
+                progressArea.style.display = 'none';
+                statusBox.style.display = 'block';
+                statusBox.className = 'status-msg status-error';
+                statusBox.textContent = 'Lỗi kết nối mạng!';
+            };
+
+            xhr.send(formData);
+        }
+
+        // Chạy lần đầu
+        loadFiles();
+    </script>
+</body>
+</html>
+"""
+
+@app.errorhandler(Exception)
+def handle_global_error(e):
+    """Bắt mọi exception chưa được xử lý ở cấp Flask/Werkzeug."""
+    import traceback
+    _log.error(f"[GLOBAL_ERROR] {type(e).__name__}: {e}\n{traceback.format_exc()}")
+    return jsonify({"status": "error", "message": str(e)}), 500
+
+
+@app.route('/transfer')
+def transfer_page():
+    return render_template_string(HTML_TEMPLATE)
+
+@app.route('/colleague/upload', methods=['POST'])
+def upload_files():
+    from werkzeug.exceptions import ClientDisconnected
+    try:
+        if not ROOT_FOLDER:
+            return jsonify({"status": "error", "message": "Server chưa được khởi tạo (ROOT_FOLDER trống)"}), 500
+
+        folder_param = request.form.get('folder', 'Thư mục chung')
+        clean_folder_name = folder_param
+        target_dir = os.path.join(ROOT_FOLDER, f"Năm {CURRENT_YEAR}", clean_folder_name)
+
+        _log.info(f"[upload] target_dir={target_dir!r} (len={len(target_dir)})")
+        os.makedirs(target_dir, exist_ok=True)
+
+        uploaded_files = request.files.getlist('files')
+        saved_info = []
+
+        for file in uploaded_files:
+            if file.filename == '':
+                continue
+
+            filename_normalized = file.filename.replace('\\', '/')
+            filename_clean = '/'.join([p for p in filename_normalized.split('/') if p not in ['.', '..', '']])
+            if not filename_clean:
+                continue
+
+            final_path = os.path.join(target_dir, filename_clean)
+            _log.info(f"[upload] saving to={final_path!r} (len={len(final_path)})")
+
+            parent_dir = os.path.dirname(final_path)
+            if parent_dir:
+                os.makedirs(parent_dir, exist_ok=True)
+            file.save(final_path)
+            saved_info.append(filename_clean)
+
+        return jsonify({
+            "status": "success",
+            "message": f"Đã nhận file vào: {clean_folder_name}",
+            "files": saved_info
+        })
+    except ClientDisconnected:
+        # Browser/AV đóng kết nối giữa chừng — không cần response vì client đã rời
+        _log.warning("[upload] ClientDisconnected — browser đóng kết nối trong lúc upload (AV/Firewall?)")
+        return "", 499
+    except OSError as e:
+        _log.error(f"[upload] OSError WinError={getattr(e, 'winerror', 'N/A')}: {e}", exc_info=True)
+        return jsonify({"status": "error", "message": f"Lỗi hệ thống: {e}"}), 500
+    except Exception as e:
+        _log.error(f"[upload] Error: {e}", exc_info=True)
+        return jsonify({"status": "error", "message": str(e)}), 500
+
+@app.route('/colleague/files', methods=['GET'])
+def get_uploaded_files():
+    try:
+        folder_param = request.args.get('folder', 'Thư mục chung')
+        clean_folder_name = urllib.parse.unquote(folder_param)
+        target_dir = os.path.join(ROOT_FOLDER, f"Năm {CURRENT_YEAR}", clean_folder_name)
+
+        if not os.path.exists(target_dir):
+            return jsonify([])
+
+        files_list = []
+        for root, dirs, files in os.walk(target_dir):
+            for file in files:
+                path = os.path.join(root, file)
+                rel_name = os.path.relpath(path, target_dir).replace('\\', '/')
+                stats = os.stat(path)
+                files_list.append({
+                    "name": rel_name,
+                    "size": round(stats.st_size / (1024 * 1024), 2),
+                    "time": stats.st_mtime
+                })
+
+        files_list.sort(key=lambda x: x['time'], reverse=True)
+        return jsonify(files_list)
+    except Exception as e:
+        print(f"[get_uploaded_files] Error: {e}")
+        return jsonify([])  # Luôn trả về array để JS không bị lỗi .map()
+
+def start_flask_server(root_folder, current_year, port=3000):
+    global ROOT_FOLDER, CURRENT_YEAR
+    ROOT_FOLDER = root_folder
+    CURRENT_YEAR = current_year
+
+    def run():
+        app.run(host='0.0.0.0', port=port, debug=False, use_reloader=False)
+
+    server_thread = threading.Thread(target=run, daemon=True)
+    server_thread.start()
+    return server_thread
+
+
+if __name__ == "__main__":
+    root = os.environ.get("TRANSFER_ROOT", "")
+    port_str = os.environ.get("TRANSFER_PORT", "3000")
+    port = int(port_str) if port_str.isdigit() else 3000
+    year = int(os.environ.get("TRANSFER_YEAR", "2026"))
+    start_flask_server(root, year, port)
+    print(f"[transfer_server] Started on port {port}, root: {root}")
+    threading.Event().wait()  # Keep alive

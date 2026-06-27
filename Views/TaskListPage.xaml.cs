@@ -14,6 +14,8 @@ namespace TaskApp_WinUI3.Views
     public sealed partial class TaskListPage : Page
     {
         public TaskListViewModel ViewModel { get; } = new();
+        private LanTransferService? _lanService;
+        private bool _isInitialized;
 
         public TaskListPage()
         {
@@ -23,24 +25,47 @@ namespace TaskApp_WinUI3.Views
         protected override async void OnNavigatedTo(NavigationEventArgs e)
         {
             base.OnNavigatedTo(e);
-            await InitializeDataAsync();
+
+            try
+            {
+                if (!_isInitialized)
+                {
+                    ViewModel.Initialize(
+                        ConfigLoader.CurrentUser,
+                        DateTime.Now.Year,
+                        Microsoft.UI.Dispatching.DispatcherQueue.GetForCurrentThread(),
+                        this.Frame
+                    );
+                    ViewModel.StartAutoRefresh();
+
+                    _lanService = new LanTransferService();
+
+                    string? rootPath = ConfigLoader.GetPathForCurrentUser();
+                    if (!string.IsNullOrEmpty(rootPath))
+                    {
+                        await _lanService.StartAsync(rootPath);
+                    }
+
+                    _isInitialized = true;
+                }
+
+                await InitializeDataAsync();
+            }
+            catch (Exception ex)
+            {
+                System.Diagnostics.Debug.WriteLine($"[TaskListPage] LỖI OnNavigatedTo: {ex}");
+            }
         }
 
         private async Task InitializeDataAsync()
         {
             try
             {
-                // Cập nhật thông tin User hiển thị trên UI
                 string currentUser = ConfigLoader.CurrentUser;
                 var (_, userSettings) = SettingsService.LoadSettings();
-                string userEmail = userSettings.UserEmail;
-                
-                bool isAdmin = string.Equals(currentUser, "hieuna_3", StringComparison.OrdinalIgnoreCase) ||
-                               currentUser.StartsWith("hieuna", StringComparison.OrdinalIgnoreCase) ||
-                               (!string.IsNullOrEmpty(userEmail) && userEmail.StartsWith("hieuna", StringComparison.OrdinalIgnoreCase));
 
                 LoggedInUserText.Text = string.IsNullOrEmpty(currentUser) ? "Chưa đăng nhập" : currentUser;
-                UserRoleText.Text = isAdmin ? "Trưởng phòng (Admin)" : "Chuyên viên";
+                UserRoleText.Text = ViewModel.IsAdmin ? "Trưởng phòng (Admin)" : "Chuyên viên";
                 UserInitialText.Text = !string.IsNullOrEmpty(currentUser) ? currentUser.Substring(0, 1).ToUpper() : "U";
 
                 await ViewModel.LoadTasksAsync();
@@ -50,6 +75,12 @@ namespace TaskApp_WinUI3.Views
             {
                 System.Diagnostics.Debug.WriteLine($"[LỖI] Lỗi nạp data: {ex.Message}");
             }
+        }
+
+        protected override void OnNavigatedFrom(NavigationEventArgs e)
+        {
+            base.OnNavigatedFrom(e);
+            ViewModel.StopAutoRefresh();
         }
 
         private void UpdateSystemStatusUI(bool isOffline)
@@ -109,9 +140,11 @@ namespace TaskApp_WinUI3.Views
                 XamlRoot = this.XamlRoot
             };
 
-            if (await dialog.ShowAsync() == ContentDialogResult.Primary)
+            try
             {
-                string folderName = form.GroupCodeInput.Text?.Trim() ?? string.Empty;
+                if (await dialog.ShowAsync() == ContentDialogResult.Primary)
+                {
+                    string folderName = form.GroupCodeInput.Text?.Trim() ?? string.Empty;
                 if (string.IsNullOrEmpty(folderName))
                 {
                     await ShowErrorDialog("Lỗi nhập liệu", "Mã nhóm/Thư mục không được để trống.");
@@ -144,7 +177,12 @@ namespace TaskApp_WinUI3.Views
                 {
                     await ShowErrorDialog("Lỗi lưu hồ sơ", "Không thể lưu hồ sơ mới lên Cloud. Vui lòng kiểm tra lại kết nối mạng hoặc cấu hình.");
                 }
-            }
+                }
+                }
+                catch (Exception ex)
+                {
+                    System.Diagnostics.Debug.WriteLine($"[LỖI] Không thể hiển thị dialog: {ex.Message}");
+                }
         }
 
         private void OnSearchTextChanged(AutoSuggestBox sender, AutoSuggestBoxTextChangedEventArgs args)
@@ -167,9 +205,85 @@ namespace TaskApp_WinUI3.Views
             }
         }
 
+        private void OnFilterAllClick(object sender, RoutedEventArgs e) => ViewModel.ApplyFilter("all");
+        private void OnFilterDoingClick(object sender, RoutedEventArgs e) => ViewModel.ApplyFilter("doing");
+        private void OnFilterSentClick(object sender, RoutedEventArgs e) => ViewModel.ApplyFilter("sent");
+        private void OnFilterDoneClick(object sender, RoutedEventArgs e) => ViewModel.ApplyFilter("done");
+
+        private MenuFlyout BuildTaskFlyout(TaskItem task)
+        {
+            var flyout = new MenuFlyout();
+            flyout.Items.Add(new MenuFlyoutItem { Text = "Mở thư mục OneDrive", Icon = new SymbolIcon(Symbol.Folder), Tag = task });
+            flyout.Items.Add(new MenuFlyoutItem { Text = "Đánh dấu Hoàn thành", Icon = new SymbolIcon(Symbol.Accept), Tag = task });
+            flyout.Items.Add(new MenuFlyoutItem { Text = "Chỉnh sửa", Icon = new SymbolIcon(Symbol.Edit), Tag = task });
+            flyout.Items.Add(new MenuFlyoutSeparator());
+            flyout.Items.Add(new MenuFlyoutItem { Text = "Lịch sử", Icon = new FontIcon { Glyph = "\uE81C" }, Tag = task });
+            flyout.Items.Add(new MenuFlyoutItem { Text = "Quản lý quyền", Icon = new FontIcon { Glyph = "\uE8B7" }, Tag = task });
+            flyout.Items.Add(new MenuFlyoutItem { Text = "Link chuyển file", Icon = new FontIcon { Glyph = "\uE71B" }, Tag = task });
+            flyout.Items.Add(new MenuFlyoutSeparator());
+            flyout.Items.Add(new MenuFlyoutItem { Text = "Xóa", Icon = new SymbolIcon(Symbol.Delete), Tag = task });
+
+            foreach (var item in flyout.Items.OfType<MenuFlyoutItem>())
+            {
+                item.Click += OnFlyoutItemClick;
+            }
+            return flyout;
+        }
+
+        private void OnBorderContextRequested(UIElement sender, RoutedEventArgs args)
+        {
+            if (sender is FrameworkElement element && element.DataContext is TaskItem task)
+            {
+                BuildTaskFlyout(task).ShowAt(element);
+            }
+        }
+
+        private void OnMenuMoreClick(object sender, RoutedEventArgs e)
+        {
+            if (sender is Button button && button.DataContext is TaskItem task)
+            {
+                BuildTaskFlyout(task).ShowAt(button);
+            }
+        }
+
+        private void OnFlyoutItemClick(object sender, RoutedEventArgs e)
+        {
+            if (sender is MenuFlyoutItem item && item.Tag is TaskItem task)
+            {
+                string text = item.Text;
+                if (text.Contains("OneDrive")) OnMenuOpenFolderClick(sender, e);
+                else if (text.Contains("Hoàn thành")) OnMenuStatusXongClick(sender, e);
+                else if (text.Contains("Chỉnh sửa")) OnMenuEditTaskClick(sender, e);
+                else if (text.Contains("Lịch sử")) OnHistoryClick(sender, e);
+                else if (text.Contains("quyền")) OnPermissionClick(sender, e);
+                else if (text.Contains("chuyển")) OnTransferLinkClick(sender, e);
+                else if (text.Contains("Xóa")) OnMenuDeleteTaskClick(sender, e);
+            }
+        }
+
         private void OnSettingsClick(object sender, RoutedEventArgs e)
         {
             this.Frame?.Navigate(typeof(SettingsPage));
+        }
+
+        private async void OnDashboardClick(object sender, RoutedEventArgs e)
+        {
+            try
+            {
+                var dialog = new ContentDialog
+                {
+                    Title = "Bảng điều khiển",
+                    Content = new DashboardPage(ViewModel),
+                    PrimaryButtonText = "Đóng",
+                    DefaultButton = ContentDialogButton.Primary,
+                    XamlRoot = this.XamlRoot
+                };
+                await dialog.ShowAsync();
+            }
+            catch (Exception ex)
+            {
+                System.Diagnostics.Debug.WriteLine($"[LỖI] Dashboard dialog: {ex.Message}");
+            }
         }
 
         private void OnOpenFolderClick(object sender, RoutedEventArgs e)
@@ -178,6 +292,42 @@ namespace TaskApp_WinUI3.Views
             {
                 ViewModel.OpenOneDriveFolder(task);
             }
+        }
+
+        private async void OnHistoryClick(object sender, RoutedEventArgs e)
+        {
+            var task = GetSelectedTaskFromMenu(sender);
+            if (task == null) return;
+            var dialog = new TaskHistoryDialog(task, task.History)
+            {
+                XamlRoot = this.XamlRoot
+            };
+            await dialog.ShowAsync();
+        }
+
+        private async void OnPermissionClick(object sender, RoutedEventArgs e)
+        {
+            var task = GetSelectedTaskFromMenu(sender);
+            if (task == null) return;
+            var dialog = new PermissionEditorDialog(task, ViewModel.ApiService)
+            {
+                XamlRoot = this.XamlRoot
+            };
+            await dialog.ShowAsync();
+        }
+
+        private async void OnTransferLinkClick(object sender, RoutedEventArgs e)
+        {
+            var task = GetSelectedTaskFromMenu(sender);
+            if (task == null || _lanService == null) return;
+
+            string link = _lanService.BuildTransferLink(task.Folder);
+            string ip = LanTransferService.GetLanIp();
+            var dialog = new TransferLinkDialog(link, task.Folder, ip)
+            {
+                XamlRoot = this.XamlRoot
+            };
+            await dialog.ShowAsync();
         }
 
         // Helper lấy task từ ContextFlyout
@@ -204,30 +354,71 @@ namespace TaskApp_WinUI3.Views
 
         private async void OnMenuStatusXongClick(object sender, RoutedEventArgs e)
         {
-            if (GetSelectedTaskFromMenu(sender) is TaskItem task)
+            var task = GetSelectedTaskFromMenu(sender);
+            if (task == null || ViewModel.TaskService == null) return;
+
+            var finalDialog = new FinalReviewDialog(task)
             {
-                string oldStatus = task.Status;
-                task.Status = "done";
-                
-                bool success = await ViewModel.UpdateTaskAsync(task);
+                XamlRoot = this.XamlRoot
+            };
+
+            if (await finalDialog.ShowAsync() == ContentDialogResult.Primary)
+            {
+                var (success, msg) = await ViewModel.TaskService.FinalizeTaskAsync(task, finalDialog.Result);
                 if (success)
                 {
+                    await ViewModel.LoadTasksAsync();
                     ViewModel.ApplyFilter("all");
                 }
                 else
                 {
-                    task.Status = oldStatus;
-                    await ShowErrorDialog("Lỗi cập nhật", "Không thể cập nhật trạng thái lên Cloud. Vui lòng kiểm tra lại kết nối.");
+                    await ShowErrorDialog("Lỗi", msg);
                 }
             }
         }
 
-        private void OnMenuEditTaskClick(object sender, RoutedEventArgs e)
+        private async void OnMenuEditTaskClick(object sender, RoutedEventArgs e)
         {
             var task = GetSelectedTaskFromMenu(sender);
-            if (task != null)
+            if (task == null || ViewModel.TaskService == null) return;
+
+            var titleBox = new TextBox { Header = "Tiêu đề", Text = task.Title };
+            var groupIdBox = new TextBox { Header = "Mã nhóm", Text = task.GroupId };
+            var deadlineBox = new TextBox { Header = "Hạn xử lý", Text = task.Deadline };
+
+            var editPanel = new StackPanel { Spacing = 8 };
+            editPanel.Children.Add(titleBox);
+            editPanel.Children.Add(groupIdBox);
+            editPanel.Children.Add(deadlineBox);
+
+            var editDialog = new ContentDialog
             {
-                // Logic chỉnh sửa của bạn ở đây
+                Title = "Chỉnh sửa hồ sơ",
+                PrimaryButtonText = "Lưu",
+                CloseButtonText = "Hủy",
+                DefaultButton = ContentDialogButton.Primary,
+                XamlRoot = this.XamlRoot,
+                Content = editPanel
+            };
+
+            if (await editDialog.ShowAsync() == ContentDialogResult.Primary)
+            {
+                var newData = new TaskItem
+                {
+                    Title = titleBox.Text,
+                    GroupId = groupIdBox.Text,
+                    Deadline = deadlineBox.Text
+                };
+
+                var (success, msg) = await ViewModel.TaskService.EditTaskAsync(task, newData);
+                if (success)
+                {
+                    await ViewModel.LoadTasksAsync();
+                }
+                else
+                {
+                    await ShowErrorDialog("Lỗi", msg);
+                }
             }
         }
 

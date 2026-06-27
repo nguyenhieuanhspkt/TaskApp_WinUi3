@@ -42,11 +42,24 @@ namespace TaskApp_WinUI3.Models
         [JsonPropertyName("pending_reason")]
         public string PendingReason { get; set; } = string.Empty;
 
-        // Thay new() bằng [] để sửa lỗi dòng 46
+        [JsonPropertyName("content")]
+        public string Content { get; set; } = string.Empty;
+
+        [JsonPropertyName("created_at")]
+        public string CreatedAt { get; set; } = string.Empty;
+
+        [JsonPropertyName("edited_at")]
+        public string EditedAt { get; set; } = string.Empty;
+
+        [JsonPropertyName("is_private")]
+        public bool IsPrivate { get; set; } = true;
+
+        [JsonPropertyName("shared_with")]
+        public List<string> SharedWith { get; set; } = [];
+
         [JsonPropertyName("history")]
         public List<string> History { get; set; } = [];
 
-        // Thay new() bằng [] để sửa lỗi dòng 49
         [JsonPropertyName("final_report")]
         public Dictionary<string, string> FinalReport { get; set; } = [];
 
@@ -64,5 +77,31 @@ namespace TaskApp_WinUI3.Models
             "done" => "Hoàn thành",
             _ => Status
         };
+
+        public static TaskItem FromDict(Dictionary<string, object> data)
+        {
+            return new TaskItem
+            {
+                Id = Convert.ToInt32(data.GetValueOrDefault("id", 0)),
+                Year = Convert.ToInt32(data.GetValueOrDefault("year", DateTime.Now.Year)),
+                Folder = data.GetValueOrDefault("folder", "") as string ?? "",
+                Title = data.GetValueOrDefault("title", "") as string ?? "",
+                GroupId = data.GetValueOrDefault("group_id", "") as string ?? "",
+                Category = data.GetValueOrDefault("category", "du_toan") as string ?? "",
+                Status = data.GetValueOrDefault("status", "doing") as string ?? "",
+                Author = data.GetValueOrDefault("author", "") as string ?? "",
+                StartDate = data.GetValueOrDefault("start_date", "") as string ?? "",
+                DueDate = data.GetValueOrDefault("due_date", "") as string ?? "",
+                Deadline = data.GetValueOrDefault("deadline", "") as string ?? "",
+                PendingReason = data.GetValueOrDefault("pending_reason", "") as string ?? "",
+                Content = data.GetValueOrDefault("content", "") as string ?? "",
+                CreatedAt = data.GetValueOrDefault("created_at", "") as string ?? "",
+                EditedAt = data.GetValueOrDefault("edited_at", "") as string ?? "",
+                IsPrivate = Convert.ToBoolean(data.GetValueOrDefault("is_private", true)),
+                SharedWith = data.GetValueOrDefault("shared_with", new List<string>()) as List<string> ?? [],
+                History = data.GetValueOrDefault("history", new List<string>()) as List<string> ?? [],
+                FinalReport = data.GetValueOrDefault("final_report", new Dictionary<string, string>()) as Dictionary<string, string> ?? []
+            };
+        }
     }
 }

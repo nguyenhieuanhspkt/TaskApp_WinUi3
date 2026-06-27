@@ -1,0 +1,33 @@
+<?xml version="1.0" encoding="utf-8"?>
+<ContentDialog
+    x:Class="TaskApp_WinUI3.Views.FinalReviewDialog"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+    xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+    mc:Ignorable="d"
+    Title="Rà soát cuối"
+    PrimaryButtonText="Lưu"
+    CloseButtonText="Hủy"
+    DefaultButton="Primary"
+    Style="{StaticResource DefaultContentDialogStyle}">
+
+    <StackPanel Spacing="12" MinWidth="400">
+        <TextBlock x:Name="TaskInfoText" FontSize="14" FontWeight="SemiBold" TextWrapping="Wrap"/>
+
+        <TextBox x:Name="KetQuaTextBox" PlaceholderText="Kết quả rà soát..." 
+                 Height="100" TextWrapping="Wrap" AcceptsReturn="True"
+                 CornerRadius="8" BorderThickness="1"/>
+
+        <TextBox x:Name="GhiChuTextBox" PlaceholderText="Ghi chú..." 
+                 Height="80" TextWrapping="Wrap" AcceptsReturn="True"
+                 CornerRadius="8" BorderThickness="1"/>
+
+        <ComboBox x:Name="DanhGiaCombo" PlaceholderText="Đánh giá" 
+                  HorizontalAlignment="Stretch" CornerRadius="8">
+            <x:String>Đạt</x:String>
+            <x:String>Đạt có điều kiện</x:String>
+            <x:String>Không đạt</x:String>
+        </ComboBox>
+    </StackPanel>
+</ContentDialog>

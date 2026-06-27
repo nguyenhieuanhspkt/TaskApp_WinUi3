@@ -31,3 +31,11 @@ Backend/env/
 Backend/venv/
 Backend/__pycache__/
 Backend/*.db
+
+# Temp / debug output
+*.out.txt
+*.err.txt
+crash.log
+local_settings.json
+scanned_folders.json
+token_cache.json
