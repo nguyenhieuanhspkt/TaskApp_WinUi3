@@ -188,6 +188,8 @@ namespace TaskApp_WinUI3.Services
             if (!saved)
                 return (false, null, "Lỗi lưu dữ liệu.");
 
+            _apiService.InvalidateCache();
+            await _apiService.CreateAndSecureFolderAsync(folderName, CurrentYear);
             await RestrictFolderPermissionsAsync(task);
 
             return (true, task, string.Empty);
@@ -223,6 +225,7 @@ namespace TaskApp_WinUI3.Services
             task.StartDate = newData.StartDate;
             task.DueDate = newData.DueDate;
             task.Deadline = newData.Deadline;
+            task.EditedAt = DateTime.Now.ToString("dd/MM/yyyy HH:mm");
             task.History.Add($"{DateTime.Now:dd/MM HH:mm}: [HE_THONG] Chỉnh sửa thông tin/phân loại hồ sơ");
 
             bool success = await _apiService.UpdateTaskAsync(task);

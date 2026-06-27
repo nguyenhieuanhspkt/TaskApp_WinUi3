@@ -83,35 +83,31 @@ namespace TaskApp_WinUI3.ViewModels
         public bool CanAccessFolder(TaskItem task) => _taskService?.CanAccessFolder(task) ?? false;
 
         public async Task<bool> CreateTaskAsync(TaskItem newTask)
+            => await CreateTaskAsync(newTask.Title, newTask.Category, newTask.GroupId,
+                newTask.StartDate, newTask.DueDate, newTask.Deadline);
+
+        public async Task<bool> CreateTaskAsync(string title, string category, string groupId,
+            string startDate, string dueDate, string deadline)
         {
             if (_taskService == null) return false;
 
-            if (newTask.Year == 0)
-                newTask.Year = DateTime.Now.Year;
-
-            if (string.IsNullOrEmpty(newTask.Author))
-                newTask.Author = GetDatabaseAuthorForUser(ConfigLoader.CurrentUser);
-
             var (success, _, error) = await _taskService.CreateTaskAsync(
-                newTask.Title, newTask.Category, newTask.GroupId,
-                newTask.StartDate, newTask.DueDate, newTask.Deadline);
+                title, category, groupId, startDate, dueDate, deadline);
 
             if (success)
             {
-                var folders = SettingsService.GetScannedFolders();
-                UpdateTaskPaths(folders);
-                ApplyFilter(CurrentFilter);
+                await LoadTasksAsync();
             }
             return success;
         }
 
         public async Task<bool> UpdateTaskAsync(TaskItem task)
         {
+            _apiService.InvalidateCache();
             bool success = await _apiService.UpdateTaskAsync(task);
             if (success)
             {
-                var folders = SettingsService.GetScannedFolders();
-                UpdateTaskPaths(folders);
+                await LoadTasksAsync();
             }
             return success;
         }
@@ -123,8 +119,8 @@ namespace TaskApp_WinUI3.ViewModels
             var (success, _) = await _taskService.DeleteTaskAsync(task);
             if (success)
             {
-                AllTasks.Remove(task);
-                Tasks.Remove(task);
+                _apiService.InvalidateCache();
+                await LoadTasksAsync();
             }
             return success;
         }

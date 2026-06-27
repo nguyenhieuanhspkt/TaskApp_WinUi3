@@ -70,16 +70,7 @@ namespace TaskApp_WinUI3.Services
                     LoadTasksFromFile(jsonPath, y, activeTasks);
                 }
 
-                // 2. Tìm ID lớn nhất của năm hiện tại trong activeTasks để tăng liên tục tự động
-                int nextId = 1;
-                var yearTasks = activeTasks.Where(t => t.Year == task.Year);
-                if (yearTasks.Any())
-                {
-                    nextId = yearTasks.Max(t => t.Id) + 1;
-                }
-                task.Id = nextId;
-
-                // 3. Thêm task mới vào danh sách
+                // 2. Thêm task mới vào danh sách (Id đã được TaskService tính toán)
                 activeTasks.Add(task);
 
                 // 4. Lưu lại vào file tasks.json tương ứng của năm

@@ -97,38 +97,22 @@ namespace TaskApp_WinUI3.Views
             }
         }
 
+        private static string MapCategoryFromUI(ComboBox comboBox)
+        {
+            string display = (comboBox.SelectedItem as ComboBoxItem)?.Content?.ToString() ?? "khac";
+            return display switch
+            {
+                "Dự toán" => "du_toan",
+                "Đấu thầu" => "dau_thau",
+                _ => "khac"
+            };
+        }
+
         // Đảm bảo tên hàm khớp với XAML: Click="OnCreateNewTaskClick"
         private async void OnCreateNewTaskClick(object sender, RoutedEventArgs e)
         {
             var form = new NewTaskForm();
             form.ReceiveDateInput.Date = DateTimeOffset.Now;
-
-            // Tính toán nextId dựa trên năm hiện tại và AllTasks
-            int currentYear = DateTime.Today.Year;
-            int nextId = 1;
-            if (ViewModel.AllTasks != null && ViewModel.AllTasks.Any())
-            {
-                var yearTasks = ViewModel.AllTasks.Where(t => t.Year == currentYear);
-                if (yearTasks.Any())
-                {
-                    nextId = yearTasks.Max(t => t.Id) + 1;
-                }
-            }
-
-            string username = ConfigLoader.CurrentUser;
-            if (string.Equals(username, "Chinvn", StringComparison.OrdinalIgnoreCase))
-            {
-                username = "admins";
-            }
-            else if (string.Equals(username, "Kietnht", StringComparison.OrdinalIgnoreCase))
-            {
-                username = "tuank";
-            }
-            else if (string.IsNullOrEmpty(username))
-            {
-                username = "user";
-            }
-            form.GroupCodeInput.Text = $"Thẩm định {nextId}_{username.ToLower()}";
 
             ContentDialog dialog = new()
             {
@@ -144,45 +128,34 @@ namespace TaskApp_WinUI3.Views
             {
                 if (await dialog.ShowAsync() == ContentDialogResult.Primary)
                 {
-                    string folderName = form.GroupCodeInput.Text?.Trim() ?? string.Empty;
-                if (string.IsNullOrEmpty(folderName))
-                {
-                    await ShowErrorDialog("Lỗi nhập liệu", "Mã nhóm/Thư mục không được để trống.");
-                    return;
-                }
+                    if (string.IsNullOrWhiteSpace(form.TitleInput.Text))
+                    {
+                        await ShowErrorDialog("Lỗi nhập liệu", "Tên hồ sơ không được để trống.");
+                        return;
+                    }
 
-                DateTime receiveDate = form.ReceiveDateInput.Date?.DateTime ?? DateTime.Today;
+                    DateTime receiveDate = form.ReceiveDateInput.Date?.DateTime ?? DateTime.Today;
+                    string category = MapCategoryFromUI(form.CategoryInput);
+                    string groupId = form.GroupCodeInput.Text?.Trim() ?? string.Empty;
 
-                var newTask = new TaskItem
-                {
-                    Title = form.TitleInput.Text,
-                    Category = ((ComboBoxItem)form.CategoryInput.SelectedItem)?.Content?.ToString() ?? "Khác",
-                    Folder = folderName,
-                    Status = "doing",
-                    StartDate = receiveDate.ToString("dd/MM/yyyy"),
-                    DueDate = receiveDate.AddDays(1).ToString("dd/MM/yyyy"),
-                    Year = receiveDate.Year
-                };
+                    bool success = await ViewModel.CreateTaskAsync(
+                        form.TitleInput.Text.Trim(),
+                        category,
+                        groupId,
+                        receiveDate.ToString("dd/MM/yyyy"),
+                        receiveDate.AddDays(1).ToString("dd/MM/yyyy"),
+                        string.Empty);
 
-                // Tạo và bảo mật thư mục trên Cloud trước
-                bool folderSuccess = await ViewModel.ApiService.CreateAndSecureFolderAsync(newTask.Folder, newTask.Year);
-                if (!folderSuccess)
-                {
-                    await ShowErrorDialog("Lỗi tạo thư mục", "Không thể tạo hoặc phân quyền thư mục trên OneDrive Cloud. Vui lòng kiểm tra lại kết nối mạng.");
-                    return;
+                    if (!success)
+                    {
+                        await ShowErrorDialog("Lỗi lưu hồ sơ", "Không thể lưu hồ sơ mới. Vui lòng kiểm tra lại kết nối mạng hoặc cấu hình.");
+                    }
                 }
-
-                bool success = await ViewModel.CreateTaskAsync(newTask);
-                if (!success)
-                {
-                    await ShowErrorDialog("Lỗi lưu hồ sơ", "Không thể lưu hồ sơ mới lên Cloud. Vui lòng kiểm tra lại kết nối mạng hoặc cấu hình.");
-                }
-                }
-                }
-                catch (Exception ex)
-                {
-                    System.Diagnostics.Debug.WriteLine($"[LỖI] Không thể hiển thị dialog: {ex.Message}");
-                }
+            }
+            catch (Exception ex)
+            {
+                System.Diagnostics.Debug.WriteLine($"[LỖI] Không thể hiển thị dialog: {ex.Message}");
+            }
         }
 
         private void OnSearchTextChanged(AutoSuggestBox sender, AutoSuggestBoxTextChangedEventArgs args)
