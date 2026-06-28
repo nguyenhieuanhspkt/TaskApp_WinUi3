@@ -35,7 +35,11 @@ Backend/*.db
 # Temp / debug output
 *.out.txt
 *.err.txt
+*.txt
 crash.log
 local_settings.json
 scanned_folders.json
 token_cache.json
+admin_token_cache.json
+*.err
+*.out

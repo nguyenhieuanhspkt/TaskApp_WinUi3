@@ -157,11 +157,11 @@ namespace TaskApp_WinUI3.Services
             {
                 folderName = reused;
                 var m = Regex.Match(folderName, @"(\d+)");
-                taskId = m.Success ? int.Parse(m.Groups[1].Value) : _apiService.GetMaxPhysicalId(CurrentYear) + 1;
+                taskId = m.Success ? int.Parse(m.Groups[1].Value) : await _apiService.GetMaxPhysicalIdAsync(CurrentYear) + 1;
             }
             else
             {
-                taskId = _apiService.GetMaxPhysicalId(CurrentYear) + 1;
+                taskId = await _apiService.GetMaxPhysicalIdAsync(CurrentYear) + 1;
                 folderName = $"Thẩm định {taskId}_{CurrentUser}";
                 _apiService.CreateTaskFolder(folderName, CurrentYear);
             }
@@ -221,9 +221,6 @@ namespace TaskApp_WinUI3.Services
 
             task.Title = newData.Title;
             task.GroupId = SanitizeGroupId(newData.GroupId);
-            task.Category = newData.Category;
-            task.StartDate = newData.StartDate;
-            task.DueDate = newData.DueDate;
             task.Deadline = newData.Deadline;
             task.EditedAt = DateTime.Now.ToString("dd/MM/yyyy HH:mm");
             task.History.Add($"{DateTime.Now:dd/MM HH:mm}: [HE_THONG] Chỉnh sửa thông tin/phân loại hồ sơ");
@@ -238,8 +235,10 @@ namespace TaskApp_WinUI3.Services
             if (!CanModify(task))
                 return (false, "Bạn không có quyền xóa hồ sơ này.");
 
+            // 1. Local: đổi tên folder → _đã xóa
             _apiService.MarkFolderDeleted(task.Folder, task.Year);
 
+            // 2. Cloud: đổi tên folder → _đã xóa (dùng admin token)
             try
             {
                 await _apiService.RenameFolderOnDeleteAsync(task.Folder, task.Year);
@@ -249,7 +248,19 @@ namespace TaskApp_WinUI3.Services
                 System.Diagnostics.Debug.WriteLine($"[TaskService] Lỗi rename Cloud folder: {ex.Message}");
             }
 
+            // 3. Cloud: thu hồi toàn bộ permissions (dùng admin token)
+            try
+            {
+                await RemoveFolderPermissionsOnDeleteAsync(task);
+            }
+            catch (Exception ex)
+            {
+                System.Diagnostics.Debug.WriteLine($"[TaskService] Lỗi cleanup permissions: {ex.Message}");
+            }
+
+            // 4. JSON: xóa khỏi danh sách
             bool deleted = await _apiService.DeleteTaskAsync(task);
+            _apiService.InvalidateCache();
             return deleted ? (true, $"Đã xóa hồ sơ {task.Id} ({task.Year}).")
                            : (false, "Lỗi xóa hồ sơ.");
         }
@@ -270,6 +281,46 @@ namespace TaskApp_WinUI3.Services
         // ──────────────────────────────────────────────
         // OneDrive Permissions
         // ──────────────────────────────────────────────
+
+        /// <summary>
+        /// Thu hồi toàn bộ permissions của folder trên Cloud khi xóa.
+        /// Tìm folder theo tên gốc, fallback tên _đã xóa.
+        /// </summary>
+        private async Task RemoveFolderPermissionsOnDeleteAsync(TaskItem task)
+        {
+            var (admin, _) = SettingsService.LoadSettings();
+            string tenantId = admin.TenantId;
+            string clientId = admin.ClientId;
+            string driveId = admin.DriveId;
+            string rootFolderId = admin.RootFolderId;
+
+            if (string.IsNullOrEmpty(clientId) || string.IsNullOrEmpty(driveId)) return;
+
+            var graphService = new GraphApiService();
+            string? token = await graphService.GetAdminAccessTokenSilentAsync(tenantId, clientId);
+            if (string.IsNullOrEmpty(token))
+                token = await graphService.GetAccessTokenSilentAsync(tenantId, clientId);
+            if (string.IsNullOrEmpty(token)) return;
+
+            try
+            {
+                string? yearFolderId = await graphService.GetYearFolderIdAsync(token, driveId, rootFolderId, task.Year);
+                if (string.IsNullOrEmpty(yearFolderId)) return;
+
+                // Tìm folder theo tên gốc, fallback tên đã _đã xóa
+                string? folderItemId = await graphService.FindFolderIdByNameAsync(token, driveId, yearFolderId, task.Folder);
+                if (string.IsNullOrEmpty(folderItemId))
+                    folderItemId = await graphService.FindFolderIdByNameAsync(token, driveId, yearFolderId, task.Folder + "_đã xóa");
+                if (string.IsNullOrEmpty(folderItemId)) return;
+
+                await graphService.RemoveFolderPermissionsAsync(token, driveId, folderItemId);
+                System.Diagnostics.Debug.WriteLine($"[TaskService] Đã thu hồi permissions folder {task.Folder}");
+            }
+            catch (Exception ex)
+            {
+                System.Diagnostics.Debug.WriteLine($"[TaskService] Lỗi RemoveFolderPermissionsOnDeleteAsync: {ex.Message}");
+            }
+        }
 
         public async Task RestrictFolderPermissionsAsync(TaskItem task)
         {
@@ -305,7 +356,12 @@ namespace TaskApp_WinUI3.Services
             string tenantId = admin.TenantId;
             string clientId = admin.ClientId;
 
-            string? token = await _graphService.GetAccessTokenSilentAsync(tenantId, clientId);
+            // Ưu tiên dùng Admin token để restrict permissions (proxy pattern)
+            string? token = await _graphService.GetAdminAccessTokenSilentAsync(tenantId, clientId);
+            if (string.IsNullOrEmpty(token))
+            {
+                token = await _graphService.GetAccessTokenSilentAsync(tenantId, clientId);
+            }
             if (string.IsNullOrEmpty(token)) return;
 
             string driveId = admin.DriveId;

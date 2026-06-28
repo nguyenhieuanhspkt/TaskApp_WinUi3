@@ -5,6 +5,7 @@ using System.Linq;
 using System.Net.Http;
 using System.Text.Json;
 using System.Text.Json.Serialization;
+using System.Text.RegularExpressions;
 using System.Threading.Tasks;
 using Microsoft.Identity.Client;
 using TaskApp_WinUI3.Helpers;
@@ -327,6 +328,55 @@ namespace TaskApp_WinUI3.Services
             catch (Exception ex)
             {
                 System.Diagnostics.Debug.WriteLine($"[GraphApiService] Không thể lấy token ngầm: {ex.Message}");
+            }
+
+            return null;
+        }
+
+        /// <summary>
+        /// Lấy Admin Access Token — ưu tiên từ admin cache, fallback MSAL silent.
+        /// Dùng cho proxy tạo folder Cloud thay cho user thường.
+        /// </summary>
+        public async Task<string?> GetAdminAccessTokenSilentAsync(string tenantId, string clientId)
+        {
+            string cachedToken = SettingsService.GetAdminCachedToken();
+            if (!string.IsNullOrEmpty(cachedToken))
+                return cachedToken;
+
+            try
+            {
+                InitializePublicClient(clientId, tenantId);
+                if (_pca == null) return null;
+
+                var accounts = await _pca.GetAccountsAsync();
+                if (accounts.Count() == 0) return null;
+
+                var scopes = new[] { "Files.ReadWrite", "User.Read" };
+
+                // Thử từng account trong MSAL cache, lấy token của account đầu tiên còn sống
+                foreach (var account in accounts)
+                {
+                    try
+                    {
+                        var silentResult = await _pca.AcquireTokenSilent(scopes, account).ExecuteAsync();
+                        // Lưu admin token có thời hạn 30 phút (ngắn để tránh dùng token hết hạn)
+                        SettingsService.SaveAdminTokenCache(silentResult.AccessToken, silentResult.ExpiresOn.DateTime);
+
+                        string username = account.Username ?? "unknown";
+                        System.Diagnostics.Debug.WriteLine($"[GraphApiService] Đã lấy admin token từ account: {username}, hết hạn: {silentResult.ExpiresOn:HH:mm}");
+                        return silentResult.AccessToken;
+                    }
+                    catch (MsalUiRequiredException)
+                    {
+                        // Account này cần login lại, thử account tiếp
+                        System.Diagnostics.Debug.WriteLine($"[GraphApiService] Account {account.Username} cần login lại, bỏ qua...");
+                        continue;
+                    }
+                }
+            }
+            catch (Exception ex)
+            {
+                System.Diagnostics.Debug.WriteLine($"[GraphApiService] Không thể lấy admin token ngầm: {ex.Message}");
             }
 
             return null;
@@ -692,6 +742,21 @@ namespace TaskApp_WinUI3.Services
         }
 
         /// <summary>
+        /// Xóa toàn bộ phân quyền của thư mục (dùng khi xóa folder).
+        /// </summary>
+        public async Task<bool> RemoveFolderPermissionsAsync(string accessToken, string driveId, string folderItemId)
+        {
+            var perms = await GetFolderPermissionsAsync(accessToken, driveId, folderItemId);
+            bool allOk = true;
+            foreach (var perm in perms)
+            {
+                bool ok = await DeleteFolderPermissionAsync(accessToken, driveId, folderItemId, perm.Key);
+                if (!ok) allOk = false;
+            }
+            return allOk;
+        }
+
+        /// <summary>
         /// Tìm ID của thư mục con có tên cụ thể dưới một thư mục cha.
         /// </summary>
         public async Task<string?> FindFolderIdByNameAsync(string accessToken, string driveId, string parentFolderId, string folderName)
@@ -851,6 +916,28 @@ namespace TaskApp_WinUI3.Services
             }
 
             return null;
+        }
+
+        /// <summary>
+        /// Lấy ID lớn nhất của folder "Thẩm định {id}" dưới Năm {year} trên Cloud qua Graph API.
+        /// </summary>
+        public async Task<int> GetMaxPhysicalIdCloudAsync(string accessToken, string driveId, string rootFolderId, int year)
+        {
+            string? yearFolderId = await GetYearFolderIdAsync(accessToken, driveId, rootFolderId, year);
+            if (string.IsNullOrEmpty(yearFolderId)) return 0;
+
+            var children = await GetChildrenAsync(accessToken, driveId, yearFolderId);
+            int maxId = 0;
+            foreach (var child in children)
+            {
+                var match = Regex.Match(child.Name, @"Thẩm định (\d+)");
+                if (match.Success)
+                {
+                    int id = int.Parse(match.Groups[1].Value);
+                    if (id > maxId) maxId = id;
+                }
+            }
+            return maxId;
         }
     }
 }

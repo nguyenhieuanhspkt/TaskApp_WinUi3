@@ -74,8 +74,6 @@ namespace TaskApp_WinUI3.ViewModels
             _autoRefreshTimer?.Stop();
         }
 
-        public bool IsOffline { get; private set; }
-
         public bool IsAdmin => _taskService?.IsAdmin ?? false;
 
         public bool CanModify(TaskItem task) => _taskService?.CanModify(task) ?? false;
@@ -130,14 +128,12 @@ namespace TaskApp_WinUI3.ViewModels
             try
             {
                 var data = await _apiService.GetTasksAsync();
-                IsOffline = _apiService.IsOffline;
                 AllTasks = new List<TaskItem>(data ?? new List<TaskItem>());
                 ApplyFilter(CurrentFilter);
                 UpdateTaskPaths(SettingsService.GetScannedFolders());
             }
             catch (Exception ex)
             {
-                IsOffline = true;
                 System.Diagnostics.Debug.WriteLine($"[LỖI API] {ex.Message}");
             }
         }
@@ -177,7 +173,7 @@ namespace TaskApp_WinUI3.ViewModels
             string userEmail = userSettings.UserEmail;
             string currentUser = ConfigLoader.CurrentUser;
 
-            if (!IsAdmin && string.IsNullOrWhiteSpace(SearchQuery))
+            if (!IsAdmin)
             {
                 filtered = filtered.Where(task => IsUserOwnerOfTask(task.Author, currentUser, userEmail, false)).ToList();
             }

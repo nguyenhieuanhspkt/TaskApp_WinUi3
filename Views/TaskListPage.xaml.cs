@@ -69,7 +69,7 @@ namespace TaskApp_WinUI3.Views
                 UserInitialText.Text = !string.IsNullOrEmpty(currentUser) ? currentUser.Substring(0, 1).ToUpper() : "U";
 
                 await ViewModel.LoadTasksAsync();
-                UpdateSystemStatusUI(ViewModel.IsOffline);
+                UpdateSystemStatusUI();
             }
             catch (Exception ex)
             {
@@ -83,18 +83,10 @@ namespace TaskApp_WinUI3.Views
             ViewModel.StopAutoRefresh();
         }
 
-        private void UpdateSystemStatusUI(bool isOffline)
+        private void UpdateSystemStatusUI()
         {
-            if (isOffline)
-            {
-                SystemStatusIcon.Fill = new Microsoft.UI.Xaml.Media.SolidColorBrush(Windows.UI.Color.FromArgb(255, 234, 179, 8)); // Yellow/Orange
-                SystemStatusText.Text = "Ngoại tuyến (Offline)";
-            }
-            else
-            {
-                SystemStatusIcon.Fill = new Microsoft.UI.Xaml.Media.SolidColorBrush(Windows.UI.Color.FromArgb(255, 34, 197, 94)); // Green
-                SystemStatusText.Text = "Đồng bộ ổn định (Online)";
-            }
+            SystemStatusIcon.Fill = new Microsoft.UI.Xaml.Media.SolidColorBrush(Windows.UI.Color.FromArgb(255, 34, 197, 94)); // Green
+            SystemStatusText.Text = "Đồng bộ ổn định (Online)";
         }
 
         private static string MapCategoryFromUI(ComboBox comboBox)
@@ -113,6 +105,7 @@ namespace TaskApp_WinUI3.Views
         {
             var form = new NewTaskForm();
             form.ReceiveDateInput.Date = DateTimeOffset.Now;
+            form.DeadlineInput.Date = DateTimeOffset.Now.AddDays(1);
 
             ContentDialog dialog = new()
             {
@@ -135,6 +128,9 @@ namespace TaskApp_WinUI3.Views
                     }
 
                     DateTime receiveDate = form.ReceiveDateInput.Date?.DateTime ?? DateTime.Today;
+                    DateTime dueDate = receiveDate.AddDays(1);
+                    DateTime deadline = form.DeadlineInput.Date?.DateTime ?? receiveDate.AddDays(3);
+
                     string category = MapCategoryFromUI(form.CategoryInput);
                     string groupId = form.GroupCodeInput.Text?.Trim() ?? string.Empty;
 
@@ -143,8 +139,8 @@ namespace TaskApp_WinUI3.Views
                         category,
                         groupId,
                         receiveDate.ToString("dd/MM/yyyy"),
-                        receiveDate.AddDays(1).ToString("dd/MM/yyyy"),
-                        string.Empty);
+                        dueDate.ToString("dd/MM/yyyy"),
+                        deadline.ToString("dd/MM/yyyy"));
 
                     if (!success)
                     {
@@ -224,13 +220,13 @@ namespace TaskApp_WinUI3.Views
             if (sender is MenuFlyoutItem item && item.Tag is TaskItem task)
             {
                 string text = item.Text;
-                if (text.Contains("OneDrive")) OnMenuOpenFolderClick(sender, e);
-                else if (text.Contains("Hoàn thành")) OnMenuStatusXongClick(sender, e);
-                else if (text.Contains("Chỉnh sửa")) OnMenuEditTaskClick(sender, e);
-                else if (text.Contains("Lịch sử")) OnHistoryClick(sender, e);
-                else if (text.Contains("quyền")) OnPermissionClick(sender, e);
-                else if (text.Contains("chuyển")) OnTransferLinkClick(sender, e);
-                else if (text.Contains("Xóa")) OnMenuDeleteTaskClick(sender, e);
+                if (text.Contains("OneDrive")) OnMenuOpenFolderClick(task);
+                else if (text.Contains("Hoàn thành")) OnMenuStatusXongClick(task);
+                else if (text.Contains("Chỉnh sửa")) OnMenuEditTaskClick(task);
+                else if (text.Contains("Lịch sử")) OnHistoryClick(task);
+                else if (text.Contains("quyền")) OnPermissionClick(task);
+                else if (text.Contains("chuyển")) OnTransferLinkClick(task);
+                else if (text.Contains("Xóa")) OnMenuDeleteTaskClick(task);
             }
         }
 
@@ -267,9 +263,8 @@ namespace TaskApp_WinUI3.Views
             }
         }
 
-        private async void OnHistoryClick(object sender, RoutedEventArgs e)
+        private async void OnHistoryClick(TaskItem task)
         {
-            var task = GetSelectedTaskFromMenu(sender);
             if (task == null) return;
             var dialog = new TaskHistoryDialog(task, task.History)
             {
@@ -278,9 +273,8 @@ namespace TaskApp_WinUI3.Views
             await dialog.ShowAsync();
         }
 
-        private async void OnPermissionClick(object sender, RoutedEventArgs e)
+        private async void OnPermissionClick(TaskItem task)
         {
-            var task = GetSelectedTaskFromMenu(sender);
             if (task == null) return;
             var dialog = new PermissionEditorDialog(task, ViewModel.ApiService)
             {
@@ -289,9 +283,8 @@ namespace TaskApp_WinUI3.Views
             await dialog.ShowAsync();
         }
 
-        private async void OnTransferLinkClick(object sender, RoutedEventArgs e)
+        private async void OnTransferLinkClick(TaskItem task)
         {
-            var task = GetSelectedTaskFromMenu(sender);
             if (task == null || _lanService == null) return;
 
             string link = _lanService.BuildTransferLink(task.Folder);
@@ -303,31 +296,15 @@ namespace TaskApp_WinUI3.Views
             await dialog.ShowAsync();
         }
 
-        // Helper lấy task từ ContextFlyout
-        private TaskItem? GetSelectedTaskFromMenu(object sender)
-        {
-            if (sender is MenuFlyoutItem { Parent: MenuFlyout flyout } &&
-                flyout.Target is FrameworkElement element)
-            {
-                return element.DataContext as TaskItem;
-            }
-            return null;
-        }
-
         #region --- HÀM XỬ LÝ CONTEXT MENU ---
 
-        // Tính năng mới: Mở thư mục OneDrive
-        private void OnMenuOpenFolderClick(object sender, RoutedEventArgs e)
+        private void OnMenuOpenFolderClick(TaskItem task)
         {
-            if (GetSelectedTaskFromMenu(sender) is TaskItem task)
-            {
-                ViewModel.OpenOneDriveFolder(task);
-            }
+            ViewModel.OpenOneDriveFolder(task);
         }
 
-        private async void OnMenuStatusXongClick(object sender, RoutedEventArgs e)
+        private async void OnMenuStatusXongClick(TaskItem task)
         {
-            var task = GetSelectedTaskFromMenu(sender);
             if (task == null || ViewModel.TaskService == null) return;
 
             var finalDialog = new FinalReviewDialog(task)
@@ -350,9 +327,8 @@ namespace TaskApp_WinUI3.Views
             }
         }
 
-        private async void OnMenuEditTaskClick(object sender, RoutedEventArgs e)
+        private async void OnMenuEditTaskClick(TaskItem task)
         {
-            var task = GetSelectedTaskFromMenu(sender);
             if (task == null || ViewModel.TaskService == null) return;
 
             var titleBox = new TextBox { Header = "Tiêu đề", Text = task.Title };
@@ -395,9 +371,8 @@ namespace TaskApp_WinUI3.Views
             }
         }
 
-        private async void OnMenuDeleteTaskClick(object sender, RoutedEventArgs e)
+        private async void OnMenuDeleteTaskClick(TaskItem task)
         {
-            var task = GetSelectedTaskFromMenu(sender);
             if (task == null) return;
 
             ContentDialog deleteDialog = new()

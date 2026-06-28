@@ -21,8 +21,6 @@ namespace TaskApp_WinUI3.Services
         private DateTime _cacheTimestamp = DateTime.MinValue;
         private static readonly TimeSpan CacheDuration = TimeSpan.FromSeconds(30);
 
-        public bool IsOffline { get; private set; }
-
         public ApiService()
         {
             _httpClient = new HttpClient();
@@ -34,13 +32,28 @@ namespace TaskApp_WinUI3.Services
             _cacheTimestamp = DateTime.MinValue;
         }
 
+        private int[] GetAvailableYears()
+        {
+            string? root = GetOneDriveRootPath();
+            if (string.IsNullOrEmpty(root) || !Directory.Exists(root))
+                return Array.Empty<int>();
+
+            var years = new List<int>();
+            foreach (string dir in Directory.GetDirectories(root))
+            {
+                string name = Path.GetFileName(dir);
+                var match = Regex.Match(name, @"^Năm (\d{4})$");
+                if (match.Success && int.TryParse(match.Groups[1].Value, out int year))
+                    years.Add(year);
+            }
+            return years.OrderByDescending(y => y).ToArray();
+        }
+
         /// <summary>
         /// Hàm nạp toàn bộ dữ liệu gói thầu Tổ Thẩm Định từ File JSON cục bộ (mô hình OneDrive tasks.json)
         /// </summary>
         public Task<List<TaskItem>> GetTasksAsync()
         {
-            IsOffline = false;
-
             if (_tasksCache != null && DateTime.Now - _cacheTimestamp < CacheDuration)
             {
                 return Task.FromResult(_tasksCache);
@@ -63,8 +76,7 @@ namespace TaskApp_WinUI3.Services
 
                 // 1. Nạp danh sách active tasks hiện hành (không tính tasks_legacy.json)
                 var activeTasks = new List<TaskItem>();
-                int[] years = { 2025, 2026 };
-                foreach (int y in years)
+                foreach (int y in GetAvailableYears())
                 {
                     string jsonPath = Path.Combine(oneDriveRoot, $"Năm {y}", "TaskApp", "tasks.json");
                     LoadTasksFromFile(jsonPath, y, activeTasks);
@@ -95,8 +107,7 @@ namespace TaskApp_WinUI3.Services
                 if (string.IsNullOrEmpty(oneDriveRoot)) return false;
 
                 var activeTasks = new List<TaskItem>();
-                int[] years = { 2025, 2026 };
-                foreach (int y in years)
+                foreach (int y in GetAvailableYears())
                 {
                     string jsonPath = Path.Combine(oneDriveRoot, $"Năm {y}", "TaskApp", "tasks.json");
                     LoadTasksFromFile(jsonPath, y, activeTasks);
@@ -143,8 +154,7 @@ namespace TaskApp_WinUI3.Services
                 if (string.IsNullOrEmpty(oneDriveRoot)) return false;
 
                 var activeTasks = new List<TaskItem>();
-                int[] years = { 2025, 2026 };
-                foreach (int y in years)
+                foreach (int y in GetAvailableYears())
                 {
                     string jsonPath = Path.Combine(oneDriveRoot, $"Năm {y}", "TaskApp", "tasks.json");
                     LoadTasksFromFile(jsonPath, y, activeTasks);
@@ -182,8 +192,7 @@ namespace TaskApp_WinUI3.Services
                 }
 
                 // Quét qua các năm
-                int[] years = { 2025, 2026 };
-                foreach (int year in years)
+                foreach (int year in GetAvailableYears())
                 {
                     // 1. Quét file tasks.json (công việc hiện hành)
                     string jsonPath = Path.Combine(oneDriveRoot, $"Năm {year}", "TaskApp", "tasks.json");
@@ -346,7 +355,12 @@ namespace TaskApp_WinUI3.Services
                 }
 
                 var graphService = new GraphApiService();
-                string? accessToken = await graphService.GetAccessTokenSilentAsync(tenantId, clientId);
+                // Ưu tiên dùng Admin token để tạo folder (proxy pattern)
+                string? accessToken = await graphService.GetAdminAccessTokenSilentAsync(tenantId, clientId);
+                if (string.IsNullOrEmpty(accessToken))
+                {
+                    accessToken = await graphService.GetAccessTokenSilentAsync(tenantId, clientId);
+                }
                 if (string.IsNullOrEmpty(accessToken))
                 {
                     System.Diagnostics.Debug.WriteLine("[ApiService] Lấy token silent thất bại khi tạo thư mục.");
@@ -443,7 +457,11 @@ namespace TaskApp_WinUI3.Services
                 }
 
                 var graphService = new GraphApiService();
-                string? accessToken = await graphService.GetAccessTokenSilentAsync(tenantId, clientId);
+                string? accessToken = await graphService.GetAdminAccessTokenSilentAsync(tenantId, clientId);
+                if (string.IsNullOrEmpty(accessToken))
+                {
+                    accessToken = await graphService.GetAccessTokenSilentAsync(tenantId, clientId);
+                }
                 if (string.IsNullOrEmpty(accessToken))
                 {
                     System.Diagnostics.Debug.WriteLine("[ApiService] Lấy token silent thất bại khi đổi tên thư mục.");
@@ -503,9 +521,35 @@ namespace TaskApp_WinUI3.Services
         }
 
         /// <summary>
-        /// Quét tên folder để tìm ID lớn nhất hiện có.
+        /// Quét tên folder trên Cloud (Graph API) để tìm ID lớn nhất hiện có.
+        /// Fallback về local nếu không có token.
         /// </summary>
-        public int GetMaxPhysicalId(int year)
+        public async Task<int> GetMaxPhysicalIdAsync(int year)
+        {
+            var (admin, _) = SettingsService.LoadSettings();
+            if (string.IsNullOrEmpty(admin.ClientId) || string.IsNullOrEmpty(admin.DriveId) || string.IsNullOrEmpty(admin.RootFolderId))
+                return GetMaxPhysicalIdLocal(year);
+
+            var graphService = new GraphApiService();
+            string? token = await graphService.GetAccessTokenSilentAsync(admin.TenantId, admin.ClientId);
+            if (string.IsNullOrEmpty(token))
+                return GetMaxPhysicalIdLocal(year);
+
+            try
+            {
+                return await graphService.GetMaxPhysicalIdCloudAsync(token, admin.DriveId, admin.RootFolderId, year);
+            }
+            catch (Exception ex)
+            {
+                System.Diagnostics.Debug.WriteLine($"[ApiService] Graph API GetMaxPhysicalId thất bại: {ex.Message}, fallback local");
+                return GetMaxPhysicalIdLocal(year);
+            }
+        }
+
+        /// <summary>
+        /// Fallback: quét tên folder local để tìm ID lớn nhất.
+        /// </summary>
+        private int GetMaxPhysicalIdLocal(int year)
         {
             string? root = GetOneDriveRootPath();
             if (string.IsNullOrEmpty(root)) return 0;
@@ -570,11 +614,15 @@ namespace TaskApp_WinUI3.Services
             if (string.IsNullOrEmpty(root)) return false;
 
             string oldPath = Path.Combine(root, $"Năm {year}", folderName);
+            string deletedPath = oldPath + "_đã xóa";
+
+            if (Directory.Exists(deletedPath)) return true;
+
             if (!Directory.Exists(oldPath)) return false;
 
             try
             {
-                Directory.Move(oldPath, oldPath + "_đã xóa");
+                Directory.Move(oldPath, deletedPath);
                 System.Diagnostics.Debug.WriteLine($"[ApiService] Đã đánh dấu xóa folder: {oldPath}");
                 return true;
             }

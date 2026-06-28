@@ -12,6 +12,8 @@ namespace TaskApp_WinUI3.Helpers
     public class ConfigData
     {
         public string SharedFolderUrl { get; set; } = string.Empty;
+        public string TenantId { get; set; } = string.Empty;
+        public string ClientId { get; set; } = string.Empty;
         public Dictionary<string, string> UserPaths { get; set; } = new(StringComparer.OrdinalIgnoreCase);
         public Dictionary<string, string> UserEmails { get; set; } = new(StringComparer.OrdinalIgnoreCase);
     }
@@ -21,8 +23,10 @@ namespace TaskApp_WinUI3.Helpers
         // 1. Biến lưu trạng thái User toàn cục
         public static string CurrentUser { get; set; } = string.Empty;
 
-        // 2. Chia sẻ Folder URL toàn cục
+        // 2. Cấu hình MSAL/Graph API toàn cục
         public static string SharedFolderUrl { get; private set; } = string.Empty;
+        public static string TenantId { get; private set; } = string.Empty;
+        public static string ClientId { get; private set; } = string.Empty;
 
         // 3. Cache đường dẫn để tối ưu tốc độ
         private static Dictionary<string, string> _cachedPaths = new(StringComparer.OrdinalIgnoreCase);
@@ -74,6 +78,14 @@ namespace TaskApp_WinUI3.Helpers
                     if (!string.IsNullOrEmpty(config.SharedFolderUrl))
                     {
                         SharedFolderUrl = config.SharedFolderUrl;
+                    }
+                    if (!string.IsNullOrEmpty(config.TenantId))
+                    {
+                        TenantId = config.TenantId;
+                    }
+                    if (!string.IsNullOrEmpty(config.ClientId))
+                    {
+                        ClientId = config.ClientId;
                     }
                     if (config.UserPaths != null)
                     {

@@ -45,6 +45,8 @@ namespace TaskApp_WinUI3.Services
         private const string KeyLocalRootPath = "LocalRootPath";
         private const string KeyTokenCache = "TokenCache";
         private const string KeyTokenExpiry = "TokenExpiry";
+        private const string KeyAdminTokenCache = "AdminTokenCache";
+        private const string KeyAdminTokenExpiry = "AdminTokenExpiry";
         private const string KeyScannedFolders = "ScannedFolders";
 
         private static string GetLocalFolder()
@@ -230,9 +232,12 @@ namespace TaskApp_WinUI3.Services
 
         private static readonly string ScannedFoldersFilePath = Path.Combine(GetLocalFolder(), "scanned_folders.json");
         private static readonly string TokenCacheFilePath = Path.Combine(GetLocalFolder(), "token_cache.json");
+        private static readonly string AdminTokenCacheFilePath = Path.Combine(GetLocalFolder(), "admin_token_cache.json");
 
         private static string _memoryToken = string.Empty;
         private static DateTime _memoryTokenExpiry = DateTime.MinValue;
+        private static string _memoryAdminToken = string.Empty;
+        private static DateTime _memoryAdminTokenExpiry = DateTime.MinValue;
         private static Dictionary<string, string>? _memoryFolders = null;
 
         /// <summary>
@@ -312,6 +317,86 @@ namespace TaskApp_WinUI3.Services
                 if (File.Exists(TokenCacheFilePath))
                 {
                     File.Delete(TokenCacheFilePath);
+                }
+            }
+            catch { }
+        }
+
+        /// <summary>
+        /// Lưu cache Admin Access Token (riêng, dùng cho proxy tạo folder Cloud)
+        /// </summary>
+        public static void SaveAdminTokenCache(string token, DateTime expiry)
+        {
+            _memoryAdminToken = token;
+            _memoryAdminTokenExpiry = expiry;
+
+            try
+            {
+                var data = new { Token = token, Expiry = expiry.ToString("o") };
+                string json = JsonSerializer.Serialize(data);
+                File.WriteAllText(AdminTokenCacheFilePath, json);
+            }
+            catch (Exception ex)
+            {
+                System.Diagnostics.Debug.WriteLine($"[SettingsService] Lỗi lưu Admin Token Cache: {ex.Message}");
+            }
+        }
+
+        /// <summary>
+        /// Lấy Admin Access Token từ cache nếu còn hạn
+        /// </summary>
+        public static string GetAdminCachedToken()
+        {
+            if (!string.IsNullOrEmpty(_memoryAdminToken) && DateTime.Now.AddMinutes(5) < _memoryAdminTokenExpiry)
+            {
+                return _memoryAdminToken;
+            }
+
+            try
+            {
+                if (File.Exists(AdminTokenCacheFilePath))
+                {
+                    string json = File.ReadAllText(AdminTokenCacheFilePath);
+                    using var doc = JsonDocument.Parse(json);
+                    var root = doc.RootElement;
+                    string token = root.GetProperty("Token").GetString() ?? string.Empty;
+                    string expiryStr = root.GetProperty("Expiry").GetString() ?? string.Empty;
+
+                    if (!string.IsNullOrEmpty(token) && !string.IsNullOrEmpty(expiryStr))
+                    {
+                        if (DateTime.TryParse(expiryStr, out DateTime expiry))
+                        {
+                            if (DateTime.Now.AddMinutes(5) < expiry)
+                            {
+                                _memoryAdminToken = token;
+                                _memoryAdminTokenExpiry = expiry;
+                                return token;
+                            }
+                        }
+                    }
+                }
+            }
+            catch (Exception ex)
+            {
+                System.Diagnostics.Debug.WriteLine($"[SettingsService] Lỗi đọc Admin Token Cache: {ex.Message}");
+            }
+
+            return string.Empty;
+        }
+
+        /// <summary>
+        /// Xóa cache Admin Access Token
+        /// </summary>
+        public static void ClearAdminTokenCache()
+        {
+            _memoryAdminToken = string.Empty;
+            _memoryAdminTokenExpiry = DateTime.MinValue;
+
+            try
+            {
+                if (File.Exists(AdminTokenCacheFilePath))
+                {
+                    File.Delete(AdminTokenCacheFilePath);
                 }
             }
             catch { }

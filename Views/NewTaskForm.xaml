@@ -24,5 +24,12 @@
                     HorizontalAlignment="Stretch" 
                     PlaceholderText="dd/MM/yyyy"
                     DateFormat="{}{day.integer}/{month.integer}/{year.full}"/>
+
+        <CalendarDatePicker x:Name="DeadlineInput"
+                    x:FieldModifier="public"
+                    Header="Hạn xử lý"
+                    HorizontalAlignment="Stretch"
+                    PlaceholderText="dd/MM/yyyy"
+                    DateFormat="{}{day.integer}/{month.integer}/{year.full}"/>
     </StackPanel>
 </UserControl>
