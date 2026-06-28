@@ -10,6 +10,9 @@ using System.Text.Json;
 using System.Text.RegularExpressions;
 using System.Threading.Tasks;
 using TaskApp_WinUI3.Helpers;
+using Windows.Security.Cryptography.DataProtection;
+using Windows.Storage.Streams;
+using System.Runtime.InteropServices.WindowsRuntime;
 
 namespace TaskApp_WinUI3.Services
 {
@@ -33,6 +36,67 @@ namespace TaskApp_WinUI3.Services
         private readonly IntPtr _parentWindowHandle;
 
         private static readonly string[] Scopes = ["https://graph.microsoft.com/Files.ReadWrite", "https://graph.microsoft.com/User.Read"];
+
+        private static IPublicClientApplication? _app;
+        private static string? _currentAuthority;
+
+        private static readonly string CacheFilePath = Path.Combine(
+            Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+            "TaskApp", "msal_cache.bin");
+
+        private static void BindTokenCache(ITokenCache tokenCache)
+        {
+            tokenCache.SetBeforeAccess(args =>
+            {
+                if (File.Exists(CacheFilePath))
+                {
+                    try
+                    {
+                        byte[] encryptedData = File.ReadAllBytes(CacheFilePath);
+                        if (encryptedData.Length > 0)
+                        {
+                            var provider = new DataProtectionProvider();
+                            IBuffer inputBuffer = encryptedData.AsBuffer();
+                            var unprotectedBufferTask = provider.UnprotectAsync(inputBuffer).AsTask();
+                            unprotectedBufferTask.Wait();
+                            IBuffer unprotectedBuffer = unprotectedBufferTask.Result;
+                            byte[] decryptedData = unprotectedBuffer.ToArray();
+                            args.TokenCache.DeserializeMsalV3(decryptedData);
+                        }
+                    }
+                    catch (Exception ex)
+                    {
+                        System.Diagnostics.Debug.WriteLine($"[GraphApiService] Lỗi giải mã token cache: {ex.Message}");
+                    }
+                }
+            });
+
+            tokenCache.SetAfterAccess(args =>
+            {
+                if (args.HasStateChanged)
+                {
+                    try
+                    {
+                        byte[] decryptedData = args.TokenCache.SerializeMsalV3();
+                        var provider = new DataProtectionProvider("LOCAL=user");
+                        IBuffer inputBuffer = decryptedData.AsBuffer();
+                        var protectedBufferTask = provider.ProtectAsync(inputBuffer).AsTask();
+                        protectedBufferTask.Wait();
+                        IBuffer protectedBuffer = protectedBufferTask.Result;
+                        byte[] encryptedData = protectedBuffer.ToArray();
+
+                        string? dir = Path.GetDirectoryName(CacheFilePath);
+                        if (!string.IsNullOrEmpty(dir))
+                            Directory.CreateDirectory(dir);
+                        File.WriteAllBytes(CacheFilePath, encryptedData);
+                    }
+                    catch (Exception ex)
+                    {
+                        System.Diagnostics.Debug.WriteLine($"[GraphApiService] Lỗi mã hóa token cache: {ex.Message}");
+                    }
+                }
+            });
+        }
 
         public GraphApiService(IntPtr parentWindowHandle = default)
         {
@@ -97,22 +161,28 @@ namespace TaskApp_WinUI3.Services
 
             string authority = $"https://login.microsoftonline.com/{tenantId}";
 
-            var app = PublicClientApplicationBuilder.Create(clientId)
-                .WithAuthority(authority)
-                .WithRedirectUri("http://localhost")
-                .Build();
+            if (_app == null || _app.AppConfig.ClientId != clientId || _currentAuthority != authority)
+            {
+                _app = PublicClientApplicationBuilder.Create(clientId)
+                    .WithAuthority(authority)
+                    .WithRedirectUri("http://localhost")
+                    .Build();
 
-            var accounts = await app.GetAccountsAsync();
+                _currentAuthority = authority;
+                BindTokenCache(_app.UserTokenCache);
+            }
+
+            var accounts = await _app.GetAccountsAsync();
 
             AuthenticationResult result;
             try
             {
-                result = await app.AcquireTokenSilent(Scopes, accounts.FirstOrDefault())
+                result = await _app.AcquireTokenSilent(Scopes, accounts.FirstOrDefault())
                     .ExecuteAsync();
             }
             catch (MsalUiRequiredException)
             {
-                result = await app.AcquireTokenInteractive(Scopes)
+                result = await _app.AcquireTokenInteractive(Scopes)
                     .WithPrompt(Prompt.SelectAccount)
                     .WithParentActivityOrWindow(_parentWindowHandle)
                     .ExecuteAsync();
