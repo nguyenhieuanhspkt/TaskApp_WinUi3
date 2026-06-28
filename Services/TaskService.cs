@@ -112,7 +112,16 @@ namespace TaskApp_WinUI3.Services
                     matchQuery = words.All(w => raw.Contains(w));
                 }
 
-                bool matchStatus = string.IsNullOrEmpty(status) || t.Status == status;
+                bool isOverdue = t.Status != "done" && !string.IsNullOrEmpty(t.Deadline) &&
+                    System.DateTime.TryParseExact(t.Deadline, "dd/MM/yyyy", null, System.Globalization.DateTimeStyles.None, out var dl) &&
+                    dl.Date < System.DateTime.Today;
+
+                bool matchStatus = status switch
+                {
+                    "overdue" => isOverdue,
+                    "" or "all" => true,
+                    _ => t.Status == status
+                };
 
                 string tMonth = t.StartDate?.Split('-') is { Length: >= 2 } parts ? parts[1].TrimStart('0') : "";
                 bool matchMonth = month == "Tất cả" || tMonth == month;

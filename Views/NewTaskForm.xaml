@@ -34,5 +34,9 @@
                     HorizontalAlignment="Stretch"
                     PlaceholderText="dd/MM/yyyy"
                     DateFormat="{}{day.integer}/{month.integer}/{year.full}"/>
+
+        <TextBlock x:Name="ErrorText" x:FieldModifier="public"
+                   Foreground="#E81123" FontSize="12" FontWeight="SemiBold"
+                   Visibility="Collapsed" TextWrapping="Wrap"/>
     </StackPanel>
 </UserControl>

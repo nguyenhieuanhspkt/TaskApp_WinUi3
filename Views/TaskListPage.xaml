@@ -78,111 +78,77 @@
                                 Padding="12,0,12,0"
                                 Spacing="4">
 
-                        <Button Content="Bảng điều khiển"
+                        <Button x:Name="NavDashboard"
                                 HorizontalAlignment="Stretch"
                                 Height="40"
                                 CornerRadius="8"
                                 Background="Transparent"
-                                Click="OnDashboardClick">
-                            <Button.Style>
-                                <Style TargetType="Button">
-                                    <Setter Property="Foreground" Value="#333333"/>
-                                    <Setter Property="BorderThickness" Value="0"/>
-                                </Style>
-                            </Button.Style>
+                                BorderThickness="0"
+                                Tag="dashboard"
+                                Click="OnNavFilterClick">
+                            <StackPanel Orientation="Horizontal" Spacing="10">
+                                <FontIcon Glyph="&#xE80F;" FontSize="14"/>
+                                <TextBlock Text="Bảng điều khiển" VerticalAlignment="Center"/>
+                            </StackPanel>
                         </Button>
 
-                        <Button Content="Tất cả hồ sơ"
+                        <Button x:Name="NavAll"
                                 HorizontalAlignment="Stretch"
                                 Height="40"
                                 CornerRadius="8"
                                 Background="Transparent"
-                                Click="OnFilterAllClick">
-                            <Button.Style>
-                                <Style TargetType="Button">
-                                    <Setter Property="Foreground" Value="#333333"/>
-                                    <Setter Property="BorderThickness" Value="0"/>
-                                </Style>
-                            </Button.Style>
+                                BorderThickness="0"
+                                Tag="all"
+                                Click="OnNavFilterClick">
+                            <StackPanel Orientation="Horizontal" Spacing="10">
+                                <FontIcon Glyph="&#xE8B7;" FontSize="14"/>
+                                <TextBlock Text="Tất cả hồ sơ" VerticalAlignment="Center"/>
+                            </StackPanel>
                         </Button>
 
-                        <Button Content="Đang xử lý"
+                        <Button x:Name="NavDoing"
                                 HorizontalAlignment="Stretch"
                                 Height="40"
                                 CornerRadius="8"
                                 Background="Transparent"
-                                Click="OnFilterDoingClick">
-                            <Button.Style>
-                                <Style TargetType="Button">
-                                    <Setter Property="Foreground" Value="#333333"/>
-                                    <Setter Property="BorderThickness" Value="0"/>
-                                </Style>
-                            </Button.Style>
+                                BorderThickness="0"
+                                Tag="doing"
+                                Click="OnNavFilterClick">
+                            <StackPanel Orientation="Horizontal" Spacing="10">
+                                <FontIcon Glyph="&#xE916;" FontSize="14"/>
+                                <TextBlock Text="Đang xử lý" VerticalAlignment="Center"/>
+                            </StackPanel>
                         </Button>
 
-                        <Button Content="Đã gửi"
+                        <Button x:Name="NavSent"
                                 HorizontalAlignment="Stretch"
                                 Height="40"
                                 CornerRadius="8"
                                 Background="Transparent"
-                                Click="OnFilterSentClick">
-                            <Button.Style>
-                                <Style TargetType="Button">
-                                    <Setter Property="Foreground" Value="#333333"/>
-                                    <Setter Property="BorderThickness" Value="0"/>
-                                </Style>
-                            </Button.Style>
+                                BorderThickness="0"
+                                Tag="sent"
+                                Click="OnNavFilterClick">
+                            <StackPanel Orientation="Horizontal" Spacing="10">
+                                <FontIcon Glyph="&#xE736;" FontSize="14"/>
+                                <TextBlock Text="Đã gửi" VerticalAlignment="Center"/>
+                            </StackPanel>
                         </Button>
 
-                        <Button Content="Hoàn thành"
+                        <Button x:Name="NavDone"
                                 HorizontalAlignment="Stretch"
                                 Height="40"
                                 CornerRadius="8"
                                 Background="Transparent"
-                                Click="OnFilterDoneClick">
-                            <Button.Style>
-                                <Style TargetType="Button">
-                                    <Setter Property="Foreground" Value="#333333"/>
-                                    <Setter Property="BorderThickness" Value="0"/>
-                                </Style>
-                            </Button.Style>
+                                BorderThickness="0"
+                                Tag="done"
+                                Click="OnNavFilterClick">
+                            <StackPanel Orientation="Horizontal" Spacing="10">
+                                <FontIcon Glyph="&#xE73E;" FontSize="14"/>
+                                <TextBlock Text="Hoàn thành" VerticalAlignment="Center"/>
+                            </StackPanel>
                         </Button>
 
                     </StackPanel>
-
-                    <!-- BOTTOM STATUS -->
-                    <Border Grid.Row="2"
-                            VerticalAlignment="Bottom"
-                            Margin="16"
-                            Padding="16"
-                            Background="#FFFFFF"
-                            CornerRadius="16"
-                            BorderBrush="#ECECEC"
-                            BorderThickness="1">
-
-                        <StackPanel Spacing="10">
-
-                            <TextBlock Text="Hệ thống"
-                                       FontWeight="SemiBold"/>
-
-                            <StackPanel Orientation="Horizontal"
-                                        Spacing="8">
-
-                                <Ellipse x:Name="SystemStatusIcon"
-                                         Width="8"
-                                         Height="8"
-                                         Fill="#22C55E"/>
-
-                                <TextBlock x:Name="SystemStatusText"
-                                           Text="Đồng bộ ổn định"
-                                           FontSize="12"
-                                           Foreground="#666666"/>
-
-                            </StackPanel>
-
-                        </StackPanel>
-
-                    </Border>
 
                 </Grid>
 
@@ -190,7 +156,7 @@
 
             <!-- MAIN CONTENT -->
             <Grid Grid.Column="1"
-                  RowDefinitions="Auto,Auto,*">
+                  RowDefinitions="Auto,*">
 
                 <!-- TOP BAR -->
                 <Grid Height="72"
@@ -219,6 +185,12 @@
                                 Orientation="Horizontal"
                                 VerticalAlignment="Center"
                                 Spacing="16">
+
+                        <!-- System Status Dot -->
+                        <StackPanel Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
+                            <Ellipse Width="8" Height="8" Fill="#22C55E" VerticalAlignment="Center"/>
+                            <TextBlock x:Name="SystemStatusCompact" Text="Online" FontSize="11" Foreground="#666666" VerticalAlignment="Center"/>
+                        </StackPanel>
 
                         <!-- User Info Pill -->
                         <Border Background="#F3F3F3"
@@ -277,115 +249,18 @@
 
                 </Grid>
 
-                <!-- DASHBOARD -->
-                <Grid Grid.Row="1"
-                      Padding="28,12,28,0"
-                      ColumnSpacing="16">
-
-                    <Grid.ColumnDefinitions>
-                        <ColumnDefinition Width="*"/>
-                        <ColumnDefinition Width="*"/>
-                        <ColumnDefinition Width="*"/>
-                        <ColumnDefinition Width="*"/>
-                    </Grid.ColumnDefinitions>
-
-                    <!-- CARD -->
-                    <Border Grid.Column="0"
-                            Background="#FFFFFF"
-                            CornerRadius="18"
-                            Padding="20"
-                            BorderBrush="#ECECEC"
-                            BorderThickness="1">
-
-                        <StackPanel Spacing="6">
-
-                            <TextBlock Text="128"
-                                       FontSize="32"
-                                       FontWeight="SemiBold"/>
-
-                            <TextBlock Text="Tổng hồ sơ"
-                                       Foreground="#666666"/>
-
-                        </StackPanel>
-
-                    </Border>
-
-                    <Border Grid.Column="1"
-                            Background="#FFFFFF"
-                            CornerRadius="18"
-                            Padding="20"
-                            BorderBrush="#ECECEC"
-                            BorderThickness="1">
-
-                        <StackPanel Spacing="6">
-
-                            <TextBlock Text="18"
-                                       FontSize="32"
-                                       FontWeight="SemiBold"
-                                       Foreground="#0078D4"/>
-
-                            <TextBlock Text="Đang xử lý"
-                                       Foreground="#666666"/>
-
-                        </StackPanel>
-
-                    </Border>
-
-                    <Border Grid.Column="2"
-                            Background="#FFFFFF"
-                            CornerRadius="18"
-                            Padding="20"
-                            BorderBrush="#ECECEC"
-                            BorderThickness="1">
-
-                        <StackPanel Spacing="6">
-
-                            <TextBlock Text="5"
-                                       FontSize="32"
-                                       FontWeight="SemiBold"
-                                       Foreground="#E81123"/>
-
-                            <TextBlock Text="Quá hạn"
-                                       Foreground="#666666"/>
-
-                        </StackPanel>
-
-                    </Border>
-
-                    <Border Grid.Column="3"
-                            Background="#FFFFFF"
-                            CornerRadius="18"
-                            Padding="20"
-                            BorderBrush="#ECECEC"
-                            BorderThickness="1">
-
-                        <StackPanel Spacing="6">
-
-                            <TextBlock Text="84"
-                                       FontSize="32"
-                                       FontWeight="SemiBold"
-                                       Foreground="#16A34A"/>
-
-                            <TextBlock Text="Hoàn thành"
-                                       Foreground="#666666"/>
-
-                        </StackPanel>
-
-                    </Border>
-
-                </Grid>
-
                 <!-- CONTENT -->
-                <Grid Grid.Row="2"
-                      Padding="28">
+                <Grid Grid.Row="1"
+                      Padding="28,0,28,28">
 
                     <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto"/>
                         <RowDefinition Height="Auto"/>
                         <RowDefinition Height="*"/>
                     </Grid.RowDefinitions>
 
                     <!-- TOOLBAR -->
-                    <Grid Margin="0,0,0,20">
+                    <Grid Margin="0,0,0,12">
 
                         <Grid.ColumnDefinitions>
                             <ColumnDefinition Width="*"/>
@@ -405,35 +280,204 @@
                                     Orientation="Horizontal"
                                     Spacing="10">
 
-                            <ComboBox Width="150"
-                                      PlaceholderText="Trạng thái"/>
+                            <ComboBox x:Name="FilterStatusCombo"
+                                      Width="150"
+                                      PlaceholderText="Trạng thái"
+                                      SelectionChanged="OnFilterStatusChanged">
+                                <ComboBoxItem Content="Tất cả" Tag="all"/>
+                                <ComboBoxItem Content="Đang xử lý" Tag="doing"/>
+                                <ComboBoxItem Content="Quá hạn" Tag="overdue"/>
+                                <ComboBoxItem Content="Đã gửi" Tag="sent"/>
+                                <ComboBoxItem Content="Hoàn thành" Tag="done"/>
+                            </ComboBox>
 
-                            <ComboBox Width="150"
-                                      PlaceholderText="Tháng"/>
-
-                            <Button Height="40"
-                                    CornerRadius="10">
-
-                                <StackPanel Orientation="Horizontal"
-                                            Spacing="8">
-
-                                    <FontIcon Glyph="&#xE71C;"/>
-                                    <TextBlock Text="Lọc"/>
-
-                                </StackPanel>
-
-                            </Button>
+                            <ComboBox x:Name="FilterMonthCombo"
+                                      Width="150"
+                                      PlaceholderText="Tháng"
+                                      SelectionChanged="OnFilterMonthChanged">
+                                <ComboBoxItem Content="Tất cả"/>
+                                <ComboBoxItem Content="Tháng 1"/><ComboBoxItem Content="Tháng 2"/>
+                                <ComboBoxItem Content="Tháng 3"/><ComboBoxItem Content="Tháng 4"/>
+                                <ComboBoxItem Content="Tháng 5"/><ComboBoxItem Content="Tháng 6"/>
+                                <ComboBoxItem Content="Tháng 7"/><ComboBoxItem Content="Tháng 8"/>
+                                <ComboBoxItem Content="Tháng 9"/><ComboBoxItem Content="Tháng 10"/>
+                                <ComboBoxItem Content="Tháng 11"/><ComboBoxItem Content="Tháng 12"/>
+                            </ComboBox>
 
                         </StackPanel>
 
                     </Grid>
 
+                    <!-- QUICK INSERT PANEL -->
+                    <Border Grid.Row="1"
+                            Background="#FFFFFF"
+                            BorderBrush="#ECECEC"
+                            BorderThickness="1"
+                            CornerRadius="10"
+                            Padding="12"
+                            Margin="0,0,0,12">
+
+                        <StackPanel Spacing="8">
+                            <TextBlock Text="+ Thêm hồ sơ nhanh" FontSize="12" FontWeight="SemiBold" Foreground="#666666"/>
+
+                        <Grid ColumnDefinitions="*,120,100,120,120,Auto"
+                              ColumnSpacing="8">
+
+                            <TextBox x:Name="QuickTitleInput"
+                                     PlaceholderText="Tên dự án mới..."
+                                     VerticalAlignment="Stretch"/>
+
+                            <ComboBox x:Name="QuickCategoryInput"
+                                      Grid.Column="1"
+                                      PlaceholderText="Loại"
+                                      SelectedIndex="0"
+                                      VerticalAlignment="Stretch">
+                                <ComboBoxItem Content="Dự toán"/>
+                                <ComboBoxItem Content="Đấu thầu"/>
+                                <ComboBoxItem Content="Khác"/>
+                            </ComboBox>
+
+                            <TextBox x:Name="QuickGroupInput"
+                                     Grid.Column="2"
+                                     PlaceholderText="Mã nhóm"
+                                     VerticalAlignment="Stretch"/>
+
+                            <CalendarDatePicker x:Name="QuickReceiveDate"
+                                                Grid.Column="3"
+                                                PlaceholderText="Ngày nhận"
+                                                VerticalAlignment="Stretch"/>
+
+                            <CalendarDatePicker x:Name="QuickDeadlineDate"
+                                                Grid.Column="4"
+                                                PlaceholderText="Hạn xử lý"
+                                                VerticalAlignment="Stretch"/>
+
+                            <Button Grid.Column="5"
+                                    Content="Lưu nhanh"
+                                    Background="#0078D4"
+                                    Foreground="White"
+                                    CornerRadius="8"
+                                    Height="36"
+                                    Click="OnQuickCreateClick"/>
+
+                        </Grid>
+
+                        </StackPanel>
+
+                    </Border>
+
                     <!-- TASK LIST -->
-                    <ListView Grid.Row="1"
+                    <ListView Grid.Row="2"
                               ItemsSource="{x:Bind ViewModel.Tasks}"
                               SelectionMode="Single"
                               Background="Transparent"
                               BorderThickness="0">
+
+                        <ListView.Header>
+                            <Grid Padding="0,0,0,16"
+                                  ColumnSpacing="16">
+
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*"/>
+                                    <ColumnDefinition Width="*"/>
+                                    <ColumnDefinition Width="*"/>
+                                    <ColumnDefinition Width="*"/>
+                                </Grid.ColumnDefinitions>
+
+                                <Border Grid.Column="0"
+                                        Background="#FFFFFF"
+                                        CornerRadius="18"
+                                        Padding="20"
+                                        BorderBrush="#ECECEC"
+                                        BorderThickness="1"
+                                        PointerPressed="OnKpiTotalClick">
+
+                                    <StackPanel Spacing="6">
+
+                                        <TextBlock x:Name="KpiTotal"
+                                                   Text="0"
+                                                   FontSize="32"
+                                                   FontWeight="SemiBold"/>
+
+                                        <TextBlock Text="Tổng hồ sơ"
+                                                   Foreground="#666666"/>
+
+                                    </StackPanel>
+
+                                </Border>
+
+                                <Border Grid.Column="1"
+                                        Background="#FFFFFF"
+                                        CornerRadius="18"
+                                        Padding="20"
+                                        BorderBrush="#ECECEC"
+                                        BorderThickness="1"
+                                        PointerPressed="OnKpiDoingClick">
+
+                                    <StackPanel Spacing="6">
+
+                                        <TextBlock x:Name="KpiDoing"
+                                                   Text="0"
+                                                   FontSize="32"
+                                                   FontWeight="SemiBold"
+                                                   Foreground="#0078D4"/>
+
+                                        <TextBlock Text="Đang xử lý"
+                                                   Foreground="#666666"/>
+
+                                    </StackPanel>
+
+                                </Border>
+
+                                <Border Grid.Column="2"
+                                        Background="#FEF2F2"
+                                        CornerRadius="18"
+                                        Padding="20"
+                                        BorderBrush="#FECACA"
+                                        BorderThickness="1"
+                                        PointerPressed="OnKpiOverdueClick">
+
+                                    <StackPanel Spacing="6">
+
+                                        <TextBlock x:Name="KpiOverdue"
+                                                   Text="0"
+                                                   FontSize="32"
+                                                   FontWeight="SemiBold"
+                                                   Foreground="#DC2626"/>
+
+                                        <TextBlock Text="Quá hạn"
+                                                   Foreground="#DC2626"
+                                                   FontWeight="SemiBold"/>
+
+                                    </StackPanel>
+
+                                </Border>
+
+                                <Border Grid.Column="3"
+                                        Background="#FFFFFF"
+                                        CornerRadius="18"
+                                        Padding="20"
+                                        BorderBrush="#ECECEC"
+                                        BorderThickness="1"
+                                        PointerPressed="OnKpiDoneClick">
+
+                                    <StackPanel Spacing="6">
+
+                                        <TextBlock x:Name="KpiDone"
+                                                   Text="0"
+                                                   FontSize="32"
+                                                   FontWeight="SemiBold"
+                                                   Foreground="#16A34A"/>
+
+                                        <TextBlock Text="Hoàn thành"
+                                                   Foreground="#666666"/>
+
+                                    </StackPanel>
+
+                                </Border>
+
+                            </Grid>
+                        </ListView.Header>
 
                         <ListView.ItemContainerStyle>
                             <Style TargetType="ListViewItem">
@@ -442,7 +486,7 @@
                                         Value="Stretch"/>
 
                                 <Setter Property="Margin"
-                                        Value="0,0,0,16"/>
+                                        Value="0,0,0,8"/>
 
                                 <Setter Property="Padding"
                                         Value="0"/>
@@ -457,48 +501,75 @@
                                 <Border Background="#FFFFFF"
                                         BorderBrush="#ECECEC"
                                         BorderThickness="1"
-                                        CornerRadius="12"
-                                        Padding="16"
-                                        ContextRequested="OnBorderContextRequested">
+                                        CornerRadius="10"
+                                        Padding="12"
+                                        ContextRequested="OnBorderContextRequested"
+                                        PointerEntered="OnTaskPointerEntered"
+                                        PointerExited="OnTaskPointerExited">
 
                                     <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12">
 
-                                        <StackPanel Spacing="8">
-                                            <StackPanel Orientation="Horizontal" Spacing="8">
-                                                <TextBlock Text="{x:Bind Category}" FontSize="11" FontWeight="SemiBold" Foreground="#1D4ED8"/>
+                                        <StackPanel Spacing="6">
+                                            <TextBlock Text="{x:Bind Title}" FontSize="15" FontWeight="SemiBold" TextWrapping="Wrap"/>
+                                            <StackPanel Orientation="Horizontal" Spacing="16">
+                                                <FontIcon Glyph="&#xE8B7;" FontSize="11" Foreground="#888888"/>
+                                                <TextBlock Text="{x:Bind Folder}" FontSize="11" Foreground="#888888" VerticalAlignment="Center"/>
+                                                <TextBlock Text="{x:Bind Year}" FontSize="11" FontWeight="SemiBold" Foreground="#888888" VerticalAlignment="Center"/>
+                                                <Border Background="{x:Bind CategoryBgBrush}" CornerRadius="4" Padding="6,2" VerticalAlignment="Center">
+                                                    <TextBlock Text="{x:Bind CategoryText}" FontSize="11" FontWeight="SemiBold" Foreground="{x:Bind CategoryFgBrush}"/>
+                                                </Border>
                                                 <TextBlock Text="🔒 Mật" FontSize="11" FontWeight="Bold" Foreground="Goldenrod"
                                                            Visibility="{x:Bind PrivateBadgeVisibility}" />
                                                 <TextBlock Text="{x:Bind GroupId}" Foreground="#666666" VerticalAlignment="Center"/>
                                             </StackPanel>
-                                            <TextBlock Text="{x:Bind Title}" FontSize="16" FontWeight="SemiBold" TextWrapping="Wrap"/>
-                                            <StackPanel Orientation="Horizontal" Spacing="16">
+                                            <StackPanel Orientation="Horizontal" Spacing="20">
                                                 <FontIcon Glyph="&#xE787;" FontSize="12" Foreground="#888888"/>
                                                 <TextBlock Text="{x:Bind StartDate}" FontSize="12" Foreground="#666666"/>
-                                                <FontIcon Glyph="&#xE121;" FontSize="12" Foreground="#E81123"/>
-                                                <TextBlock Text="{x:Bind Deadline}" FontSize="12" Foreground="#E81123" FontWeight="SemiBold"/>
+                                                <FontIcon Glyph="&#xE121;" FontSize="12" Foreground="{x:Bind DeadlineIconBrush}"/>
+                                                <TextBlock Text="{x:Bind Deadline}" FontSize="12" Foreground="{x:Bind DeadlineIconBrush}" FontWeight="SemiBold"/>
                                                 <FontIcon Glyph="&#xE77B;" FontSize="12" Foreground="#888888"/>
                                                 <TextBlock Text="{x:Bind Author}" FontSize="12" Foreground="#666666"/>
                                             </StackPanel>
                                         </StackPanel>
 
-                                        <StackPanel Grid.Column="1" Spacing="8" VerticalAlignment="Center" HorizontalAlignment="Right">
-                                            <Border Background="#ECFDF3" CornerRadius="999" Padding="10,4">
+                                        <StackPanel Grid.Column="1" Spacing="6" VerticalAlignment="Center" HorizontalAlignment="Right">
+                                            <Border Background="{x:Bind StatusBgBrush}" CornerRadius="999" Padding="10,4">
                                                 <StackPanel Orientation="Horizontal" Spacing="4">
-                                                    <Ellipse Width="8" Height="8" Fill="#22C55E" VerticalAlignment="Center"/>
-                                                    <TextBlock Text="{x:Bind StatusText}" FontSize="11" FontWeight="SemiBold" Foreground="#15803D"/>
+                                                    <Ellipse Width="8" Height="8" Fill="{x:Bind StatusCircleBrush}" VerticalAlignment="Center"/>
+                                                    <TextBlock Text="{x:Bind StatusText}" FontSize="11" FontWeight="SemiBold" Foreground="{x:Bind StatusFgBrush}"/>
                                                 </StackPanel>
                                             </Border>
 
                                             <StackPanel Orientation="Horizontal" Spacing="6" HorizontalAlignment="Right">
-                                                <Button Width="36" Height="36" CornerRadius="10"
-                                                        ToolTipService.ToolTip="Mở thư mục OneDrive"
-                                                        Click="OnOpenFolderClick">
-                                                    <FontIcon Glyph="&#xE8B7;" FontSize="14"/>
+                                                <Button Width="34" Height="34" CornerRadius="8"
+                                                        ToolTipService.ToolTip="Gửi ý kiến (Ctrl+Alt+S)"
+                                                        Background="#EFF6FF"
+                                                        BorderThickness="0"
+                                                        Visibility="{x:Bind SentButtonVisibility}"
+                                                        Click="OnQuickSendClick">
+                                                    <FontIcon Glyph="&#xE736;" FontSize="12" Foreground="#2563EB"/>
                                                 </Button>
-                                                <Button Width="36" Height="36" CornerRadius="10"
+                                                <Button Width="34" Height="34" CornerRadius="8"
+                                                        ToolTipService.ToolTip="Hoàn thành (Ctrl+Alt+D)"
+                                                        Background="#ECFDF3"
+                                                        BorderThickness="0"
+                                                        Visibility="{x:Bind DoneButtonVisibility}"
+                                                        Click="OnQuickDoneClick">
+                                                    <FontIcon Glyph="&#xE73E;" FontSize="12" Foreground="#16A34A"/>
+                                                </Button>
+                                                <Button Width="34" Height="34" CornerRadius="8"
+                                                        ToolTipService.ToolTip="Mở thư mục OneDrive"
+                                                        Click="OnOpenFolderClick"
+                                                        BorderThickness="0"
+                                                        Background="#F9FAFB">
+                                                    <FontIcon Glyph="&#xE8B7;" FontSize="12"/>
+                                                </Button>
+                                                <Button Width="34" Height="34" CornerRadius="8"
                                                         ToolTipService.ToolTip="Tùy chọn"
-                                                        Click="OnMenuMoreClick">
-                                                    <FontIcon Glyph="&#xE712;" FontSize="14"/>
+                                                        Click="OnMenuMoreClick"
+                                                        BorderThickness="0"
+                                                        Background="#F9FAFB">
+                                                    <FontIcon Glyph="&#xE712;" FontSize="12"/>
                                                 </Button>
                                             </StackPanel>
                                         </StackPanel>
@@ -510,6 +581,16 @@
                             </DataTemplate>
 
                         </ListView.ItemTemplate>
+
+                        <ListView.Footer>
+                            <Border Background="Transparent" Padding="0,8,0,0">
+                                <TextBlock x:Name="ListFooterText"
+                                           Text="Đang tải..."
+                                           FontSize="12"
+                                           Foreground="#888888"
+                                           HorizontalAlignment="Center"/>
+                            </Border>
+                        </ListView.Footer>
 
                     </ListView>
 

@@ -1,6 +1,9 @@
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 using System.Text.Json.Serialization;
+using Microsoft.UI.Xaml.Media;
+using Windows.UI;
 
 namespace TaskApp_WinUI3.Models
 {
@@ -77,12 +80,88 @@ namespace TaskApp_WinUI3.Models
             IsPrivate && !string.IsNullOrEmpty(TargetUser) ? Microsoft.UI.Xaml.Visibility.Visible : Microsoft.UI.Xaml.Visibility.Collapsed;
 
         [JsonIgnore]
-        public string StatusText => Status switch
+        public bool IsOverdue
         {
-            "doing" => "Đang xử lý",
-            "sent" => "Đã gửi",
-            "done" => "Hoàn thành",
-            _ => Status
+            get
+            {
+                if (Status == "done" || string.IsNullOrEmpty(Deadline)) return false;
+                if (DateTime.TryParseExact(Deadline, "dd/MM/yyyy", null, DateTimeStyles.None, out var d))
+                    return d.Date < DateTime.Today;
+                return false;
+            }
+        }
+
+        [JsonIgnore]
+        public string StatusText => (Status, IsOverdue) switch
+        {
+            ("doing", true) => "Quá hạn",
+            ("doing", _)    => "Đang xử lý",
+            ("sent", _)     => "Đã gửi",
+            ("done", _)     => "Hoàn thành",
+            _               => Status
+        };
+
+        [JsonIgnore]
+        public string CategoryText => Category switch
+        {
+            "dau_thau" => "Đấu thầu",
+            "du_toan" => "Dự toán",
+            "tham_tra" => "Thẩm tra",
+            _ => "Khác"
+        };
+
+        [JsonIgnore]
+        public SolidColorBrush StatusBgBrush => (Status, IsOverdue) switch
+        {
+            ("doing", true) => new SolidColorBrush(Color.FromArgb(255, 254, 242, 242)),
+            ("doing", _)    => new SolidColorBrush(Color.FromArgb(255, 255, 247, 237)),
+            ("sent", _)     => new SolidColorBrush(Color.FromArgb(255, 239, 246, 255)),
+            ("done", _)     => new SolidColorBrush(Color.FromArgb(255, 236, 253, 243)),
+            _               => new SolidColorBrush(Color.FromArgb(255, 243, 244, 246))
+        };
+
+        [JsonIgnore]
+        public SolidColorBrush StatusFgBrush => (Status, IsOverdue) switch
+        {
+            ("doing", true) => new SolidColorBrush(Color.FromArgb(255, 220, 38, 38)),
+            ("doing", _)    => new SolidColorBrush(Color.FromArgb(255, 249, 115, 22)),
+            ("sent", _)     => new SolidColorBrush(Color.FromArgb(255, 37, 99, 235)),
+            ("done", _)     => new SolidColorBrush(Color.FromArgb(255, 22, 163, 74)),
+            _               => new SolidColorBrush(Color.FromArgb(255, 102, 102, 102))
+        };
+
+        [JsonIgnore]
+        public SolidColorBrush DeadlineIconBrush => IsOverdue
+            ? new SolidColorBrush(Color.FromArgb(255, 220, 38, 38))
+            : new SolidColorBrush(Color.FromArgb(255, 136, 136, 136));
+
+        [JsonIgnore]
+        public SolidColorBrush StatusCircleBrush => StatusFgBrush;
+
+        [JsonIgnore]
+        public Microsoft.UI.Xaml.Visibility SentButtonVisibility =>
+            Status == "doing" ? Microsoft.UI.Xaml.Visibility.Visible : Microsoft.UI.Xaml.Visibility.Collapsed;
+
+        [JsonIgnore]
+        public Microsoft.UI.Xaml.Visibility DoneButtonVisibility =>
+            Status == "doing" ? Microsoft.UI.Xaml.Visibility.Visible : Microsoft.UI.Xaml.Visibility.Collapsed;
+
+        [JsonIgnore]
+        public SolidColorBrush CategoryBgBrush => Category switch
+        {
+            "dau_thau" => new SolidColorBrush(Color.FromArgb(255, 254, 215, 170)),
+            "du_toan"  => new SolidColorBrush(Color.FromArgb(255, 219, 234, 254)),
+            "tham_tra" => new SolidColorBrush(Color.FromArgb(255, 204, 251, 241)),
+            _          => new SolidColorBrush(Color.FromArgb(255, 243, 244, 246))
+        };
+
+        [JsonIgnore]
+        public SolidColorBrush CategoryFgBrush => Category switch
+        {
+            "dau_thau" => new SolidColorBrush(Color.FromArgb(255, 194, 65, 12)),
+            "du_toan"  => new SolidColorBrush(Color.FromArgb(255, 29, 78, 216)),
+            "tham_tra" => new SolidColorBrush(Color.FromArgb(255, 15, 118, 110)),
+            _          => new SolidColorBrush(Color.FromArgb(255, 107, 114, 128))
         };
 
         public static TaskItem FromDict(Dictionary<string, object> data)

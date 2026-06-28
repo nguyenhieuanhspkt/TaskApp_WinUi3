@@ -1,5 +1,6 @@
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
+using Microsoft.UI.Xaml.Input;
 using Microsoft.UI.Xaml.Navigation;
 using System;
 using System.Linq;
@@ -75,6 +76,7 @@ namespace TaskApp_WinUI3.Views
                 }
 
                 await ViewModel.LoadTasksAsync();
+                RefreshKpiAndFooter();
                 UpdateSystemStatusUI();
             }
             catch (Exception ex)
@@ -89,10 +91,19 @@ namespace TaskApp_WinUI3.Views
             ViewModel.StopAutoRefresh();
         }
 
+        private void RefreshKpiAndFooter()
+        {
+            KpiTotal.Text = ViewModel.TotalCount.ToString();
+            KpiDoing.Text = ViewModel.DoingCount.ToString();
+            KpiOverdue.Text = ViewModel.OverdueCount.ToString();
+            KpiDone.Text = ViewModel.DoneCount.ToString();
+            ListFooterText.Text = $"Hiển thị {ViewModel.FilteredCount} / {ViewModel.TotalCount} hồ sơ";
+        }
+
         private void UpdateSystemStatusUI()
         {
-            SystemStatusIcon.Fill = new Microsoft.UI.Xaml.Media.SolidColorBrush(Windows.UI.Color.FromArgb(255, 34, 197, 94)); // Green
-            SystemStatusText.Text = "Đồng bộ ổn định (Online)";
+            string ip = LanTransferService.GetLanIp();
+            SystemStatusCompact.Text = $"Online (LAN: {ip}:3000)";
         }
 
         private static string MapCategoryFromUI(ComboBox comboBox)
@@ -163,7 +174,6 @@ namespace TaskApp_WinUI3.Views
             form.ReceiveDateInput.Date = DateTimeOffset.Now;
             form.DeadlineInput.Date = DateTimeOffset.Now.AddDays(1);
 
-            // Bật/tắt checkbox hồ sơ mật dựa trên cấu hình
             form.PrivateCheck.IsEnabled = hasPrivatePath;
             form.PrivateCheck.IsChecked = hasPrivatePath;
 
@@ -177,44 +187,182 @@ namespace TaskApp_WinUI3.Views
                 XamlRoot = this.XamlRoot
             };
 
-            try
+            // 3. Xử lý lưu — giữ dialog mở khi có lỗi, hiển thị lỗi inline
+            dialog.PrimaryButtonClick += async (s, args) =>
             {
-                if (await dialog.ShowAsync() == ContentDialogResult.Primary)
+                args.Cancel = true;
+                form.ErrorText.Visibility = Visibility.Collapsed;
+
+                if (string.IsNullOrWhiteSpace(form.TitleInput.Text))
                 {
-                    if (string.IsNullOrWhiteSpace(form.TitleInput.Text))
-                    {
-                        await ShowErrorDialog("Lỗi nhập liệu", "Tên hồ sơ không được để trống.");
-                        return;
-                    }
+                    form.ErrorText.Text = "Tên hồ sơ không được để trống.";
+                    form.ErrorText.Visibility = Visibility.Visible;
+                    return;
+                }
 
-                    DateTime receiveDate = form.ReceiveDateInput.Date?.DateTime ?? DateTime.Today;
-                    DateTime dueDate = receiveDate.AddDays(1);
-                    DateTime deadline = form.DeadlineInput.Date?.DateTime ?? receiveDate.AddDays(3);
+                string category = MapCategoryFromUI(form.CategoryInput);
+                string groupId = form.GroupCodeInput.Text?.Trim() ?? string.Empty;
 
-                    string category = MapCategoryFromUI(form.CategoryInput);
-                    string groupId = form.GroupCodeInput.Text?.Trim() ?? string.Empty;
+                if ((category == "dau_thau" || category == "tham_tra") && string.IsNullOrEmpty(groupId))
+                {
+                    form.ErrorText.Text = "Loại hồ sơ này bắt buộc nhập Mã nhóm.";
+                    form.ErrorText.Visibility = Visibility.Visible;
+                    return;
+                }
 
-                    bool isPrivate = form.PrivateCheck.IsChecked == true && form.PrivateCheck.IsEnabled;
-                    string? targetUser = isPrivate ? currentUser : null;
+                DateTime receiveDate = form.ReceiveDateInput.Date?.DateTime ?? DateTime.Today;
+                DateTime dueDate = receiveDate.AddDays(1);
+                DateTime deadline = form.DeadlineInput.Date?.DateTime ?? receiveDate.AddDays(3);
 
-                    bool success = await ViewModel.CreateTaskAsync(
-                        form.TitleInput.Text.Trim(),
-                        category,
-                        groupId,
+                bool isPrivate = form.PrivateCheck.IsChecked == true && form.PrivateCheck.IsEnabled;
+                string? targetUser = isPrivate ? currentUser : null;
+
+                dialog.IsPrimaryButtonEnabled = false;
+
+                try
+                {
+                    var (success, error) = await ViewModel.CreateTaskAsync(
+                        form.TitleInput.Text.Trim(), category, groupId,
                         receiveDate.ToString("dd/MM/yyyy"),
                         dueDate.ToString("dd/MM/yyyy"),
                         deadline.ToString("dd/MM/yyyy"),
                         targetUser);
 
-                    if (!success)
+                    if (success)
                     {
-                        await ShowErrorDialog("Lỗi lưu hồ sơ", "Không thể lưu hồ sơ mới. Vui lòng kiểm tra lại kết nối mạng hoặc cấu hình.");
+                        dialog.Hide();
+                        RefreshKpiAndFooter();
+                    }
+                    else
+                    {
+                        form.ErrorText.Text = error ?? "Không thể lưu hồ sơ mới.";
+                        form.ErrorText.Visibility = Visibility.Visible;
+                        dialog.IsPrimaryButtonEnabled = true;
                     }
                 }
+                catch (Exception ex)
+                {
+                    form.ErrorText.Text = $"Lỗi: {ex.Message}";
+                    form.ErrorText.Visibility = Visibility.Visible;
+                    dialog.IsPrimaryButtonEnabled = true;
+                }
+            };
+
+            try
+            {
+                await dialog.ShowAsync();
             }
             catch (Exception ex)
             {
                 System.Diagnostics.Debug.WriteLine($"[LỖI] Không thể hiển thị dialog: {ex.Message}");
+            }
+        }
+
+        private async void OnQuickCreateClick(object sender, RoutedEventArgs e)
+        {
+            string currentUser = ConfigLoader.CurrentUser;
+            string title = QuickTitleInput.Text?.Trim() ?? string.Empty;
+            if (string.IsNullOrEmpty(title))
+            {
+                QuickTitleInput.Focus(FocusState.Programmatic);
+                return;
+            }
+
+            // Kiểm tra / hỏi PrivateRootPath nếu chưa có
+            var (_, userSettings) = SettingsService.LoadSettings();
+            bool hasPrivatePath = !string.IsNullOrEmpty(userSettings.PrivateRootPath);
+
+            if (!hasPrivatePath)
+            {
+                var pathTextBox = new TextBox
+                {
+                    Header = "Đường dẫn thư mục hồ sơ mật",
+                    PlaceholderText = "VD: D:\\onedrive_bh\\OneDrive - EVN\\Tổ thẩm định",
+                    Text = "D:\\onedrive_bh\\OneDrive - EVN\\Tổ thẩm định",
+                    AcceptsReturn = false,
+                    Width = 400
+                };
+
+                var pathPanel = new StackPanel { Spacing = 8 };
+                pathPanel.Children.Add(new TextBlock
+                {
+                    Text = "Nhập đường dẫn thư mục gốc chứa hồ sơ mật trên OneDrive của Hoàng.\n" +
+                           "Có thể bỏ qua nếu chưa muốn tạo hồ sơ mật.",
+                    TextWrapping = TextWrapping.Wrap
+                });
+                pathPanel.Children.Add(pathTextBox);
+
+                var pathDialog = new ContentDialog
+                {
+                    Title = "Thiết lập thư mục hồ sơ mật",
+                    PrimaryButtonText = "Lưu",
+                    CloseButtonText = "Bỏ qua",
+                    DefaultButton = ContentDialogButton.Primary,
+                    Content = pathPanel,
+                    XamlRoot = this.XamlRoot
+                };
+
+                if (await pathDialog.ShowAsync() == ContentDialogResult.Primary)
+                {
+                    string enteredPath = pathTextBox.Text.Trim();
+                    if (!string.IsNullOrEmpty(enteredPath))
+                    {
+                        var (admin, us) = SettingsService.LoadSettings();
+                        us.PrivateRootPath = enteredPath;
+                        SettingsService.SaveSettings(admin, us);
+                        hasPrivatePath = true;
+                    }
+                }
+            }
+
+            string category = MapCategoryFromUI(QuickCategoryInput);
+            string groupId = QuickGroupInput.Text?.Trim() ?? string.Empty;
+
+            if ((category == "dau_thau" || category == "tham_tra") && string.IsNullOrEmpty(groupId))
+            {
+                await ShowErrorDialog("Lỗi", "Loại hồ sơ này bắt buộc nhập Mã nhóm.");
+                return;
+            }
+
+            DateTime receiveDate = QuickReceiveDate.Date?.DateTime ?? DateTime.Today;
+            DateTime deadline = QuickDeadlineDate.Date?.DateTime ?? receiveDate.AddDays(3);
+            DateTime dueDate = receiveDate.AddDays(1);
+
+            var (success, error) = await ViewModel.CreateTaskAsync(
+                title, category, groupId,
+                receiveDate.ToString("dd/MM/yyyy"),
+                dueDate.ToString("dd/MM/yyyy"),
+                deadline.ToString("dd/MM/yyyy"),
+                currentUser);
+
+            if (success)
+            {
+                QuickTitleInput.Text = string.Empty;
+                QuickGroupInput.Text = string.Empty;
+                QuickReceiveDate.Date = null;
+                QuickDeadlineDate.Date = null;
+                QuickCategoryInput.SelectedIndex = 0;
+                RefreshKpiAndFooter();
+            }
+            else
+            {
+                await ShowErrorDialog("Lỗi", error ?? "Không thể tạo hồ sơ.");
+            }
+        }
+
+        private void OnQuickSendClick(object sender, RoutedEventArgs e)
+        {
+            if (sender is Button button && button.DataContext is TaskItem task)
+            {
+                OnMenuStatusGuiYkienClick(task);
+            }
+        }
+
+        private void OnQuickDoneClick(object sender, RoutedEventArgs e)
+        {
+            if (sender is Button button && button.DataContext is TaskItem task)
+            {
+                OnMenuStatusXongClick(task);
             }
         }
 
@@ -238,15 +386,99 @@ namespace TaskApp_WinUI3.Views
             }
         }
 
-        private void OnFilterAllClick(object sender, RoutedEventArgs e) => ViewModel.ApplyFilter("all");
-        private void OnFilterDoingClick(object sender, RoutedEventArgs e) => ViewModel.ApplyFilter("doing");
-        private void OnFilterSentClick(object sender, RoutedEventArgs e) => ViewModel.ApplyFilter("sent");
-        private void OnFilterDoneClick(object sender, RoutedEventArgs e) => ViewModel.ApplyFilter("done");
+        private void OnNavFilterClick(object sender, RoutedEventArgs e)
+        {
+            if (sender is Button btn && btn.Tag is string filter)
+            {
+                ViewModel.ApplyFilter(filter);
+                UpdateNavActiveState(btn);
+                RefreshKpiAndFooter();
+            }
+        }
+
+        private void OnFilterStatusChanged(object sender, SelectionChangedEventArgs e)
+        {
+            if (FilterStatusCombo.SelectedItem is ComboBoxItem item && item.Tag is string filter)
+            {
+                ViewModel.ApplyFilter(filter);
+                RefreshKpiAndFooter();
+            }
+        }
+
+        private void OnFilterMonthChanged(object sender, SelectionChangedEventArgs e)
+        {
+            if (FilterMonthCombo.SelectedItem is ComboBoxItem item)
+            {
+                string month = item.Content?.ToString()?.Replace("Tháng ", "") ?? "Tất cả";
+                if (month == "Tất cả") month = "Tất cả";
+                ViewModel.SetMonthFilter(month == "Tất cả" ? "Tất cả" : month.TrimStart('0'));
+                RefreshKpiAndFooter();
+            }
+        }
+
+        private void OnKpiTotalClick(object sender, PointerRoutedEventArgs e)
+        {
+            ViewModel.ApplyFilter("all");
+            UpdateNavActiveState(NavAll);
+            RefreshKpiAndFooter();
+        }
+        private void OnKpiDoingClick(object sender, PointerRoutedEventArgs e)
+        {
+            ViewModel.ApplyFilter("doing");
+            UpdateNavActiveState(NavDoing);
+            RefreshKpiAndFooter();
+        }
+        private void OnKpiOverdueClick(object sender, PointerRoutedEventArgs e)
+        {
+            ViewModel.ApplyFilter("overdue");
+            ResetNavActiveState();
+            RefreshKpiAndFooter();
+        }
+        private void OnKpiDoneClick(object sender, PointerRoutedEventArgs e)
+        {
+            ViewModel.ApplyFilter("done");
+            UpdateNavActiveState(NavDone);
+            RefreshKpiAndFooter();
+        }
+
+        private void UpdateNavActiveState(Button? active)
+        {
+            var navButtons = new[] { NavDashboard, NavAll, NavDoing, NavSent, NavDone };
+            foreach (var btn in navButtons)
+            {
+                if (btn == null) continue;
+                if (btn == active)
+                {
+                    btn.Background = new Microsoft.UI.Xaml.Media.SolidColorBrush(Windows.UI.Color.FromArgb(255, 232, 232, 232));
+                    if (btn.Content is StackPanel sp && sp.Children.Count > 1 && sp.Children[1] is TextBlock tb)
+                        tb.FontWeight = Microsoft.UI.Text.FontWeights.SemiBold;
+                }
+                else
+                {
+                    btn.Background = new Microsoft.UI.Xaml.Media.SolidColorBrush(Windows.UI.Color.FromArgb(0, 0, 0, 0));
+                    if (btn.Content is StackPanel sp && sp.Children.Count > 1 && sp.Children[1] is TextBlock tb)
+                        tb.FontWeight = Microsoft.UI.Text.FontWeights.Normal;
+                }
+            }
+        }
+
+        private void ResetNavActiveState()
+        {
+            var navButtons = new[] { NavDashboard, NavAll, NavDoing, NavSent, NavDone };
+            foreach (var btn in navButtons)
+            {
+                if (btn == null) continue;
+                btn.Background = new Microsoft.UI.Xaml.Media.SolidColorBrush(Windows.UI.Color.FromArgb(0, 0, 0, 0));
+                if (btn.Content is StackPanel sp && sp.Children.Count > 1 && sp.Children[1] is TextBlock tb)
+                    tb.FontWeight = Microsoft.UI.Text.FontWeights.Normal;
+            }
+        }
 
         private MenuFlyout BuildTaskFlyout(TaskItem task)
         {
             var flyout = new MenuFlyout();
             flyout.Items.Add(new MenuFlyoutItem { Text = "Mở thư mục OneDrive", Icon = new SymbolIcon(Symbol.Folder), Tag = task });
+            flyout.Items.Add(new MenuFlyoutItem { Text = "Gửi ý kiến Zalo", Icon = new FontIcon { Glyph = "\uE736" }, Tag = task });
             flyout.Items.Add(new MenuFlyoutItem { Text = "Đánh dấu Hoàn thành", Icon = new SymbolIcon(Symbol.Accept), Tag = task });
             flyout.Items.Add(new MenuFlyoutItem { Text = "Chỉnh sửa", Icon = new SymbolIcon(Symbol.Edit), Tag = task });
             flyout.Items.Add(new MenuFlyoutSeparator());
@@ -285,6 +517,7 @@ namespace TaskApp_WinUI3.Views
             {
                 string text = item.Text;
                 if (text.Contains("OneDrive")) OnMenuOpenFolderClick(task);
+                else if (text.Contains("ý kiến")) OnMenuStatusGuiYkienClick(task);
                 else if (text.Contains("Hoàn thành")) OnMenuStatusXongClick(task);
                 else if (text.Contains("Chỉnh sửa")) OnMenuEditTaskClick(task);
                 else if (text.Contains("Lịch sử")) OnHistoryClick(task);
@@ -317,6 +550,18 @@ namespace TaskApp_WinUI3.Views
             {
                 System.Diagnostics.Debug.WriteLine($"[LỖI] Dashboard dialog: {ex.Message}");
             }
+        }
+
+        private void OnTaskPointerEntered(object sender, PointerRoutedEventArgs e)
+        {
+            if (sender is Border border)
+                border.Background = new Microsoft.UI.Xaml.Media.SolidColorBrush(Windows.UI.Color.FromArgb(255, 245, 245, 250));
+        }
+
+        private void OnTaskPointerExited(object sender, PointerRoutedEventArgs e)
+        {
+            if (sender is Border border)
+                border.Background = new Microsoft.UI.Xaml.Media.SolidColorBrush(Windows.UI.Color.FromArgb(255, 255, 255, 255));
         }
 
         private void OnOpenFolderClick(object sender, RoutedEventArgs e)
@@ -362,6 +607,23 @@ namespace TaskApp_WinUI3.Views
             ViewModel.OpenOneDriveFolder(task);
         }
 
+        private async void OnMenuStatusGuiYkienClick(TaskItem task)
+        {
+            if (task == null || ViewModel.TaskService == null) return;
+
+            var (success, msg) = await ViewModel.TaskService.UpdateStatusAsync(task, "sent");
+            if (success)
+            {
+                await ViewModel.LoadTasksAsync();
+                ViewModel.ApplyFilter(ViewModel.CurrentFilter);
+                RefreshKpiAndFooter();
+            }
+            else
+            {
+                await ShowErrorDialog("Lỗi", msg);
+            }
+        }
+
         private async void OnMenuStatusXongClick(TaskItem task)
         {
             if (task == null || ViewModel.TaskService == null) return;
@@ -378,6 +640,7 @@ namespace TaskApp_WinUI3.Views
                 {
                     await ViewModel.LoadTasksAsync();
                     ViewModel.ApplyFilter("all");
+                    RefreshKpiAndFooter();
                 }
                 else
                 {
@@ -422,6 +685,7 @@ namespace TaskApp_WinUI3.Views
                 if (success)
                 {
                     await ViewModel.LoadTasksAsync();
+                    RefreshKpiAndFooter();
                 }
                 else
                 {
@@ -446,7 +710,11 @@ namespace TaskApp_WinUI3.Views
             if (await deleteDialog.ShowAsync() == ContentDialogResult.Primary)
             {
                 bool success = await ViewModel.DeleteTaskAsync(task);
-                if (!success)
+                if (success)
+                {
+                    RefreshKpiAndFooter();
+                }
+                else
                 {
                     await ShowErrorDialog("Lỗi xóa hồ sơ", "Không thể xóa hồ sơ trên Cloud. Vui lòng kiểm tra lại kết nối.");
                 }

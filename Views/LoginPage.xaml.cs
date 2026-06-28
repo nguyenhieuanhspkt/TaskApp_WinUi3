@@ -65,7 +65,11 @@ namespace TaskApp_WinUI3.Views
                 }
 
                 bool navSuccess = this.Frame?.Navigate(typeof(TaskListPage)) ?? false;
-                if (!navSuccess)
+                if (navSuccess)
+                {
+                    MainWindow.Maximize();
+                }
+                else
                 {
                     await ShowMessage("Lỗi", "Không thể chuyển sang trang quản lý hồ sơ. Frame.Navigate trả về false.");
                 }

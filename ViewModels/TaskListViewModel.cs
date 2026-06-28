@@ -28,6 +28,19 @@ namespace TaskApp_WinUI3.ViewModels
 
         public ObservableCollection<TaskItem> Tasks { get; } = new();
 
+        public int TotalCount => AllTasks.Count;
+        public int DoingCount => AllTasks.Count(t => t.Status == "doing");
+        public int DoneCount => AllTasks.Count(t => t.Status == "done");
+        public int OverdueCount
+        {
+            get
+            {
+                if (_taskService == null) return 0;
+                return _taskService.FilterTasks(AllTasks, status: "overdue").Count;
+            }
+        }
+        public int FilteredCount => Tasks.Count;
+
         public ICommand OpenFolderCommand { get; }
 
         public string CurrentFilter { get; set; } = "all";
@@ -80,14 +93,14 @@ namespace TaskApp_WinUI3.ViewModels
 
         public bool CanAccessFolder(TaskItem task) => _taskService?.CanAccessFolder(task) ?? false;
 
-        public async Task<bool> CreateTaskAsync(TaskItem newTask)
+        public async Task<(bool Success, string Error)> CreateTaskAsync(TaskItem newTask)
             => await CreateTaskAsync(newTask.Title, newTask.Category, newTask.GroupId,
                 newTask.StartDate, newTask.DueDate, newTask.Deadline);
 
-        public async Task<bool> CreateTaskAsync(string title, string category, string groupId,
+        public async Task<(bool Success, string Error)> CreateTaskAsync(string title, string category, string groupId,
             string startDate, string dueDate, string deadline, string? targetUser = null)
         {
-            if (_taskService == null) return false;
+            if (_taskService == null) return (false, "Service chưa được khởi tạo.");
 
             var (success, _, error) = await _taskService.CreateTaskAsync(
                 title, category, groupId, startDate, dueDate, deadline, targetUser);
@@ -96,7 +109,7 @@ namespace TaskApp_WinUI3.ViewModels
             {
                 await LoadTasksAsync();
             }
-            return success;
+            return (success, error);
         }
 
         public async Task<bool> UpdateTaskAsync(TaskItem task)

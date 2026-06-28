@@ -7,7 +7,13 @@ namespace TaskApp_WinUI3
 {
     public sealed partial class MainWindow : Window
     {
-        private Microsoft.UI.Windowing.AppWindow? _appWindow;
+        private static Microsoft.UI.Windowing.AppWindow? _appWindow;
+
+        public static void Maximize()
+        {
+            if (_appWindow?.Presenter is Microsoft.UI.Windowing.OverlappedPresenter presenter)
+                presenter.Maximize();
+        }
 
         public MainWindow()
         {
@@ -29,6 +35,8 @@ namespace TaskApp_WinUI3
                         if (_appWindow != null)
                         {
                             _appWindow.Resize(new Windows.Graphics.SizeInt32(800, 650));
+                            var presenter = _appWindow.Presenter as Microsoft.UI.Windowing.OverlappedPresenter;
+                            presenter?.Restore();
                         }
                     }
                     catch (Exception ex)
