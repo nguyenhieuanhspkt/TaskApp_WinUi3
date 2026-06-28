@@ -379,7 +379,8 @@ namespace TaskApp_WinUI3.Views
                 var finalDialog = new FinalReviewDialog(task) { XamlRoot = this.XamlRoot };
                 if (await finalDialog.ShowAsync() == ContentDialogResult.Primary)
                 {
-                    var (success, msg) = await ViewModel.TaskService.FinalizeTaskAsync(task, finalDialog.Result);
+                    // Thêm dấu ! sau TaskService để C# biết cả ViewModel và TaskService đều chắc chắn không null
+                    var (success, msg) = await ViewModel!.TaskService!.FinalizeTaskAsync(task, finalDialog.Result);
                     if (success)
                     {
                         await ViewModel.LoadTasksAsync();
@@ -398,7 +399,7 @@ namespace TaskApp_WinUI3.Views
         {
             if (sender is Button button && button.DataContext is TaskItem task)
             {
-                var (success, msg) = await ViewModel.TaskService.UpdateStatusAsync(task, "doing");
+                var (success, msg) = await ViewModel!.TaskService!.UpdateStatusAsync(task, "doing");
                 if (success)
                 {
                     await ViewModel.LoadTasksAsync();

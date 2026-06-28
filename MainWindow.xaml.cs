@@ -1,4 +1,4 @@
-﻿using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using System;
 using TaskApp_WinUI3.Views;
@@ -35,6 +35,7 @@ namespace TaskApp_WinUI3
                         if (_appWindow != null)
                         {
                             _appWindow.Resize(new Windows.Graphics.SizeInt32(800, 650));
+                            _appWindow.SetIcon(System.IO.Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "logo.ico"));
                             var presenter = _appWindow.Presenter as Microsoft.UI.Windowing.OverlappedPresenter;
                             presenter?.Restore();
                         }
