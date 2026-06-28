@@ -109,7 +109,7 @@ namespace TaskApp_WinUI3.Services
             }
         }
 
-        private static string GetSettingString(string key)
+        internal static string GetSettingString(string key)
         {
             try
             {
@@ -123,7 +123,7 @@ namespace TaskApp_WinUI3.Services
             }
         }
 
-        private static void SetSettingString(string key, string value)
+        internal static void SetSettingString(string key, string value)
         {
             try
             {

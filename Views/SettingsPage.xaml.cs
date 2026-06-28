@@ -49,6 +49,7 @@ namespace TaskApp_WinUI3.Views
 
                 UserEmailTextBox.Text = user.UserEmail;
                 LocalPathTextBox.Text = user.LocalRootPath;
+                PrivatePathTextBox.Text = user.PrivateRootPath;
             }
             catch (Exception ex)
             {
@@ -144,6 +145,7 @@ namespace TaskApp_WinUI3.Views
 
             string inputUserEmail = UserEmailTextBox.Text.Trim();
             string inputLocalRootPath = LocalPathTextBox.Text.Trim();
+            string inputPrivatePath = PrivatePathTextBox.Text.Trim();
 
             // Xác định xem người dùng có thực sự thay đổi cấu hình Admin so với bản lưu cũ không
             bool isAdminModified = !string.IsNullOrEmpty(inputClientId) && (
@@ -213,7 +215,8 @@ namespace TaskApp_WinUI3.Views
                 var user = new UserSettings
                 {
                     UserEmail = userEmail,
-                    LocalRootPath = localRootPath
+                    LocalRootPath = localRootPath,
+                    PrivateRootPath = inputPrivatePath
                 };
 
                 SettingsService.SaveSettings(admin, user);
@@ -286,7 +289,9 @@ namespace TaskApp_WinUI3.Views
             ListNameTextBox.IsEnabled = enabled;
             UserEmailTextBox.IsEnabled = enabled;
             LocalPathTextBox.IsEnabled = enabled;
+            PrivatePathTextBox.IsEnabled = enabled;
             BrowseFolderButton.IsEnabled = enabled;
+            BrowsePrivateFolderButton.IsEnabled = enabled;
             SaveButton.IsEnabled = enabled;
             CancelButton.IsEnabled = enabled;
             BackButton.IsEnabled = enabled;
@@ -312,6 +317,31 @@ namespace TaskApp_WinUI3.Views
             int folderCount = Directory.GetDirectories(localPath).Length;
             await ShowMessageDialog("Kiểm tra thành công ✅",
                 $"Thư mục OneDrive local hợp lệ.\nĐường dẫn: {localPath}\nTổng cộng: {folderCount} thư mục.");
+        }
+
+        /// <summary>
+        /// Lựa chọn thư mục hồ sơ mật cục bộ thông qua FolderPicker
+        /// </summary>
+        private async void OnBrowsePrivateFolderClick(object sender, RoutedEventArgs e)
+        {
+            try
+            {
+                var folderPicker = new Windows.Storage.Pickers.FolderPicker();
+                folderPicker.FileTypeFilter.Add("*");
+
+                IntPtr hWnd = GetWindowHandle();
+                WinRT.Interop.InitializeWithWindow.Initialize(folderPicker, hWnd);
+
+                var folder = await folderPicker.PickSingleFolderAsync();
+                if (folder != null)
+                {
+                    PrivatePathTextBox.Text = folder.Path;
+                }
+            }
+            catch (Exception ex)
+            {
+                await ShowMessageDialog("Lỗi chọn thư mục", $"Không thể mở hộp thoại chọn thư mục: {ex.Message}");
+            }
         }
 
         /// <summary>

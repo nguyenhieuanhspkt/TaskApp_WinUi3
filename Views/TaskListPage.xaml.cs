@@ -1,7 +1,9 @@
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
+using Microsoft.UI.Xaml.Controls.Primitives;
 using Microsoft.UI.Xaml.Input;
 using Microsoft.UI.Xaml.Navigation;
+using Windows.UI.Text;
 using System;
 using System.Linq;
 using System.Threading.Tasks;
@@ -93,11 +95,15 @@ namespace TaskApp_WinUI3.Views
 
         private void RefreshKpiAndFooter()
         {
-            KpiTotal.Text = ViewModel.TotalCount.ToString();
-            KpiDoing.Text = ViewModel.DoingCount.ToString();
-            KpiOverdue.Text = ViewModel.OverdueCount.ToString();
-            KpiDone.Text = ViewModel.DoneCount.ToString();
-            ListFooterText.Text = $"Hiển thị {ViewModel.FilteredCount} / {ViewModel.TotalCount} hồ sơ";
+            UpdatePaginationUI();
+        }
+
+        private void UpdatePaginationUI()
+        {
+            PageInfoText.Text = $"Trang {ViewModel.CurrentPage} / {ViewModel.TotalPages}";
+            TotalInfoText.Text = $"({ViewModel.TotalFilteredCount} hồ sơ)";
+            PrevPageButton.IsEnabled = ViewModel.HasPrevPage;
+            NextPageButton.IsEnabled = ViewModel.HasNextPage;
         }
 
         private void UpdateSystemStatusUI()
@@ -366,15 +372,93 @@ namespace TaskApp_WinUI3.Views
             }
         }
 
-        private void OnSearchTextChanged(AutoSuggestBox sender, AutoSuggestBoxTextChangedEventArgs args)
+        private async void OnSentCompleteClick(object sender, RoutedEventArgs e)
         {
-            ViewModel.SearchTasks(sender.Text);
+            if (sender is Button button && button.DataContext is TaskItem task)
+            {
+                var finalDialog = new FinalReviewDialog(task) { XamlRoot = this.XamlRoot };
+                if (await finalDialog.ShowAsync() == ContentDialogResult.Primary)
+                {
+                    var (success, msg) = await ViewModel.TaskService.FinalizeTaskAsync(task, finalDialog.Result);
+                    if (success)
+                    {
+                        await ViewModel.LoadTasksAsync();
+                        ViewModel.ApplyFilter("all");
+                        RefreshKpiAndFooter();
+                    }
+                    else
+                    {
+                        await ShowErrorDialog("Lỗi", msg);
+                    }
+                }
+            }
+        }
+
+        private async void OnReceiveBackClick(object sender, RoutedEventArgs e)
+        {
+            if (sender is Button button && button.DataContext is TaskItem task)
+            {
+                var (success, msg) = await ViewModel.TaskService.UpdateStatusAsync(task, "doing");
+                if (success)
+                {
+                    await ViewModel.LoadTasksAsync();
+                    ViewModel.ApplyFilter(ViewModel.CurrentFilter);
+                    RefreshKpiAndFooter();
+                }
+                else
+                {
+                    await ShowErrorDialog("Lỗi", msg);
+                }
+            }
+        }
+
+        private void OnQuickTitleChanged(object sender, TextChangedEventArgs e)
+        {
+            ViewModel.SearchTasks(QuickTitleInput.Text);
+        }
+
+        private void OnFilterSelectionChanged(object sender, SelectionChangedEventArgs e)
+        {
+            RefreshKpiAndFooter();
         }
 
         private void OnLogoutClick(object sender, RoutedEventArgs e)
         {
             ConfigLoader.CurrentUser = string.Empty;
             this.Frame?.Navigate(typeof(LoginPage));
+        }
+
+        private void OnUserPillTapped(object sender, TappedRoutedEventArgs e)
+        {
+            ShowAllToggle.IsChecked = ViewModel.ShowAllTasks;
+            FlyoutBase.ShowAttachedFlyout((FrameworkElement)sender);
+        }
+
+        private void OnShowAllToggleClick(object sender, RoutedEventArgs e)
+        {
+            ViewModel.ShowAllTasks = ShowAllToggle.IsChecked;
+            ViewModel.ApplyFilter(ViewModel.CurrentFilter);
+            RefreshKpiAndFooter();
+        }
+
+        private bool _isSidebarOpen = true;
+
+        private void OnToggleSidebarClick(object sender, RoutedEventArgs e)
+        {
+            _isSidebarOpen = !_isSidebarOpen;
+            SidebarPanel.Visibility = _isSidebarOpen ? Visibility.Visible : Visibility.Collapsed;
+        }
+
+        private void OnPrevPageClick(object sender, RoutedEventArgs e)
+        {
+            ViewModel.PrevPage();
+            UpdatePaginationUI();
+        }
+
+        private void OnNextPageClick(object sender, RoutedEventArgs e)
+        {
+            ViewModel.NextPage();
+            UpdatePaginationUI();
         }
 
         // Đảm bảo tên hàm khớp với XAML: Click="OnFilterClick"
@@ -396,81 +480,46 @@ namespace TaskApp_WinUI3.Views
             }
         }
 
-        private void OnFilterStatusChanged(object sender, SelectionChangedEventArgs e)
-        {
-            if (FilterStatusCombo.SelectedItem is ComboBoxItem item && item.Tag is string filter)
-            {
-                ViewModel.ApplyFilter(filter);
-                RefreshKpiAndFooter();
-            }
-        }
-
-        private void OnFilterMonthChanged(object sender, SelectionChangedEventArgs e)
-        {
-            if (FilterMonthCombo.SelectedItem is ComboBoxItem item)
-            {
-                string month = item.Content?.ToString()?.Replace("Tháng ", "") ?? "Tất cả";
-                if (month == "Tất cả") month = "Tất cả";
-                ViewModel.SetMonthFilter(month == "Tất cả" ? "Tất cả" : month.TrimStart('0'));
-                RefreshKpiAndFooter();
-            }
-        }
-
-        private void OnKpiTotalClick(object sender, PointerRoutedEventArgs e)
-        {
-            ViewModel.ApplyFilter("all");
-            UpdateNavActiveState(NavAll);
-            RefreshKpiAndFooter();
-        }
-        private void OnKpiDoingClick(object sender, PointerRoutedEventArgs e)
-        {
-            ViewModel.ApplyFilter("doing");
-            UpdateNavActiveState(NavDoing);
-            RefreshKpiAndFooter();
-        }
-        private void OnKpiOverdueClick(object sender, PointerRoutedEventArgs e)
-        {
-            ViewModel.ApplyFilter("overdue");
-            ResetNavActiveState();
-            RefreshKpiAndFooter();
-        }
-        private void OnKpiDoneClick(object sender, PointerRoutedEventArgs e)
-        {
-            ViewModel.ApplyFilter("done");
-            UpdateNavActiveState(NavDone);
-            RefreshKpiAndFooter();
-        }
-
         private void UpdateNavActiveState(Button? active)
         {
-            var navButtons = new[] { NavDashboard, NavAll, NavDoing, NavSent, NavDone };
+            var navButtons = new[] { NavDashboard, NavAll, NavDoing, NavSent, NavOverdue, NavDone };
             foreach (var btn in navButtons)
             {
                 if (btn == null) continue;
                 if (btn == active)
                 {
                     btn.Background = new Microsoft.UI.Xaml.Media.SolidColorBrush(Windows.UI.Color.FromArgb(255, 232, 232, 232));
-                    if (btn.Content is StackPanel sp && sp.Children.Count > 1 && sp.Children[1] is TextBlock tb)
-                        tb.FontWeight = Microsoft.UI.Text.FontWeights.SemiBold;
+                    SetButtonTextWeight(btn, Microsoft.UI.Text.FontWeights.SemiBold);
                 }
                 else
                 {
                     btn.Background = new Microsoft.UI.Xaml.Media.SolidColorBrush(Windows.UI.Color.FromArgb(0, 0, 0, 0));
-                    if (btn.Content is StackPanel sp && sp.Children.Count > 1 && sp.Children[1] is TextBlock tb)
-                        tb.FontWeight = Microsoft.UI.Text.FontWeights.Normal;
+                    SetButtonTextWeight(btn, Microsoft.UI.Text.FontWeights.Normal);
                 }
+            }
+        }
+
+        private static void SetButtonTextWeight(Button btn, FontWeight weight)
+        {
+            if (btn.Content is Grid grid && grid.Children[0] is StackPanel sp)
+            {
+                if (sp.Children.Count > 1 && sp.Children[1] is TextBlock tb)
+                    tb.FontWeight = weight;
+            }
+            else if (btn.Content is StackPanel directSp && directSp.Children.Count > 1 && directSp.Children[1] is TextBlock tb2)
+            {
+                tb2.FontWeight = weight;
             }
         }
 
         private void ResetNavActiveState()
         {
-            var navButtons = new[] { NavDashboard, NavAll, NavDoing, NavSent, NavDone };
+            var navButtons = new[] { NavDashboard, NavAll, NavDoing, NavSent, NavOverdue, NavDone };
             foreach (var btn in navButtons)
             {
                 if (btn == null) continue;
                 btn.Background = new Microsoft.UI.Xaml.Media.SolidColorBrush(Windows.UI.Color.FromArgb(0, 0, 0, 0));
-                if (btn.Content is StackPanel sp && sp.Children.Count > 1 && sp.Children[1] is TextBlock tb)
-                    tb.FontWeight = Microsoft.UI.Text.FontWeights.Normal;
+                SetButtonTextWeight(btn, Microsoft.UI.Text.FontWeights.Normal);
             }
         }
 
@@ -532,26 +581,6 @@ namespace TaskApp_WinUI3.Views
             this.Frame?.Navigate(typeof(SettingsPage));
         }
 
-        private async void OnDashboardClick(object sender, RoutedEventArgs e)
-        {
-            try
-            {
-                var dialog = new ContentDialog
-                {
-                    Title = "Bảng điều khiển",
-                    Content = new DashboardPage(ViewModel),
-                    PrimaryButtonText = "Đóng",
-                    DefaultButton = ContentDialogButton.Primary,
-                    XamlRoot = this.XamlRoot
-                };
-                await dialog.ShowAsync();
-            }
-            catch (Exception ex)
-            {
-                System.Diagnostics.Debug.WriteLine($"[LỖI] Dashboard dialog: {ex.Message}");
-            }
-        }
-
         private void OnTaskPointerEntered(object sender, PointerRoutedEventArgs e)
         {
             if (sender is Border border)
@@ -582,9 +611,24 @@ namespace TaskApp_WinUI3.Views
             await dialog.ShowAsync();
         }
 
-        private void OnPermissionClick(TaskItem task)
+        private async void OnPermissionClick(TaskItem task)
         {
-            // Permission management removed — app operates locally, OneDrive auto-syncs
+            if (task == null) return;
+
+            IntPtr hWnd = IntPtr.Zero;
+            if (this.XamlRoot?.ContentIslandEnvironment != null)
+            {
+                var windowId = this.XamlRoot.ContentIslandEnvironment.AppWindowId;
+                hWnd = Microsoft.UI.Win32Interop.GetWindowFromWindowId(windowId);
+            }
+            if (hWnd == IntPtr.Zero)
+                hWnd = System.Diagnostics.Process.GetCurrentProcess().MainWindowHandle;
+
+            var dialog = new PermissionEditorDialog(task, hWnd)
+            {
+                XamlRoot = this.XamlRoot
+            };
+            await dialog.ShowAsync();
         }
 
         private async void OnTransferLinkClick(TaskItem task)
@@ -655,12 +699,20 @@ namespace TaskApp_WinUI3.Views
 
             var titleBox = new TextBox { Header = "Tiêu đề", Text = task.Title };
             var groupIdBox = new TextBox { Header = "Mã nhóm", Text = task.GroupId };
-            var deadlineBox = new TextBox { Header = "Hạn xử lý", Text = task.Deadline };
+            var deadlinePicker = new CalendarDatePicker
+            {
+                Header = "Hạn xử lý",
+                PlaceholderText = "dd/MM/yyyy",
+                DateFormat = "{day.integer}/{month.integer}/{year.full}",
+                HorizontalAlignment = HorizontalAlignment.Stretch
+            };
+            if (DateTime.TryParseExact(task.Deadline, "dd/MM/yyyy", null, System.Globalization.DateTimeStyles.None, out var parsedDeadline))
+                deadlinePicker.Date = parsedDeadline;
 
             var editPanel = new StackPanel { Spacing = 8 };
             editPanel.Children.Add(titleBox);
             editPanel.Children.Add(groupIdBox);
-            editPanel.Children.Add(deadlineBox);
+            editPanel.Children.Add(deadlinePicker);
 
             var editDialog = new ContentDialog
             {
@@ -678,7 +730,7 @@ namespace TaskApp_WinUI3.Views
                 {
                     Title = titleBox.Text,
                     GroupId = groupIdBox.Text,
-                    Deadline = deadlineBox.Text
+                    Deadline = deadlinePicker.Date?.DateTime.ToString("dd/MM/yyyy") ?? ""
                 };
 
                 var (success, msg) = await ViewModel.TaskService.EditTaskAsync(task, newData);

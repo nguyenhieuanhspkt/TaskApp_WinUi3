@@ -195,7 +195,7 @@ namespace TaskApp_WinUI3.Services
                 Id = taskId,
                 Year = CurrentYear,
                 Folder = folderName,
-                Title = title,
+                Title = SanitizeTitle(title),
                 GroupId = groupId,
                 Category = category,
                 Status = "doing",
@@ -225,6 +225,7 @@ namespace TaskApp_WinUI3.Services
             string msg = newStatus switch
             {
                 "sent" => "[NGHIEP_VU] Gửi ý kiến Zalo",
+                "doing" => "[NGHIEP_VU] Nhận lại hồ sơ",
                 _ => $"[HE_THONG] Chuyển: {newStatus}"
             };
 
@@ -241,7 +242,7 @@ namespace TaskApp_WinUI3.Services
             if (!CanModify(task))
                 return (false, $"Hồ sơ này của {task.Author}. Bạn không có quyền sửa.");
 
-            task.Title = newData.Title;
+            task.Title = SanitizeTitle(newData.Title);
             task.GroupId = SanitizeGroupId(newData.GroupId);
             task.Deadline = newData.Deadline;
             task.EditedAt = DateTime.Now.ToString("dd/MM/yyyy HH:mm");
@@ -324,6 +325,12 @@ namespace TaskApp_WinUI3.Services
             {
                 return "127.0.0.1";
             }
+        }
+
+        private static string SanitizeTitle(string title)
+        {
+            if (string.IsNullOrEmpty(title)) return title;
+            return title.Replace('\n', ' ').Replace('\r', ' ').Trim();
         }
 
         public void InvalidateCache()

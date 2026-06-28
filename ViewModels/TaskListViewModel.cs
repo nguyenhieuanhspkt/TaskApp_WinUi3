@@ -1,6 +1,8 @@
 using CommunityToolkit.Mvvm.Input;
 using CommunityToolkit.Mvvm.Messaging;
 using Microsoft.UI.Dispatching;
+using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Media;
 using System;
 using System.Collections.Generic;
 using System.Collections.ObjectModel;
@@ -11,6 +13,8 @@ using TaskApp_WinUI3.Models;
 using TaskApp_WinUI3.Services;
 using TaskApp_WinUI3.Messages;
 using TaskApp_WinUI3.Helpers;
+using Windows.UI;
+using Windows.UI.Text;
 
 namespace TaskApp_WinUI3.ViewModels
 {
@@ -30,6 +34,7 @@ namespace TaskApp_WinUI3.ViewModels
 
         public int TotalCount => AllTasks.Count;
         public int DoingCount => AllTasks.Count(t => t.Status == "doing");
+        public int SentCount => AllTasks.Count(t => t.Status == "sent");
         public int DoneCount => AllTasks.Count(t => t.Status == "done");
         public int OverdueCount
         {
@@ -39,14 +44,72 @@ namespace TaskApp_WinUI3.ViewModels
                 return _taskService.FilterTasks(AllTasks, status: "overdue").Count;
             }
         }
-        public int FilteredCount => Tasks.Count;
+        public int FilteredCount => _filteredTasks.Count;
+
+        public bool HasOverdue => OverdueCount > 0;
+
+        public SolidColorBrush OverdueFgBrush => HasOverdue
+            ? new SolidColorBrush(Color.FromArgb(255, 220, 38, 38))
+            : new SolidColorBrush(Color.FromArgb(255, 102, 102, 102));
+
+        public SolidColorBrush OverdueBadgeBg => HasOverdue
+            ? new SolidColorBrush(Color.FromArgb(255, 254, 242, 242))
+            : new SolidColorBrush(Color.FromArgb(255, 229, 231, 235));
+
+        public SolidColorBrush OverdueBadgeBorderBrush => HasOverdue
+            ? new SolidColorBrush(Color.FromArgb(255, 254, 202, 202))
+            : new SolidColorBrush(Color.FromArgb(0, 0, 0, 0));
+
+        public FontWeight OverdueFontWeight => HasOverdue ? Microsoft.UI.Text.FontWeights.Bold : Microsoft.UI.Text.FontWeights.Normal;
+
+        public Thickness OverdueBadgeBorderThickness => HasOverdue ? new Thickness(1) : new Thickness(0);
+
+        // ─── Pagination ───────────────────────────────────────
+        private List<TaskItem> _filteredTasks = new();
+        public int PageSize { get; set; } = 8;
+        public int CurrentPage { get; private set; } = 1;
+        public int TotalPages => Math.Max(1, (int)Math.Ceiling((double)_filteredTasks.Count / PageSize));
+        public bool HasPrevPage => CurrentPage > 1;
+        public bool HasNextPage => CurrentPage < TotalPages;
+        public int TotalFilteredCount => _filteredTasks.Count;
 
         public ICommand OpenFolderCommand { get; }
 
         public string CurrentFilter { get; set; } = "all";
         public string SearchQuery { get; set; } = string.Empty;
-        public string SelectedMonth { get; set; } = "Tất cả";
-        public string SelectedYear { get; set; } = "Tất cả";
+
+        public bool ShowAllTasks { get; set; } = false;
+
+        public ObservableCollection<string> MonthList { get; } = new() { "Tất cả", "1", "2", "3", "4", "5", "6", "7", "8", "9", "10", "11", "12" };
+        public ObservableCollection<string> YearList { get; } = new() { "Tất cả" };
+
+        private string _selectedMonth = "Tất cả";
+        public string SelectedMonth
+        {
+            get => _selectedMonth;
+            set
+            {
+                if (_selectedMonth != value)
+                {
+                    _selectedMonth = value;
+                    FilterAndSearchTasks();
+                }
+            }
+        }
+
+        private string _selectedYear = "Tất cả";
+        public string SelectedYear
+        {
+            get => _selectedYear;
+            set
+            {
+                if (_selectedYear != value)
+                {
+                    _selectedYear = value;
+                    FilterAndSearchTasks();
+                }
+            }
+        }
 
         public TaskListViewModel()
         {
@@ -69,6 +132,9 @@ namespace TaskApp_WinUI3.ViewModels
             _taskService = new TaskService(_apiService, currentUser, currentYear);
             _dispatcherQueue = dispatcherQueue;
             _frame = frame;
+
+            if (string.Equals(currentUser, "Hoangbh", StringComparison.OrdinalIgnoreCase))
+                ShowAllTasks = true;
         }
 
         private DispatcherQueueTimer? _autoRefreshTimer;
@@ -142,6 +208,20 @@ namespace TaskApp_WinUI3.ViewModels
             {
                 var data = await _apiService.GetTasksAsync();
                 AllTasks = new List<TaskItem>(data ?? new List<TaskItem>());
+                foreach (var task in AllTasks)
+                    task.Title = SanitizeTitle(task.Title);
+
+                if (YearList.Count <= 1)
+                {
+                    var years = _apiService.GetAvailableYears();
+                    YearList.Clear();
+                    YearList.Add("Tất cả");
+                    foreach (var y in years)
+                    {
+                        YearList.Add(y.ToString());
+                    }
+                }
+
                 ApplyFilter(CurrentFilter);
                 UpdateTaskPaths(SettingsService.GetScannedFolders());
             }
@@ -163,49 +243,50 @@ namespace TaskApp_WinUI3.ViewModels
             FilterAndSearchTasks();
         }
 
-        public void SetMonthFilter(string month)
-        {
-            SelectedMonth = month;
-            FilterAndSearchTasks();
-        }
-
-        public void SetYearFilter(string year)
-        {
-            SelectedYear = year;
-            FilterAndSearchTasks();
-        }
-
         private void FilterAndSearchTasks()
         {
             if (_taskService == null) return;
 
-            var filtered = _taskService.FilterTasks(AllTasks, SearchQuery, CurrentFilter == "all" ? "" : CurrentFilter,
-                SelectedMonth, SelectedYear);
+            var filtered = _taskService.FilterTasks(AllTasks, SearchQuery, CurrentFilter == "all" ? "" : CurrentFilter, SelectedMonth, SelectedYear);
 
             var (_, userSettings) = SettingsService.LoadSettings();
             string userEmail = userSettings.UserEmail;
             string currentUser = ConfigLoader.CurrentUser;
 
-            if (!IsAdmin)
+            if (!IsAdmin && !ShowAllTasks)
             {
                 filtered = filtered.Where(task => IsUserOwnerOfTask(task.Author, currentUser, userEmail, false)).ToList();
             }
 
+            _filteredTasks = filtered;
+            CurrentPage = 1;
+            ApplyPagination();
+        }
+
+        private void ApplyPagination()
+        {
             Tasks.Clear();
-            int index = 0;
-            foreach (var item in filtered)
+            var page = _filteredTasks
+                .Skip((CurrentPage - 1) * PageSize)
+                .Take(PageSize)
+                .ToList();
+            foreach (var item in page)
             {
-                try
-                {
-                    Tasks.Add(item);
-                }
-                catch (Exception ex)
-                {
-                    System.Diagnostics.Debug.WriteLine($"[LỖI] Không thể thêm task #{item.Id} (index={index}): {ex.Message}");
-                }
-                index++;
+                Tasks.Add(item);
             }
         }
+
+        public void GoToPage(int page)
+        {
+            if (page < 1) page = 1;
+            if (page > TotalPages) page = TotalPages;
+            if (page == CurrentPage) return;
+            CurrentPage = page;
+            ApplyPagination();
+        }
+
+        public void NextPage() => GoToPage(CurrentPage + 1);
+        public void PrevPage() => GoToPage(CurrentPage - 1);
 
         public void OpenOneDriveFolder(TaskItem task)
         {
@@ -297,6 +378,12 @@ namespace TaskApp_WinUI3.ViewModels
             }
 
             return false;
+        }
+
+        private static string SanitizeTitle(string title)
+        {
+            if (string.IsNullOrEmpty(title)) return title;
+            return title.Replace('\n', ' ').Replace('\r', ' ').Trim();
         }
 
         public static string GetDatabaseAuthorForUser(string username)

@@ -1,0 +1,299 @@
+using Microsoft.Identity.Client;
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
+using System.Net.Http;
+using System.Net.Http.Headers;
+using System.Text;
+using System.Text.Json;
+using System.Text.RegularExpressions;
+using System.Threading.Tasks;
+using TaskApp_WinUI3.Helpers;
+
+namespace TaskApp_WinUI3.Services
+{
+    public class PermissionInfo
+    {
+        public string Id { get; set; } = string.Empty;
+        public string Email { get; set; } = string.Empty;
+        public string DisplayName { get; set; } = string.Empty;
+        public string Role { get; set; } = string.Empty;
+        public string RoleDisplay => Role switch
+        {
+            "read" => "Đọc",
+            "write" => "Ghi",
+            _ => Role
+        };
+    }
+
+    public class GraphApiService
+    {
+        private readonly HttpClient _httpClient;
+        private readonly IntPtr _parentWindowHandle;
+
+        private static readonly string[] Scopes = ["https://graph.microsoft.com/Files.ReadWrite", "https://graph.microsoft.com/User.Read"];
+
+        public GraphApiService(IntPtr parentWindowHandle = default)
+        {
+            _httpClient = new HttpClient();
+            _parentWindowHandle = parentWindowHandle;
+        }
+
+        private static string GetTokenCacheKey() => $"TokenCache_{ConfigLoader.CurrentUser}";
+
+        private static (string token, DateTime expiry) ReadTokenFromCache()
+        {
+            string key = GetTokenCacheKey();
+            string cached = SettingsService.GetSettingString(key);
+            if (string.IsNullOrEmpty(cached))
+                return (string.Empty, DateTime.MinValue);
+            try
+            {
+                using var doc = JsonDocument.Parse(cached);
+                var root = doc.RootElement;
+                string token = root.GetProperty("token").GetString() ?? "";
+                string expiryStr = root.GetProperty("expiry").GetString() ?? "";
+                if (!string.IsNullOrEmpty(token) && DateTime.TryParse(expiryStr, out var expiry))
+                {
+                    if (DateTime.Now.AddMinutes(5) < expiry)
+                        return (token, expiry);
+                }
+            }
+            catch { }
+            return (string.Empty, DateTime.MinValue);
+        }
+
+        private static void WriteTokenToCache(string token, DateTime expiry)
+        {
+            string key = GetTokenCacheKey();
+            try
+            {
+                var data = new { token, expiry = expiry.ToString("o") };
+                SettingsService.SetSettingString(key, JsonSerializer.Serialize(data));
+            }
+            catch (Exception ex)
+            {
+                System.Diagnostics.Debug.WriteLine($"[GraphApiService] Lỗi ghi token cache: {ex.Message}");
+            }
+        }
+
+        private async Task<string> AcquireTokenAsync()
+        {
+            var (cachedToken, cachedExpiry) = ReadTokenFromCache();
+            if (!string.IsNullOrEmpty(cachedToken) && DateTime.Now.AddMinutes(5) < cachedExpiry)
+                return cachedToken;
+
+            var (admin, _) = SettingsService.LoadSettings();
+            string tenantId = admin.TenantId;
+            string clientId = admin.ClientId;
+            string? driveId = admin.DriveId;
+
+            if (string.IsNullOrEmpty(clientId))
+                throw new InvalidOperationException("Chưa cấu hình Client ID. Vào Settings → Admin để thiết lập.");
+
+            if (string.IsNullOrEmpty(driveId))
+                throw new InvalidOperationException("Chưa cấu hình Drive ID. Vào Settings → Admin để thiết lập.");
+
+            string authority = $"https://login.microsoftonline.com/{tenantId}";
+
+            var app = PublicClientApplicationBuilder.Create(clientId)
+                .WithAuthority(authority)
+                .WithRedirectUri("http://localhost")
+                .Build();
+
+            var accounts = await app.GetAccountsAsync();
+
+            AuthenticationResult result;
+            try
+            {
+                result = await app.AcquireTokenSilent(Scopes, accounts.FirstOrDefault())
+                    .ExecuteAsync();
+            }
+            catch (MsalUiRequiredException)
+            {
+                result = await app.AcquireTokenInteractive(Scopes)
+                    .WithPrompt(Prompt.SelectAccount)
+                    .WithParentActivityOrWindow(_parentWindowHandle)
+                    .ExecuteAsync();
+            }
+
+            WriteTokenToCache(result.AccessToken, result.ExpiresOn.DateTime);
+            return result.AccessToken;
+        }
+
+        private async Task<HttpClient> GetAuthenticatedClientAsync()
+        {
+            string token = await AcquireTokenAsync();
+            _httpClient.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", token);
+            return _httpClient;
+        }
+
+        private (string driveId, string rootFolderId, string? folderUrl) GetDriveInfo()
+        {
+            var (admin, _) = SettingsService.LoadSettings();
+            return (admin.DriveId, admin.RootFolderId, admin.FolderUrl);
+        }
+
+        public async Task<List<PermissionInfo>> ListPermissionsAsync(string taskFolder, int year, bool isPrivate = false, string? targetUser = null)
+        {
+            var (driveId, rootFolderId, _) = GetDriveInfo();
+            if (string.IsNullOrEmpty(driveId))
+                throw new InvalidOperationException("Chưa cấu hình Drive ID.");
+
+            var client = await GetAuthenticatedClientAsync();
+
+            string path = BuildPath(taskFolder, year, isPrivate, targetUser);
+            string url = string.IsNullOrEmpty(rootFolderId)
+                ? $"https://graph.microsoft.com/v1.0/drives/{driveId}/root:/{path}:/permissions"
+                : $"https://graph.microsoft.com/v1.0/drives/{driveId}/items/{rootFolderId}:/{path}:/permissions";
+
+            var response = await client.GetAsync(url);
+            response.EnsureSuccessStatusCode();
+
+            string json = await response.Content.ReadAsStringAsync();
+            using var doc = JsonDocument.Parse(json);
+            var permissions = new List<PermissionInfo>();
+
+            if (doc.RootElement.TryGetProperty("value", out var valueEl))
+            {
+                foreach (var perm in valueEl.EnumerateArray())
+                {
+                    string id = perm.GetProperty("id").GetString() ?? "";
+                    string role = "read";
+                    if (perm.TryGetProperty("roles", out var rolesEl) && rolesEl.GetArrayLength() > 0)
+                        role = rolesEl[0].GetString() ?? "read";
+
+                    string email = "";
+                    string displayName = "";
+                    if (perm.TryGetProperty("grantedTo", out var grantedEl) &&
+                        grantedEl.TryGetProperty("user", out var userEl))
+                    {
+                        email = userEl.TryGetProperty("email", out var emailEl) ? emailEl.GetString() ?? "" : "";
+                        displayName = userEl.TryGetProperty("displayName", out var nameEl) ? nameEl.GetString() ?? "" : "";
+                    }
+                    else if (perm.TryGetProperty("grantedToIdentities", out var identitiesEl) &&
+                             identitiesEl.GetArrayLength() > 0)
+                    {
+                        var first = identitiesEl[0];
+                        if (first.TryGetProperty("user", out var idUserEl))
+                        {
+                            email = idUserEl.TryGetProperty("email", out var emailEl) ? emailEl.GetString() ?? "" : "";
+                            displayName = idUserEl.TryGetProperty("displayName", out var nameEl) ? nameEl.GetString() ?? "" : "";
+                        }
+                    }
+
+                    if (string.IsNullOrEmpty(email) && !string.IsNullOrEmpty(id))
+                        email = DecodePermissionId(id) ?? "";
+
+                    permissions.Add(new PermissionInfo
+                    {
+                        Id = id,
+                        Email = email,
+                        DisplayName = displayName,
+                        Role = role
+                    });
+                }
+            }
+
+            return permissions;
+        }
+
+        public async Task<bool> InviteUserAsync(string taskFolder, int year, string email, string role, bool isPrivate = false, string? targetUser = null)
+        {
+            var (driveId, rootFolderId, _) = GetDriveInfo();
+            if (string.IsNullOrEmpty(driveId))
+                throw new InvalidOperationException("Chưa cấu hình Drive ID.");
+
+            var client = await GetAuthenticatedClientAsync();
+
+            string path = BuildPath(taskFolder, year, isPrivate, targetUser);
+            string url = string.IsNullOrEmpty(rootFolderId)
+                ? $"https://graph.microsoft.com/v1.0/drives/{driveId}/root:/{path}:/invite"
+                : $"https://graph.microsoft.com/v1.0/drives/{driveId}/items/{rootFolderId}:/{path}:/invite";
+
+            var body = new
+            {
+                recipients = new[]
+                {
+                    new { email = email }
+                },
+                message = "Mời bạn truy cập hồ sơ thẩm định trên OneDrive.",
+                requireSignIn = true,
+                sendInvitation = false,
+                roles = new[] { role }
+            };
+
+            string bodyJson = JsonSerializer.Serialize(body);
+            var content = new StringContent(bodyJson, System.Text.Encoding.UTF8, "application/json");
+
+            var response = await client.PostAsync(url, content);
+            return response.IsSuccessStatusCode;
+        }
+
+        public async Task<bool> RevokePermissionAsync(string taskFolder, int year, string permissionId, bool isPrivate = false, string? targetUser = null)
+        {
+            var (driveId, rootFolderId, _) = GetDriveInfo();
+            if (string.IsNullOrEmpty(driveId))
+                throw new InvalidOperationException("Chưa cấu hình Drive ID.");
+
+            var client = await GetAuthenticatedClientAsync();
+
+            string path = BuildPath(taskFolder, year, isPrivate, targetUser);
+            string itemUrl = string.IsNullOrEmpty(rootFolderId)
+                ? $"https://graph.microsoft.com/v1.0/drives/{driveId}/root:/{path}"
+                : $"https://graph.microsoft.com/v1.0/drives/{driveId}/items/{rootFolderId}:/{path}";
+
+            var itemResponse = await client.GetAsync(itemUrl);
+            itemResponse.EnsureSuccessStatusCode();
+            string itemJson = await itemResponse.Content.ReadAsStringAsync();
+            using var itemDoc = JsonDocument.Parse(itemJson);
+            string itemId = itemDoc.RootElement.GetProperty("id").GetString() ?? "";
+
+            if (string.IsNullOrEmpty(itemId)) return false;
+
+            string permUrl = $"https://graph.microsoft.com/v1.0/drives/{driveId}/items/{itemId}/permissions/{permissionId}";
+            var deleteResponse = await client.DeleteAsync(permUrl);
+            return deleteResponse.IsSuccessStatusCode;
+        }
+
+        private static string BuildPath(string taskFolder, int year, bool isPrivate, string? targetUser)
+        {
+            if (isPrivate && !string.IsNullOrEmpty(targetUser))
+            {
+                string? privateName = ConfigLoader.GetPrivateNameForUser(targetUser);
+                if (!string.IsNullOrEmpty(privateName))
+                    return $"Năm {year}/{privateName}/{taskFolder}";
+            }
+            return $"Năm {year}/{taskFolder}";
+        }
+
+        private static string? DecodePermissionId(string permissionId)
+        {
+            if (string.IsNullOrEmpty(permissionId)) return null;
+            try
+            {
+                int padding = (4 - (permissionId.Length % 4)) % 4;
+                string padded = permissionId + new string('=', padding);
+                byte[] decoded = Convert.FromBase64String(padded);
+                string text = Encoding.UTF8.GetString(decoded);
+                var match = Regex.Match(text, @"membership\|(.+?)(?:$|\|)");
+                if (!match.Success) return null;
+                string result = match.Groups[1].Value;
+                if (result.Contains('@')) return result;
+                string? email = ConfigLoader.GetEmailForUser(result);
+                if (!string.IsNullOrEmpty(email)) return email;
+                string prefix = result switch
+                {
+                    "hieuna_3" => "hieuna",
+                    _ => result
+                };
+                return $"{prefix}.vinhtan4tpp@evn.com.vn";
+            }
+            catch
+            {
+                return null;
+            }
+        }
+    }
+}

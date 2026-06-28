@@ -32,7 +32,7 @@ namespace TaskApp_WinUI3.Services
             _cacheTimestamp = DateTime.MinValue;
         }
 
-        private int[] GetAvailableYears()
+        public int[] GetAvailableYears()
         {
             string? root = GetOneDriveRootPath();
             if (string.IsNullOrEmpty(root) || !Directory.Exists(root))
@@ -130,6 +130,10 @@ namespace TaskApp_WinUI3.Services
                     match.SharedWith = task.SharedWith;
                     match.History = task.History;
                     match.FinalReport = task.FinalReport;
+                    match.Author = task.Author;
+                    match.TargetUser = task.TargetUser;
+                    match.CreatedAt = task.CreatedAt;
+                    match.EditedAt = task.EditedAt;
 
                     bool success = await SaveTasksOfYearAsync(task.Year, activeTasks);
                     return success;

@@ -129,6 +129,8 @@ namespace TaskApp_WinUI3.Helpers
             return null;
         }
 
+        public static Dictionary<string, string> UserEmails => _cachedEmails;
+
         // 6. Hàm kiểm tra hợp lệ: Tồn tại trong JSON VÀ tồn tại thư mục trên ổ đĩa
         public static bool IsUserPathValid(string username)
         {
