@@ -14,8 +14,6 @@ namespace TaskApp_WinUI3.Services
     public class TaskService
     {
         private readonly ApiService _apiService;
-        private readonly GraphApiService _graphService;
-        private readonly HttpClient _httpClient;
 
         public string CurrentUser { get; }
         public int CurrentYear { get; set; }
@@ -31,8 +29,6 @@ namespace TaskApp_WinUI3.Services
         public TaskService(ApiService apiService, string currentUser, int currentYear)
         {
             _apiService = apiService;
-            _graphService = new GraphApiService();
-            _httpClient = new HttpClient();
             CurrentUser = currentUser;
             CurrentYear = currentYear;
         }
@@ -160,11 +156,11 @@ namespace TaskApp_WinUI3.Services
             {
                 folderName = reused;
                 var m = Regex.Match(folderName, @"(\d+)");
-                taskId = m.Success ? int.Parse(m.Groups[1].Value) : await _apiService.GetMaxPhysicalIdAsync(CurrentYear) + 1;
+                taskId = m.Success ? int.Parse(m.Groups[1].Value) : _apiService.GetMaxPhysicalIdAsync(CurrentYear) + 1;
             }
             else
             {
-                taskId = await _apiService.GetMaxPhysicalIdAsync(CurrentYear) + 1;
+                taskId = _apiService.GetMaxPhysicalIdAsync(CurrentYear) + 1;
                 folderName = $"Thẩm định {taskId}_{CurrentUser}";
             }
 
@@ -209,17 +205,6 @@ namespace TaskApp_WinUI3.Services
                 return (false, null, "Lỗi lưu dữ liệu.");
 
             _apiService.InvalidateCache();
-
-            if (isPrivate)
-            {
-                System.Diagnostics.Debug.WriteLine($"[TaskService] Đã tạo private task cho {targetUser} trên private root. Cloud Graph API được bỏ qua.");
-            }
-            else
-            {
-                await _apiService.CreateAndSecureFolderAsync(folderName, CurrentYear);
-                await RestrictFolderPermissionsAsync(task);
-            }
-
             return (true, task, string.Empty);
         }
 
@@ -266,27 +251,7 @@ namespace TaskApp_WinUI3.Services
             // 1. Local: đổi tên folder → _đã xóa
             _apiService.MarkFolderDeleted(task.Folder, task.Year);
 
-            // 2. Cloud: đổi tên folder → _đã xóa (dùng admin token)
-            try
-            {
-                await _apiService.RenameFolderOnDeleteAsync(task.Folder, task.Year);
-            }
-            catch (Exception ex)
-            {
-                System.Diagnostics.Debug.WriteLine($"[TaskService] Lỗi rename Cloud folder: {ex.Message}");
-            }
-
-            // 3. Cloud: thu hồi toàn bộ permissions (dùng admin token)
-            try
-            {
-                await RemoveFolderPermissionsOnDeleteAsync(task);
-            }
-            catch (Exception ex)
-            {
-                System.Diagnostics.Debug.WriteLine($"[TaskService] Lỗi cleanup permissions: {ex.Message}");
-            }
-
-            // 4. JSON: xóa khỏi danh sách
+            // 2. JSON: xóa khỏi danh sách
             bool deleted = await _apiService.DeleteTaskAsync(task);
             _apiService.InvalidateCache();
             return deleted ? (true, $"Đã xóa hồ sơ {task.Id} ({task.Year}).")
@@ -307,158 +272,8 @@ namespace TaskApp_WinUI3.Services
         }
 
         // ──────────────────────────────────────────────
-        // OneDrive Permissions
-        // ──────────────────────────────────────────────
-
-        /// <summary>
-        /// Thu hồi toàn bộ permissions của folder trên Cloud khi xóa.
-        /// Tìm folder theo tên gốc, fallback tên _đã xóa.
-        /// </summary>
-        private async Task RemoveFolderPermissionsOnDeleteAsync(TaskItem task)
-        {
-            var (admin, _) = SettingsService.LoadSettings();
-            string tenantId = admin.TenantId;
-            string clientId = admin.ClientId;
-            string driveId = admin.DriveId;
-            string rootFolderId = admin.RootFolderId;
-
-            if (string.IsNullOrEmpty(clientId) || string.IsNullOrEmpty(driveId)) return;
-
-            var graphService = new GraphApiService();
-            string? token = await graphService.GetAdminAccessTokenSilentAsync(tenantId, clientId);
-            if (string.IsNullOrEmpty(token))
-                token = await graphService.GetAccessTokenSilentAsync(tenantId, clientId);
-            if (string.IsNullOrEmpty(token)) return;
-
-            try
-            {
-                string? yearFolderId = await graphService.GetYearFolderIdAsync(token, driveId, rootFolderId, task.Year);
-                if (string.IsNullOrEmpty(yearFolderId)) return;
-
-                // Tìm folder theo tên gốc, fallback tên đã _đã xóa
-                string? folderItemId = await graphService.FindFolderIdByNameAsync(token, driveId, yearFolderId, task.Folder);
-                if (string.IsNullOrEmpty(folderItemId))
-                    folderItemId = await graphService.FindFolderIdByNameAsync(token, driveId, yearFolderId, task.Folder + "_đã xóa");
-                if (string.IsNullOrEmpty(folderItemId)) return;
-
-                await graphService.RemoveFolderPermissionsAsync(token, driveId, folderItemId);
-                System.Diagnostics.Debug.WriteLine($"[TaskService] Đã thu hồi permissions folder {task.Folder}");
-            }
-            catch (Exception ex)
-            {
-                System.Diagnostics.Debug.WriteLine($"[TaskService] Lỗi RemoveFolderPermissionsOnDeleteAsync: {ex.Message}");
-            }
-        }
-
-        public async Task RestrictFolderPermissionsAsync(TaskItem task)
-        {
-            var config = LoadSharedFolderConfig();
-            if (config.Count == 0) return;
-
-            if (!config.TryGetValue("active_host", out var hostObj) || hostObj is not JsonElement hostEl)
-                return;
-            string activeHost = hostEl.GetString() ?? "";
-
-            if (!config.TryGetValue("hosts", out var hostsObj) || hostsObj is not JsonElement hostsEl)
-                return;
-
-            var hosts = JsonSerializer.Deserialize<Dictionary<string, JsonElement>>(hostsEl.GetRawText());
-            if (hosts == null || !hosts.TryGetValue(activeHost, out var hostInfoEl))
-                return;
-
-            string ownerUsername = "";
-            string parentFolderId = "";
-
-            if (hostInfoEl.TryGetProperty("owner_username", out var ownerProp))
-                ownerUsername = ownerProp.GetString() ?? "";
-            if (hostInfoEl.TryGetProperty("onedrive_parent_folder_id", out var parentProp))
-                parentFolderId = parentProp.GetString() ?? "";
-
-            if (string.IsNullOrEmpty(parentFolderId) || string.IsNullOrEmpty(ownerUsername))
-                return;
-
-            string ownerEmail = $"{ownerUsername.ToLower()}.vinhtan4tpp@evn.com.vn";
-            string creatorEmail = $"{task.Author.ToLower()}.vinhtan4tpp@evn.com.vn";
-
-            var (admin, user) = SettingsService.LoadSettings();
-            string tenantId = admin.TenantId;
-            string clientId = admin.ClientId;
-
-            // Ưu tiên dùng Admin token để restrict permissions (proxy pattern)
-            string? token = await _graphService.GetAdminAccessTokenSilentAsync(tenantId, clientId);
-            if (string.IsNullOrEmpty(token))
-            {
-                token = await _graphService.GetAccessTokenSilentAsync(tenantId, clientId);
-            }
-            if (string.IsNullOrEmpty(token)) return;
-
-            string driveId = admin.DriveId;
-            string rootFolderId = admin.RootFolderId;
-
-            try
-            {
-                string? yearFolderId = await _graphService.GetYearFolderIdAsync(token, driveId, rootFolderId, task.Year);
-                if (string.IsNullOrEmpty(yearFolderId)) return;
-
-                string? folderItemId = await _graphService.FindFolderIdByNameAsync(token, driveId, yearFolderId, task.Folder);
-                if (string.IsNullOrEmpty(folderItemId)) return;
-
-                var perms = await _graphService.GetFolderPermissionsAsync(token, driveId, folderItemId);
-                foreach (var perm in perms)
-                {
-                    string email = perm.Value.ToLower();
-                    if (string.IsNullOrEmpty(email)) continue;
-
-                    if (email == creatorEmail || email == ownerEmail) continue;
-
-                    await _graphService.DeleteFolderPermissionAsync(token, driveId, folderItemId, perm.Key);
-                }
-            }
-            catch (Exception ex)
-            {
-                System.Diagnostics.Debug.WriteLine($"[TaskService] Lỗi restrict permissions: {ex.Message}");
-            }
-        }
-
-        // ──────────────────────────────────────────────
         // Links
         // ──────────────────────────────────────────────
-
-        public string GetOneDrivePermissionLink(TaskItem task)
-        {
-            var config = LoadSharedFolderConfig();
-            if (config.Count == 0) return "";
-
-            if (!config.TryGetValue("active_host", out var hostObj) || hostObj is not JsonElement hostEl)
-                return "";
-            string activeHost = hostEl.GetString() ?? "";
-
-            if (!config.TryGetValue("hosts", out var hostsObj) || hostsObj is not JsonElement hostsEl)
-                return "";
-
-            var hosts = JsonSerializer.Deserialize<Dictionary<string, JsonElement>>(hostsEl.GetRawText());
-            if (hosts == null || !hosts.TryGetValue(activeHost, out var hostInfoEl))
-                return "";
-
-            string baseUrl = "";
-            string parentId = "";
-
-            if (hostInfoEl.TryGetProperty("onedrive_web_base_url", out var urlProp))
-                baseUrl = urlProp.GetString() ?? "";
-            if (hostInfoEl.TryGetProperty("onedrive_parent_folder_id", out var idProp))
-                parentId = idProp.GetString() ?? "";
-
-            if (string.IsNullOrEmpty(baseUrl) || string.IsNullOrEmpty(parentId))
-                return "";
-
-            int year = task.Year > 0 ? task.Year : CurrentYear;
-            string relativePath = $"Năm {year}/{task.Folder}";
-            parentId = parentId.TrimEnd('/');
-            string fullPath = $"{parentId}/{relativePath}";
-            string encoded = Uri.EscapeDataString(fullPath);
-            string separator = baseUrl.Contains('?') ? "&" : "?";
-            return $"{baseUrl}{separator}id={encoded}";
-        }
 
         public string BuildTransferLink(TaskItem task)
         {

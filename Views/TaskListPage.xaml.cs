@@ -337,14 +337,9 @@ namespace TaskApp_WinUI3.Views
             await dialog.ShowAsync();
         }
 
-        private async void OnPermissionClick(TaskItem task)
+        private void OnPermissionClick(TaskItem task)
         {
-            if (task == null) return;
-            var dialog = new PermissionEditorDialog(task, ViewModel.ApiService)
-            {
-                XamlRoot = this.XamlRoot
-            };
-            await dialog.ShowAsync();
+            // Permission management removed — app operates locally, OneDrive auto-syncs
         }
 
         private async void OnTransferLinkClick(TaskItem task)

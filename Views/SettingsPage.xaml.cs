@@ -218,125 +218,24 @@ namespace TaskApp_WinUI3.Views
 
                 SettingsService.SaveSettings(admin, user);
 
-                // 4. Nếu có cấu hình Admin và thực sự sửa đổi hoặc chưa có dữ liệu quét trước đó -> Chạy đồng bộ OneDrive Cloud
-                var scannedFolders = SettingsService.GetScannedFolders();
-                bool needCloudSync = hasAdminConfig && (isAdminModified || scannedFolders.Count == 0);
-
-                if (needCloudSync)
+                // 4. Quét local folders để xây dựng mapping path
+                var folderPaths = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+                if (!string.IsNullOrEmpty(localRootPath) && Directory.Exists(localRootPath))
                 {
-                    ProgressText.Text = "Đang xác thực & Quét OneDrive Cloud...";
-                    
-                    // Buộc xóa Cache token cũ để xác thực tươi
-                    SettingsService.ClearTokenCache();
-
-                    var graphService = new GraphApiService();
-                    IntPtr hWnd = GetWindowHandle();
-
-                    // Lấy access token mới (có thể hiện popup đăng nhập)
-                    string accessToken = await graphService.GetAccessTokenAsync(tenantId, clientId, hWnd);
-
-                    // Phân giải URL chia sẻ sang Drive ID và Root Folder ID nếu cần
-                    if (!string.IsNullOrEmpty(folderUrl) && (string.IsNullOrEmpty(driveId) || string.IsNullOrEmpty(rootFolderId) || folderUrl != oldAdmin.FolderUrl))
+                    foreach (string yearDir in Directory.GetDirectories(localRootPath))
                     {
-                        ProgressText.Text = "Đang phân giải đường dẫn OneDrive...";
-                        var resolved = await graphService.ResolveSharingUrlAsync(accessToken, folderUrl);
-                        driveId = resolved.driveId;
-                        rootFolderId = resolved.rootFolderId;
-                        
-                        // Cập nhật lên UI và lưu trữ cấu hình đầy đủ
-                        DriveIdTextBox.Text = driveId;
-                        RootFolderIdTextBox.Text = rootFolderId;
-                        admin.DriveId = driveId;
-                        admin.RootFolderId = rootFolderId;
-                        SettingsService.SaveSettings(admin, user);
-                    }
-
-                    // Đã bỏ hoàn toàn phương án SharePoint List Database, chỉ dùng tasks.json trên OneDrive local.
-
-                    // Quét danh sách thư mục con cấp 1 (Tổ Thẩm định)
-                    var topFolders = await graphService.GetChildFoldersAsync(accessToken, driveId, rootFolderId);
-
-                    // Chuẩn hóa tên thư mục và tính toán đường dẫn local đệ quy cho các thư mục năm
-                    var folderPaths = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
-                    int totalMappedFolders = 0;
-
-                    foreach (var folder in topFolders)
-                    {
-                        if (folder.Name.Trim().StartsWith("năm ", StringComparison.OrdinalIgnoreCase))
+                        string yearName = Path.GetFileName(yearDir);
+                        foreach (string folderDir in Directory.GetDirectories(yearDir))
                         {
-                            try
-                            {
-                                // Quét danh sách thư mục con bên trong thư mục năm
-                                var subFolders = await graphService.GetChildFoldersAsync(accessToken, driveId, folder.Id);
-                                foreach (var subFolder in subFolders)
-                                {
-                                    string cleanedSubName = SanitizeFolderName(subFolder.Name);
-                                    string calculatedPath = !string.IsNullOrEmpty(localRootPath)
-                                        ? Path.Combine(localRootPath, folder.Name, cleanedSubName)
-                                        : string.Empty;
-                                    
-                                    folderPaths[subFolder.Name] = calculatedPath;
-                                    totalMappedFolders++;
-                                }
-                            }
-                            catch (Exception ex)
-                            {
-                                System.Diagnostics.Debug.WriteLine($"[SettingsPage] Không thể quét thư mục con của {folder.Name}: {ex.Message}");
-                            }
-                        }
-                        else
-                        {
-                            string cleanedName = SanitizeFolderName(folder.Name);
-                            string calculatedPath = !string.IsNullOrEmpty(localRootPath)
-                                ? Path.Combine(localRootPath, cleanedName)
-                                : string.Empty;
-                            
-                            folderPaths[folder.Name] = calculatedPath;
-                            totalMappedFolders++;
+                            string folderName = Path.GetFileName(folderDir);
+                            if (!folderPaths.ContainsKey(folderName))
+                                folderPaths[folderName] = Path.Combine(localRootPath, yearName, folderName);
                         }
                     }
-
-                    // Lưu kết quả map và gửi tín hiệu đồng bộ cho MainPage/TaskListPage
-                    SettingsService.SaveScannedFolders(folderPaths);
-                    WeakReferenceMessenger.Default.Send(new FoldersUpdatedMessage(folderPaths));
-
-                    SetControlsEnabledState(true);
-                    await ShowMessageDialog("Đồng bộ thành công", $"Đã xác thực và đồng bộ thành công {totalMappedFolders} thư mục hồ sơ.");
                 }
-                // 5. Nếu KHÔNG có cấu hình Admin nhưng CÓ cấu hình User -> Tự động tính toán lại đường dẫn từ lịch sử
-                else if (hasUserConfig)
-                {
-                    if (scannedFolders.Count > 0)
-                    {
-                        var updatedFolders = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
-                        foreach (var pair in scannedFolders)
-                        {
-                            string relativePath = pair.Value;
-                            if (!string.IsNullOrEmpty(oldLocalRoot) && pair.Value.StartsWith(oldLocalRoot, StringComparison.OrdinalIgnoreCase))
-                            {
-                                relativePath = pair.Value.Substring(oldLocalRoot.Length).TrimStart('\\', '/');
-                            }
-                            else
-                            {
-                                int index = pair.Value.IndexOf("Năm ", StringComparison.OrdinalIgnoreCase);
-                                if (index >= 0)
-                                {
-                                    relativePath = pair.Value.Substring(index);
-                                }
-                                else
-                                {
-                                    relativePath = SanitizeFolderName(pair.Key);
-                                }
-                            }
-                            updatedFolders[pair.Key] = Path.Combine(localRootPath, relativePath);
-                        }
-                        SettingsService.SaveScannedFolders(updatedFolders);
-                        WeakReferenceMessenger.Default.Send(new FoldersUpdatedMessage(updatedFolders));
-                    }
-                    
-                    SetControlsEnabledState(true);
-                    await ShowMessageDialog("Thông báo", "Đã cập nhật đường dẫn thư mục cục bộ thành công.");
-                }
+
+                SettingsService.SaveScannedFolders(folderPaths);
+                WeakReferenceMessenger.Default.Send(new FoldersUpdatedMessage(folderPaths));
 
                 // Quay về trang danh sách
                 NavigateBack();
@@ -399,128 +298,20 @@ namespace TaskApp_WinUI3.Views
         }
 
         /// <summary>
-        /// Chạy thử luồng kết nối tương tác với Microsoft Account
+        /// Kiểm tra thư mục local OneDrive (app hoạt động local, không cần Graph API)
         /// </summary>
         private async void OnTestConnectionClick(object sender, RoutedEventArgs e)
         {
-            string inputTenantId = TenantIdTextBox.Text.Trim();
-            string inputClientId = ClientIdTextBox.Text.Trim();
-            string inputDriveId = DriveIdTextBox.Text.Trim();
-            string inputRootFolderId = RootFolderIdTextBox.Text.Trim();
-            string inputFolderUrl = FolderUrlTextBox.Text.Trim();
-            string inputSiteId = SiteIdTextBox.Text.Trim();
-            string inputListId = ListIdTextBox.Text.Trim();
-            string inputListName = ListNameTextBox.Text.Trim();
-
-            // Nạp cấu hình từ biến môi trường hoặc cấu hình nâng cao
-            string envTenantId = Environment.GetEnvironmentVariable("TENANT_ID") ?? string.Empty;
-            string tenantId = string.IsNullOrEmpty(inputTenantId)
-                ? (!string.IsNullOrEmpty(envTenantId) ? envTenantId : SettingsService.DefaultTenantId)
-                : inputTenantId;
-
-            string envClientId = Environment.GetEnvironmentVariable("CLIENT_ID") ?? string.Empty;
-            string clientId = string.IsNullOrEmpty(inputClientId) ? envClientId : inputClientId;
-
-            bool hasManual = !string.IsNullOrEmpty(inputDriveId) && !string.IsNullOrEmpty(inputRootFolderId);
-            bool hasUrl = !string.IsNullOrEmpty(inputFolderUrl);
-
-            // Kiểm tra thông số Admin bắt buộc
-            if (string.IsNullOrEmpty(clientId) || (!hasManual && !hasUrl))
+            string localPath = LocalPathTextBox.Text.Trim();
+            if (string.IsNullOrEmpty(localPath) || !Directory.Exists(localPath))
             {
-                await ShowMessageDialog("Đăng nhập tài khoản", "Vui lòng nhập Client ID và dán Đường dẫn OneDrive Web (hoặc nhập thủ công Drive ID & Root Folder ID trong cấu hình nâng cao) để kiểm tra.");
+                await ShowMessageDialog("Kiểm tra thư mục", "Đường dẫn OneDrive local không tồn tại. Vui lòng kiểm tra lại.");
                 return;
             }
 
-            // Khóa giao diện và hiển thị loading chuyên dụng
-            SetControlsEnabledState(false);
-            ProgressText.Text = "Đang mở cửa sổ đăng nhập Microsoft...";
-
-            try
-            {
-                var graphService = new GraphApiService();
-
-                // Lấy handle của ứng dụng để làm cha cho cửa sổ popup MSAL.NET
-                IntPtr hWnd = GetWindowHandle();
-
-                // 1. Kiểm thử lấy Token qua đăng nhập popup tương tác (bypassCache: true)
-                string accessToken = await graphService.GetAccessTokenAsync(tenantId, clientId, hWnd, bypassCache: true);
-
-                // Phân giải URL nếu dùng liên kết chia sẻ
-                string driveId = inputDriveId;
-                string rootFolderId = inputRootFolderId;
-
-                if (hasUrl && (string.IsNullOrEmpty(driveId) || string.IsNullOrEmpty(rootFolderId)))
-                {
-                    ProgressText.Text = "Đang phân giải đường dẫn OneDrive...";
-                    var resolved = await graphService.ResolveSharingUrlAsync(accessToken, inputFolderUrl);
-                    driveId = resolved.driveId;
-                    rootFolderId = resolved.rootFolderId;
-                    
-                    // Cập nhật lại TextBox trên UI
-                    DriveIdTextBox.Text = driveId;
-                    RootFolderIdTextBox.Text = rootFolderId;
-                }
-
-                ProgressText.Text = "Đăng nhập thành công! Đang quét thử thư mục OneDrive...";
-
-                // 2. Kiểm thử gọi API quét thư mục
-                var topFolders = await graphService.GetChildFoldersAsync(accessToken, driveId, rootFolderId);
-                int totalMappedFolders = 0;
-
-                foreach (var folder in topFolders)
-                {
-                    if (folder.Name.Trim().StartsWith("năm ", StringComparison.OrdinalIgnoreCase))
-                    {
-                        try
-                        {
-                            var subFolders = await graphService.GetChildFoldersAsync(accessToken, driveId, folder.Id);
-                            totalMappedFolders += subFolders.Count;
-                        }
-                        catch (Exception ex)
-                        {
-                            System.Diagnostics.Debug.WriteLine($"[SettingsPage] Không thể quét thư mục con của {folder.Name}: {ex.Message}");
-                        }
-                    }
-                    else
-                    {
-                        totalMappedFolders++;
-                    }
-                }
-
-                // Mở khóa UI
-                SetControlsEnabledState(true);
-
-                // Thông báo thành công
-                await ShowMessageDialog("Kết nối thành công ✅", 
-                    $"Đã đăng nhập tài khoản và truy cập OneDrive thành công!\n" +
-                    $"Tổng cộng quét được {totalMappedFolders} thư mục hồ sơ từ Cloud.");
-            }
-            catch (Exception ex)
-            {
-                // Mở khóa UI
-                SetControlsEnabledState(true);
-
-                // Thông báo thất bại với chi tiết lỗi trực quan
-                string errorMsg = ex.Message;
-                if (errorMsg.Contains("403") || errorMsg.Contains("AccessDenied") || errorMsg.Contains("Authorization_RequestDenied"))
-                {
-                    errorMsg += "\n👉 Gợi ý: Tài khoản đăng nhập của bác có thể chưa có quyền truy cập vào Drive ID hoặc Root Folder ID này. Bác hãy kiểm tra lại phân quyền chia sẻ thư mục trên OneDrive.";
-                }
-                else if (errorMsg.Contains("404") || errorMsg.Contains("itemNotFound"))
-                {
-                    errorMsg += "\n👉 Gợi ý: Hãy chắc chắn Drive ID và Root Folder ID là chính xác.";
-                }
-                else if (errorMsg.Contains("90002") || errorMsg.Contains("AADSTS90002"))
-                {
-                    errorMsg += "\n👉 Gợi ý: Kiểm tra lại Tenant ID.";
-                }
-                else if (errorMsg.Contains("700016") || errorMsg.Contains("AADSTS700016"))
-                {
-                    errorMsg += "\n👉 Gợi ý: Hãy chắc chắn Client ID (Application ID) của bác là chính xác.";
-                }
-
-                await ShowMessageDialog("Đăng nhập thất bại ❌", $"Lỗi chi tiết:\n{errorMsg}");
-            }
+            int folderCount = Directory.GetDirectories(localPath).Length;
+            await ShowMessageDialog("Kiểm tra thành công ✅",
+                $"Thư mục OneDrive local hợp lệ.\nĐường dẫn: {localPath}\nTổng cộng: {folderCount} thư mục.");
         }
 
         /// <summary>

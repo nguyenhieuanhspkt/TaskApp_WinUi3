@@ -333,174 +333,9 @@ namespace TaskApp_WinUI3.Services
             return oneDriveRoot;
         }
 
-        /// <summary>
-        /// Tạo và bảo mật thư mục trên Cloud (OneDrive).
-        /// Thực hiện: Tạo -> Gửi invite để ngắt thừa kế -> Lấy danh sách quyền -> Xóa quyền của user không liên quan.
-        /// </summary>
-        public async Task<bool> CreateAndSecureFolderAsync(string folderName, int year)
-        {
-            try
-            {
-                var (admin, user) = SettingsService.LoadSettings();
-                string tenantId = admin.TenantId;
-                string clientId = admin.ClientId;
-                string driveId = admin.DriveId;
-                string rootFolderId = admin.RootFolderId;
-                string userEmail = user.UserEmail;
-
-                if (string.IsNullOrEmpty(clientId) || string.IsNullOrEmpty(driveId) || string.IsNullOrEmpty(rootFolderId))
-                {
-                    System.Diagnostics.Debug.WriteLine("[ApiService] Cấu hình OneDrive Cloud chưa đầy đủ. Không thể tạo thư mục.");
-                    return false;
-                }
-
-                var graphService = new GraphApiService();
-                // Ưu tiên dùng Admin token để tạo folder (proxy pattern)
-                string? accessToken = await graphService.GetAdminAccessTokenSilentAsync(tenantId, clientId);
-                if (string.IsNullOrEmpty(accessToken))
-                {
-                    accessToken = await graphService.GetAccessTokenSilentAsync(tenantId, clientId);
-                }
-                if (string.IsNullOrEmpty(accessToken))
-                {
-                    System.Diagnostics.Debug.WriteLine("[ApiService] Lấy token silent thất bại khi tạo thư mục.");
-                    return false;
-                }
-
-                // 1. Tìm ID của thư mục Năm {year}
-                string? yearFolderId = await graphService.GetYearFolderIdAsync(accessToken, driveId, rootFolderId, year);
-                if (string.IsNullOrEmpty(yearFolderId))
-                {
-                    System.Diagnostics.Debug.WriteLine($"[ApiService] Không tìm thấy thư mục Năm {year} trên OneDrive. Tiến hành tự động tạo mới...");
-                    yearFolderId = await graphService.CreateCloudFolderAsync(accessToken, driveId, rootFolderId, $"Năm {year}");
-                    if (string.IsNullOrEmpty(yearFolderId))
-                    {
-                        System.Diagnostics.Debug.WriteLine($"[ApiService] Lỗi tự động tạo thư mục Năm {year} trên OneDrive.");
-                        return false;
-                    }
-                }
-
-                // 2. Tạo thư mục công việc mới
-                string? folderItemId = await graphService.CreateCloudFolderAsync(accessToken, driveId, yearFolderId, folderName);
-                if (string.IsNullOrEmpty(folderItemId))
-                {
-                    System.Diagnostics.Debug.WriteLine($"[ApiService] Không tạo được thư mục {folderName} dưới thư mục Năm {year}.");
-                    return false;
-                }
-
-                // 3. Phân giải email Admin/Trưởng phòng từ Drive/Folder Owner
-                string? ownerEmail = await graphService.GetFolderOwnerEmailAsync(accessToken, driveId, rootFolderId);
-                if (string.IsNullOrEmpty(ownerEmail))
-                {
-                    ownerEmail = await graphService.GetDriveOwnerEmailAsync(accessToken, driveId);
-                }
-                System.Diagnostics.Debug.WriteLine($"[ApiService] Admin/Owner email được xác định: {ownerEmail}");
-
-                // 4. Mời người tạo (Creator) và Admin/Owner explicitly với quyền write để phá vỡ tính kế thừa (Break Inheritance)
-                if (!string.IsNullOrEmpty(userEmail))
-                {
-                    System.Diagnostics.Debug.WriteLine($"[ApiService] Mời Creator: {userEmail} với quyền ghi.");
-                    await graphService.InviteUserToFolderAsync(accessToken, driveId, folderItemId, userEmail, "write");
-                }
-
-                if (!string.IsNullOrEmpty(ownerEmail) && !string.Equals(ownerEmail, userEmail, StringComparison.OrdinalIgnoreCase))
-                {
-                    System.Diagnostics.Debug.WriteLine($"[ApiService] Mời Admin/Owner: {ownerEmail} với quyền ghi.");
-                    await graphService.InviteUserToFolderAsync(accessToken, driveId, folderItemId, ownerEmail, "write");
-                }
-
-                // 5. Quét danh sách quyền hiện tại của thư mục và thu hồi quyền của các specialists khác
-                var perms = await graphService.GetFolderPermissionsAsync(accessToken, driveId, folderItemId);
-                foreach (var perm in perms)
-                {
-                    string permId = perm.Key;
-                    string email = perm.Value;
-                    if (!string.IsNullOrEmpty(email))
-                    {
-                        bool isCreator = !string.IsNullOrEmpty(userEmail) && string.Equals(email, userEmail, StringComparison.OrdinalIgnoreCase);
-                        bool isAdmin = !string.IsNullOrEmpty(ownerEmail) && string.Equals(email, ownerEmail, StringComparison.OrdinalIgnoreCase);
-
-                        if (!isCreator && !isAdmin)
-                        {
-                            System.Diagnostics.Debug.WriteLine($"[ApiService] Tiến hành thu hồi quyền của user không liên quan: {email} (Perm ID: {permId})");
-                            await graphService.DeleteFolderPermissionAsync(accessToken, driveId, folderItemId, permId);
-                        }
-                    }
-                }
-
-                return true;
-            }
-            catch (Exception ex)
-            {
-                System.Diagnostics.Debug.WriteLine($"[ApiService] Ngoại lệ khi tạo và bảo mật thư mục: {ex.Message}");
-                return false;
-            }
-        }
-
-        /// <summary>
-        /// Đổi tên thư mục trên Cloud thêm hậu tố '_đã xóa' khi xóa hồ sơ.
-        /// </summary>
-        public async Task<bool> RenameFolderOnDeleteAsync(string folderName, int year)
-        {
-            try
-            {
-                var (admin, _) = SettingsService.LoadSettings();
-                string tenantId = admin.TenantId;
-                string clientId = admin.ClientId;
-                string driveId = admin.DriveId;
-                string rootFolderId = admin.RootFolderId;
-
-                if (string.IsNullOrEmpty(clientId) || string.IsNullOrEmpty(driveId) || string.IsNullOrEmpty(rootFolderId))
-                {
-                    System.Diagnostics.Debug.WriteLine("[ApiService] Cấu hình OneDrive Cloud chưa đầy đủ. Không thể đổi tên thư mục.");
-                    return false;
-                }
-
-                var graphService = new GraphApiService();
-                string? accessToken = await graphService.GetAdminAccessTokenSilentAsync(tenantId, clientId);
-                if (string.IsNullOrEmpty(accessToken))
-                {
-                    accessToken = await graphService.GetAccessTokenSilentAsync(tenantId, clientId);
-                }
-                if (string.IsNullOrEmpty(accessToken))
-                {
-                    System.Diagnostics.Debug.WriteLine("[ApiService] Lấy token silent thất bại khi đổi tên thư mục.");
-                    return false;
-                }
-
-                // 1. Tìm ID thư mục Năm {year}
-                string? yearFolderId = await graphService.GetYearFolderIdAsync(accessToken, driveId, rootFolderId, year);
-                if (string.IsNullOrEmpty(yearFolderId))
-                {
-                    System.Diagnostics.Debug.WriteLine($"[ApiService] Không tìm thấy thư mục Năm {year} để tìm đổi tên thư mục con.");
-                    return false;
-                }
-
-                // 2. Tìm ID của thư mục con cần đổi tên
-                string? folderItemId = await graphService.FindFolderIdByNameAsync(accessToken, driveId, yearFolderId, folderName);
-                if (string.IsNullOrEmpty(folderItemId))
-                {
-                    System.Diagnostics.Debug.WriteLine($"[ApiService] Không tìm thấy thư mục con '{folderName}' dưới Năm {year} để đổi tên.");
-                    return false;
-                }
-
-                // 3. Đổi tên thư mục sang có hậu tố '_đã xóa'
-                string suffix = "_đã xóa";
-                if (folderName.EndsWith(suffix, StringComparison.OrdinalIgnoreCase))
-                {
-                    return true; // Đã đổi tên trước đó
-                }
-
-                string newName = folderName + suffix;
-                System.Diagnostics.Debug.WriteLine($"[ApiService] Đổi tên thư mục '{folderName}' sang '{newName}'...");
-                return await graphService.RenameCloudFolderAsync(accessToken, driveId, folderItemId, newName);
-            }
-            catch (Exception ex)
-            {
-                System.Diagnostics.Debug.WriteLine($"[ApiService] Ngoại lệ khi đổi tên thư mục khi xóa: {ex.Message}");
-                return false;
-            }
-        }
+        // ──────────────────────────────────────────────
+        // Cloud operations (đã bỏ — app chỉ dùng local, OneDrive tự sync)
+        // ──────────────────────────────────────────────
 
         // ──────────────────────────────────────────────
         // Folder operations (physical OneDrive folders)
@@ -524,29 +359,11 @@ namespace TaskApp_WinUI3.Services
         }
 
         /// <summary>
-        /// Quét tên folder trên Cloud (Graph API) để tìm ID lớn nhất hiện có.
-        /// Fallback về local nếu không có token.
+        /// Quét tên folder local để tìm ID lớn nhất hiện có.
         /// </summary>
-        public async Task<int> GetMaxPhysicalIdAsync(int year)
+        public int GetMaxPhysicalIdAsync(int year)
         {
-            var (admin, _) = SettingsService.LoadSettings();
-            if (string.IsNullOrEmpty(admin.ClientId) || string.IsNullOrEmpty(admin.DriveId) || string.IsNullOrEmpty(admin.RootFolderId))
-                return GetMaxPhysicalIdLocal(year);
-
-            var graphService = new GraphApiService();
-            string? token = await graphService.GetAccessTokenSilentAsync(admin.TenantId, admin.ClientId);
-            if (string.IsNullOrEmpty(token))
-                return GetMaxPhysicalIdLocal(year);
-
-            try
-            {
-                return await graphService.GetMaxPhysicalIdCloudAsync(token, admin.DriveId, admin.RootFolderId, year);
-            }
-            catch (Exception ex)
-            {
-                System.Diagnostics.Debug.WriteLine($"[ApiService] Graph API GetMaxPhysicalId thất bại: {ex.Message}, fallback local");
-                return GetMaxPhysicalIdLocal(year);
-            }
+            return GetMaxPhysicalIdLocal(year);
         }
 
         /// <summary>
