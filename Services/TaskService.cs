@@ -139,7 +139,8 @@ namespace TaskApp_WinUI3.Services
 
         public async Task<(bool Success, TaskItem? Task, string Error)> CreateTaskAsync(
             string title, string category, string groupId,
-            string startDate, string dueDate, string deadline)
+            string startDate, string dueDate, string deadline,
+            string? targetUser = null)
         {
             title = title.Trim();
             if (string.IsNullOrEmpty(title))
@@ -148,6 +149,8 @@ namespace TaskApp_WinUI3.Services
             groupId = SanitizeGroupId(groupId);
             if ((category == "dau_thau" || category == "tham_tra") && string.IsNullOrEmpty(groupId))
                 return (false, null, "Loại hồ sơ này bắt buộc nhập Mã nhóm.");
+
+            bool isPrivate = !string.IsNullOrEmpty(targetUser);
 
             string? reused = _apiService.ClaimDeletedFolder(CurrentYear);
             string folderName;
@@ -163,6 +166,22 @@ namespace TaskApp_WinUI3.Services
             {
                 taskId = await _apiService.GetMaxPhysicalIdAsync(CurrentYear) + 1;
                 folderName = $"Thẩm định {taskId}_{CurrentUser}";
+            }
+
+            if (isPrivate)
+            {
+                var (_, userSettings) = SettingsService.LoadSettings();
+                string? privateRoot = userSettings.PrivateRootPath;
+                string? privateName = ConfigLoader.GetPrivateNameForUser(targetUser!);
+                if (string.IsNullOrEmpty(privateRoot) || string.IsNullOrEmpty(privateName))
+                {
+                    return (false, null, "Chưa cấu hình thư mục hồ sơ mật.");
+                }
+                string customRoot = System.IO.Path.Combine(privateRoot, $"Năm {CurrentYear}", privateName);
+                _apiService.CreateTaskFolder(folderName, CurrentYear, customRoot);
+            }
+            else
+            {
                 _apiService.CreateTaskFolder(folderName, CurrentYear);
             }
 
@@ -180,7 +199,8 @@ namespace TaskApp_WinUI3.Services
                 DueDate = dueDate,
                 Deadline = deadline,
                 History = [$"{DateTime.Now:dd/MM HH:mm}: Tạo mới"],
-                IsPrivate = true,
+                IsPrivate = isPrivate,
+                TargetUser = targetUser ?? "",
                 CreatedAt = DateTime.Now.ToString("dd/MM/yyyy HH:mm"),
             };
 
@@ -189,8 +209,16 @@ namespace TaskApp_WinUI3.Services
                 return (false, null, "Lỗi lưu dữ liệu.");
 
             _apiService.InvalidateCache();
-            await _apiService.CreateAndSecureFolderAsync(folderName, CurrentYear);
-            await RestrictFolderPermissionsAsync(task);
+
+            if (isPrivate)
+            {
+                System.Diagnostics.Debug.WriteLine($"[TaskService] Đã tạo private task cho {targetUser} trên private root. Cloud Graph API được bỏ qua.");
+            }
+            else
+            {
+                await _apiService.CreateAndSecureFolderAsync(folderName, CurrentYear);
+                await RestrictFolderPermissionsAsync(task);
+            }
 
             return (true, task, string.Empty);
         }

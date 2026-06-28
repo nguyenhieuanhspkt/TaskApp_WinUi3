@@ -16,6 +16,7 @@ namespace TaskApp_WinUI3.Helpers
         public string ClientId { get; set; } = string.Empty;
         public Dictionary<string, string> UserPaths { get; set; } = new(StringComparer.OrdinalIgnoreCase);
         public Dictionary<string, string> UserEmails { get; set; } = new(StringComparer.OrdinalIgnoreCase);
+        public Dictionary<string, string> UserPrivateNames { get; set; } = new(StringComparer.OrdinalIgnoreCase);
     }
 
     public static class ConfigLoader
@@ -31,6 +32,7 @@ namespace TaskApp_WinUI3.Helpers
         // 3. Cache đường dẫn để tối ưu tốc độ
         private static Dictionary<string, string> _cachedPaths = new(StringComparer.OrdinalIgnoreCase);
         private static Dictionary<string, string> _cachedEmails = new(StringComparer.OrdinalIgnoreCase);
+        private static Dictionary<string, string> _cachedPrivateNames = new(StringComparer.OrdinalIgnoreCase);
 
         // Kiểm tra tiến trình OneDrive
         public static bool IsOneDriveRunning()
@@ -95,6 +97,10 @@ namespace TaskApp_WinUI3.Helpers
                     {
                         _cachedEmails = config.UserEmails;
                     }
+                    if (config.UserPrivateNames != null)
+                    {
+                        _cachedPrivateNames = config.UserPrivateNames;
+                    }
                 }
                 Debug.WriteLine($"[INFO] Load cấu hình thành công với {_cachedPaths.Count} user và {_cachedEmails.Count} email. Folder URL: {SharedFolderUrl}");
             }
@@ -135,6 +141,14 @@ namespace TaskApp_WinUI3.Helpers
             if (string.IsNullOrEmpty(username)) return null;
             _cachedEmails.TryGetValue(username, out string? email);
             return email;
+        }
+
+        // 8. Lấy Private Folder Name cho một User cụ thể (VD: "Kietnht" → "Kiệt")
+        public static string? GetPrivateNameForUser(string username)
+        {
+            if (string.IsNullOrEmpty(username)) return null;
+            _cachedPrivateNames.TryGetValue(username, out string? name);
+            return name;
         }
     }
 }

@@ -300,7 +300,7 @@ namespace TaskApp_WinUI3.Services
                     Encoder = System.Text.Encodings.Web.JavaScriptEncoder.UnsafeRelaxedJsonEscaping // Tiếng Việt có dấu chuẩn Json không bị escape
                 };
                 string jsonString = JsonSerializer.Serialize(tasksOfYear, options);
-                await File.WriteAllTextAsync(jsonPath, jsonString, System.Text.Encoding.UTF8);
+                await File.WriteAllTextAsync(jsonPath, jsonString, new System.Text.UTF8Encoding(encoderShouldEmitUTF8Identifier: false));
                 return true;
             }
             catch (Exception ex)
@@ -508,13 +508,16 @@ namespace TaskApp_WinUI3.Services
 
         /// <summary>
         /// Tạo thư mục vật lý cho task mới. Trả về đường dẫn đầy đủ.
+        /// customRoot: đường dẫn đầy đủ (đã bao gồm Năm {year} và private name) — dùng cho private task.
         /// </summary>
-        public string CreateTaskFolder(string folderName, int year)
+        public string CreateTaskFolder(string folderName, int year, string? customRoot = null)
         {
-            string? root = GetOneDriveRootPath();
+            string? root = customRoot ?? GetOneDriveRootPath();
             if (string.IsNullOrEmpty(root)) return string.Empty;
 
-            string path = Path.Combine(root, $"Năm {year}", folderName);
+            string path = customRoot != null
+                ? Path.Combine(customRoot, folderName)
+                : Path.Combine(root, $"Năm {year}", folderName);
             Directory.CreateDirectory(path);
             System.Diagnostics.Debug.WriteLine($"[ApiService] Đã tạo thư mục: {path}");
             return path;

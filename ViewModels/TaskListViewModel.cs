@@ -85,12 +85,12 @@ namespace TaskApp_WinUI3.ViewModels
                 newTask.StartDate, newTask.DueDate, newTask.Deadline);
 
         public async Task<bool> CreateTaskAsync(string title, string category, string groupId,
-            string startDate, string dueDate, string deadline)
+            string startDate, string dueDate, string deadline, string? targetUser = null)
         {
             if (_taskService == null) return false;
 
             var (success, _, error) = await _taskService.CreateTaskAsync(
-                title, category, groupId, startDate, dueDate, deadline);
+                title, category, groupId, startDate, dueDate, deadline, targetUser);
 
             if (success)
             {
@@ -203,6 +203,7 @@ namespace TaskApp_WinUI3.ViewModels
         {
             var (admin, userSettings) = SettingsService.LoadSettings();
             string localRoot = userSettings.LocalRootPath;
+            string privateRoot = userSettings.PrivateRootPath;
             string userEmail = userSettings.UserEmail;
             string currentUser = ConfigLoader.CurrentUser;
 
@@ -212,6 +213,17 @@ namespace TaskApp_WinUI3.ViewModels
 
                 if (isOwner)
                 {
+                    if (task.IsPrivate && !string.IsNullOrEmpty(task.TargetUser) && !string.IsNullOrEmpty(privateRoot))
+                    {
+                        string? privateName = ConfigLoader.GetPrivateNameForUser(task.TargetUser);
+                        if (!string.IsNullOrEmpty(privateName))
+                        {
+                            task.CalculatedLocalPath = System.IO.Path.Combine(
+                                privateRoot, "Năm " + task.Year.ToString(), privateName, task.Folder);
+                            continue;
+                        }
+                    }
+
                     if (folderMappings.TryGetValue(task.Folder, out string? calculatedPath) && !string.IsNullOrEmpty(calculatedPath))
                     {
                         task.CalculatedLocalPath = calculatedPath;

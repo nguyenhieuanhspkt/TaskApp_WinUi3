@@ -68,6 +68,12 @@ namespace TaskApp_WinUI3.Views
                 UserRoleText.Text = ViewModel.IsAdmin ? "Trưởng phòng (Admin)" : "Chuyên viên";
                 UserInitialText.Text = !string.IsNullOrEmpty(currentUser) ? currentUser.Substring(0, 1).ToUpper() : "U";
 
+                // Ẩn nút tạo mới nếu là Hoangbh
+                if (string.Equals(currentUser, "Hoangbh", StringComparison.OrdinalIgnoreCase))
+                {
+                    NewTaskButton.Visibility = Visibility.Collapsed;
+                }
+
                 await ViewModel.LoadTasksAsync();
                 UpdateSystemStatusUI();
             }
@@ -103,9 +109,63 @@ namespace TaskApp_WinUI3.Views
         // Đảm bảo tên hàm khớp với XAML: Click="OnCreateNewTaskClick"
         private async void OnCreateNewTaskClick(object sender, RoutedEventArgs e)
         {
+            string currentUser = ConfigLoader.CurrentUser;
+
+            // 1. Kiểm tra / hỏi PrivateRootPath nếu chưa có
+            var (_, userSettings) = SettingsService.LoadSettings();
+            bool hasPrivatePath = !string.IsNullOrEmpty(userSettings.PrivateRootPath);
+
+            if (!hasPrivatePath)
+            {
+                var pathTextBox = new TextBox
+                {
+                    Header = "Đường dẫn thư mục hồ sơ mật",
+                    PlaceholderText = "VD: D:\\onedrive_bh\\OneDrive - EVN\\Tổ thẩm định",
+                    Text = "D:\\onedrive_bh\\OneDrive - EVN\\Tổ thẩm định",
+                    AcceptsReturn = false,
+                    Width = 400
+                };
+
+                var pathPanel = new StackPanel { Spacing = 8 };
+                pathPanel.Children.Add(new TextBlock
+                {
+                    Text = "Nhập đường dẫn thư mục gốc chứa hồ sơ mật trên OneDrive của Hoàng.\n" +
+                           "Có thể bỏ qua nếu chưa muốn tạo hồ sơ mật.",
+                    TextWrapping = TextWrapping.Wrap
+                });
+                pathPanel.Children.Add(pathTextBox);
+
+                var pathDialog = new ContentDialog
+                {
+                    Title = "Thiết lập thư mục hồ sơ mật",
+                    PrimaryButtonText = "Lưu",
+                    CloseButtonText = "Bỏ qua",
+                    DefaultButton = ContentDialogButton.Primary,
+                    Content = pathPanel,
+                    XamlRoot = this.XamlRoot
+                };
+
+                if (await pathDialog.ShowAsync() == ContentDialogResult.Primary)
+                {
+                    string enteredPath = pathTextBox.Text.Trim();
+                    if (!string.IsNullOrEmpty(enteredPath))
+                    {
+                        var (admin, us) = SettingsService.LoadSettings();
+                        us.PrivateRootPath = enteredPath;
+                        SettingsService.SaveSettings(admin, us);
+                        hasPrivatePath = true;
+                    }
+                }
+            }
+
+            // 2. Tạo form nhập task
             var form = new NewTaskForm();
             form.ReceiveDateInput.Date = DateTimeOffset.Now;
             form.DeadlineInput.Date = DateTimeOffset.Now.AddDays(1);
+
+            // Bật/tắt checkbox hồ sơ mật dựa trên cấu hình
+            form.PrivateCheck.IsEnabled = hasPrivatePath;
+            form.PrivateCheck.IsChecked = hasPrivatePath;
 
             ContentDialog dialog = new()
             {
@@ -134,13 +194,17 @@ namespace TaskApp_WinUI3.Views
                     string category = MapCategoryFromUI(form.CategoryInput);
                     string groupId = form.GroupCodeInput.Text?.Trim() ?? string.Empty;
 
+                    bool isPrivate = form.PrivateCheck.IsChecked == true && form.PrivateCheck.IsEnabled;
+                    string? targetUser = isPrivate ? currentUser : null;
+
                     bool success = await ViewModel.CreateTaskAsync(
                         form.TitleInput.Text.Trim(),
                         category,
                         groupId,
                         receiveDate.ToString("dd/MM/yyyy"),
                         dueDate.ToString("dd/MM/yyyy"),
-                        deadline.ToString("dd/MM/yyyy"));
+                        deadline.ToString("dd/MM/yyyy"),
+                        targetUser);
 
                     if (!success)
                     {

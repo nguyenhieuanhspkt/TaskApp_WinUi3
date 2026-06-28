@@ -23,6 +23,7 @@ namespace TaskApp_WinUI3.Services
     {
         public string UserEmail { get; set; } = string.Empty;
         public string LocalRootPath { get; set; } = string.Empty;
+        public string PrivateRootPath { get; set; } = string.Empty;
     }
 
     public static class SettingsService
@@ -43,6 +44,7 @@ namespace TaskApp_WinUI3.Services
         private const string KeyListName = "ListName";
         private const string KeyUserEmail = "UserEmail";
         private const string KeyLocalRootPath = "LocalRootPath";
+        private const string KeyPrivateRootPath = "PrivateRootPath";
         private const string KeyTokenCache = "TokenCache";
         private const string KeyTokenExpiry = "TokenExpiry";
         private const string KeyAdminTokenCache = "AdminTokenCache";
@@ -150,6 +152,7 @@ namespace TaskApp_WinUI3.Services
             SetSettingString(KeyListName, admin.ListName);
             SetSettingString(KeyUserEmail, user.UserEmail);
             SetSettingString(KeyLocalRootPath, user.LocalRootPath);
+            SetSettingString(KeyPrivateRootPath, user.PrivateRootPath);
         }
 
         /// <summary>
@@ -173,7 +176,8 @@ namespace TaskApp_WinUI3.Services
             var user = new UserSettings
             {
                 UserEmail = GetSettingString(KeyUserEmail),
-                LocalRootPath = GetSettingString(KeyLocalRootPath)
+                LocalRootPath = GetSettingString(KeyLocalRootPath),
+                PrivateRootPath = GetSettingString(KeyPrivateRootPath)
             };
 
             return (admin, user);

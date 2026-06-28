@@ -57,6 +57,9 @@ namespace TaskApp_WinUI3.Models
         [JsonPropertyName("shared_with")]
         public List<string> SharedWith { get; set; } = [];
 
+        [JsonPropertyName("target_user")]
+        public string TargetUser { get; set; } = string.Empty;
+
         [JsonPropertyName("history")]
         public List<string> History { get; set; } = [];
 
@@ -68,6 +71,10 @@ namespace TaskApp_WinUI3.Models
 
         [JsonIgnore]
         public string SharePointItemId { get; set; } = string.Empty;
+
+        [JsonIgnore]
+        public Microsoft.UI.Xaml.Visibility PrivateBadgeVisibility =>
+            IsPrivate ? Microsoft.UI.Xaml.Visibility.Visible : Microsoft.UI.Xaml.Visibility.Collapsed;
 
         [JsonIgnore]
         public string StatusText => Status switch
@@ -98,6 +105,7 @@ namespace TaskApp_WinUI3.Models
                 CreatedAt = data.GetValueOrDefault("created_at", "") as string ?? "",
                 EditedAt = data.GetValueOrDefault("edited_at", "") as string ?? "",
                 IsPrivate = Convert.ToBoolean(data.GetValueOrDefault("is_private", true)),
+                TargetUser = data.GetValueOrDefault("target_user", "") as string ?? "",
                 SharedWith = data.GetValueOrDefault("shared_with", new List<string>()) as List<string> ?? [],
                 History = data.GetValueOrDefault("history", new List<string>()) as List<string> ?? [],
                 FinalReport = data.GetValueOrDefault("final_report", new Dictionary<string, string>()) as Dictionary<string, string> ?? []

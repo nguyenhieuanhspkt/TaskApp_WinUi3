@@ -8,6 +8,9 @@
     mc:Ignorable="d">
 
     <StackPanel Spacing="12" MinWidth="400">
+        <CheckBox x:Name="PrivateCheck" x:FieldModifier="public" Content="☼ Hồ sơ mật (lưu trên OneDrive của Hoàng)"
+                  IsEnabled="False" IsChecked="True" />
+
         <TextBox x:Name="TitleInput" x:FieldModifier="public" Header="Tên task mới" PlaceholderText="Nhập tên dự án..." />
 
         <ComboBox x:Name="CategoryInput" x:FieldModifier="public" Header="Loại Task" HorizontalAlignment="Stretch" SelectedIndex="0">

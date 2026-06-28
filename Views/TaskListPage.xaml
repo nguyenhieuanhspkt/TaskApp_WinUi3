@@ -466,6 +466,8 @@
                                         <StackPanel Spacing="8">
                                             <StackPanel Orientation="Horizontal" Spacing="8">
                                                 <TextBlock Text="{x:Bind Category}" FontSize="11" FontWeight="SemiBold" Foreground="#1D4ED8"/>
+                                                <TextBlock Text="🔒 Mật" FontSize="11" FontWeight="Bold" Foreground="Goldenrod"
+                                                           Visibility="{x:Bind PrivateBadgeVisibility}" />
                                                 <TextBlock Text="{x:Bind GroupId}" Foreground="#666666" VerticalAlignment="Center"/>
                                             </StackPanel>
                                             <TextBlock Text="{x:Bind Title}" FontSize="16" FontWeight="SemiBold" TextWrapping="Wrap"/>

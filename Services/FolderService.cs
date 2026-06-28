@@ -29,18 +29,33 @@ namespace TaskApp_WinUI3.Services
             // 2. Lấy cấu hình và kết hợp đường dẫn
             string fullPath = string.Empty;
 
-            // Ưu tiên 1: Lấy trực tiếp từ thuộc tính CalculatedLocalPath của TaskItem
-            if (!string.IsNullOrEmpty(selectedTask.CalculatedLocalPath))
+            // Ưu tiên 1: Nếu là private task, resolve từ PrivateRootPath
+            if (selectedTask.IsPrivate && !string.IsNullOrEmpty(selectedTask.TargetUser))
+            {
+                var (_, userSettings) = SettingsService.LoadSettings();
+                string? privateRoot = userSettings.PrivateRootPath;
+                string? privateName = ConfigLoader.GetPrivateNameForUser(selectedTask.TargetUser);
+                if (!string.IsNullOrEmpty(privateRoot) && !string.IsNullOrEmpty(privateName))
+                {
+                    fullPath = Path.Combine(privateRoot,
+                        "Năm " + selectedTask.Year.ToString(),
+                        privateName,
+                        selectedTask.Folder.TrimStart('\\', '/'));
+                }
+            }
+
+            // Ưu tiên 2: Lấy trực tiếp từ thuộc tính CalculatedLocalPath của TaskItem
+            if (string.IsNullOrEmpty(fullPath) && !string.IsNullOrEmpty(selectedTask.CalculatedLocalPath))
             {
                 fullPath = selectedTask.CalculatedLocalPath;
             }
-            // Ưu tiên 2: Truy vấn từ SettingsService theo tên Folder
-            else
+            // Ưu tiên 3: Truy vấn từ SettingsService theo tên Folder
+            if (string.IsNullOrEmpty(fullPath))
             {
                 fullPath = SettingsService.GetCalculatedPath(selectedTask.Folder);
             }
 
-            // Ưu tiên 3 (Dự phòng): Nếu cả hai đều trống thì fallback về cơ chế cũ dùng ConfigLoader
+            // Ưu tiên 4 (Dự phòng): Nếu cả hai đều trống thì fallback về cơ chế cũ dùng ConfigLoader
             if (string.IsNullOrEmpty(fullPath))
             {
                 string? oneDriveRoot = ConfigLoader.GetPathForCurrentUser();
