@@ -152,7 +152,7 @@ namespace TaskApp_WinUI3.Services
 
             bool isPrivate = !string.IsNullOrEmpty(targetUser);
 
-            string? reused = _apiService.ClaimDeletedFolder(CurrentYear);
+            string? reused = isPrivate ? null : _apiService.ClaimDeletedFolder(CurrentYear);
             string folderName;
             int taskId;
 

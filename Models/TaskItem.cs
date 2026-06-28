@@ -74,7 +74,7 @@ namespace TaskApp_WinUI3.Models
 
         [JsonIgnore]
         public Microsoft.UI.Xaml.Visibility PrivateBadgeVisibility =>
-            IsPrivate ? Microsoft.UI.Xaml.Visibility.Visible : Microsoft.UI.Xaml.Visibility.Collapsed;
+            IsPrivate && !string.IsNullOrEmpty(TargetUser) ? Microsoft.UI.Xaml.Visibility.Visible : Microsoft.UI.Xaml.Visibility.Collapsed;
 
         [JsonIgnore]
         public string StatusText => Status switch
