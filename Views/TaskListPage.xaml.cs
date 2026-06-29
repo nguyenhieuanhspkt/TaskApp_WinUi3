@@ -91,6 +91,8 @@ namespace TaskApp_WinUI3.Views
         {
             base.OnNavigatedFrom(e);
             ViewModel.StopAutoRefresh();
+            _lanService?.Stop();
+            _isInitialized = false;
         }
 
         private void RefreshKpiAndFooter()

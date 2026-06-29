@@ -48,8 +48,21 @@
                                 <TextBlock Text="Thông tin kết nối Microsoft Graph API" FontSize="16" FontWeight="SemiBold" Foreground="#333333"/>
                                 
                                 <StackPanel Spacing="6">
-                                    <TextBlock Text="Đường dẫn OneDrive Web (URL chia sẻ thư mục Tổ Thẩm định)" FontSize="12" Foreground="#666666"/>
-                                    <TextBox x:Name="FolderUrlTextBox" PlaceholderText="Dán liên kết (URL) chia sẻ hoặc xem online của thư mục Tổ Thẩm định..."/>
+                                    <TextBlock FontSize="12" Foreground="#666666">
+                                        <Run Text="URL OneDrive chia sẻ (của Hiếu - task thường)"/>
+                                        <Run Text="💡 chỉ cần nhập 1 lần, app tự ghi nhớ" FontSize="10" Foreground="#0078D4"/>
+                                    </TextBlock>
+                                    <TextBox x:Name="FolderUrlTextBox" PlaceholderText="Dán URL OneDrive của Hiếu..."/>
+                                </StackPanel>
+
+                                <StackPanel Spacing="6">
+                                    <TextBlock FontSize="12" Foreground="#666666">
+                                        <Run Text="URL OneDrive chia sẻ (của Hoàng - task mật)"/>
+                                        <Run Text="💡 chỉ cần nhập 1 lần, app tự ghi nhớ" FontSize="10" Foreground="#0078D4"/>
+                                    </TextBlock>
+                                    <TextBox x:Name="PrivateFolderUrlTextBox" PlaceholderText="Dán URL OneDrive của Hoàng..."/>
+                                    <TextBlock FontSize="11" Foreground="#888888" TextWrapping="Wrap"
+                                               Text="Đây là URL folder chung của Hoàng. Mỗi user sẽ có 1 folder riêng trong folder này (VD: .../Năm 2026/kietnht, .../Năm 2026/Chinvn)"/>
                                 </StackPanel>
 
                                 <!-- Cấu hình nâng cao -->
@@ -63,16 +76,6 @@
                                         <StackPanel Spacing="6">
                                             <TextBlock Text="Tenant ID (Mã định danh hệ thống)" FontSize="12" Foreground="#666666"/>
                                             <TextBox x:Name="TenantIdTextBox" PlaceholderText="Bỏ trống nếu dùng mặc định/Biến môi trường..."/>
-                                        </StackPanel>
-
-                                        <StackPanel Spacing="6">
-                                            <TextBlock Text="OneDrive/SharePoint Drive ID" FontSize="12" Foreground="#666666"/>
-                                            <TextBox x:Name="DriveIdTextBox" PlaceholderText="Tự động phân giải từ URL..."/>
-                                        </StackPanel>
-
-                                        <StackPanel Spacing="6">
-                                            <TextBlock Text="Root Folder ID (Thư mục gốc Tổ Thẩm định)" FontSize="12" Foreground="#666666"/>
-                                            <TextBox x:Name="RootFolderIdTextBox" PlaceholderText="Tự động phân giải từ URL..."/>
                                         </StackPanel>
 
                                         <StackPanel Spacing="6" Visibility="Collapsed">

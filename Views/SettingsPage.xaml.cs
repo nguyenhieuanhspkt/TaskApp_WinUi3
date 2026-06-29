@@ -6,6 +6,7 @@ using System.Collections.Generic;
 using System.IO;
 using System.Threading.Tasks;
 using TaskApp_WinUI3.Services;
+using TaskApp_WinUI3.Helpers;
 using TaskApp_WinUI3.Messages;
 using CommunityToolkit.Mvvm.Messaging;
 
@@ -24,25 +25,20 @@ namespace TaskApp_WinUI3.Views
             LoadSavedSettings();
         }
 
-        /// <summary>
-        /// Điền dữ liệu cấu hình đã lưu vào các trường nhập liệu
-        /// </summary>
         private void LoadSavedSettings()
         {
             try
             {
                 var (admin, user) = SettingsService.LoadSettings();
                 
-                // Nạp từ biến môi trường nếu có, nếu không lấy từ cấu hình đã lưu
                 string envTenantId = Environment.GetEnvironmentVariable("TENANT_ID") ?? string.Empty;
                 TenantIdTextBox.Text = !string.IsNullOrEmpty(envTenantId) ? envTenantId : admin.TenantId;
 
                 string envClientId = Environment.GetEnvironmentVariable("CLIENT_ID") ?? string.Empty;
                 ClientIdTextBox.Text = !string.IsNullOrEmpty(envClientId) ? envClientId : admin.ClientId;
 
-                DriveIdTextBox.Text = admin.DriveId;
-                RootFolderIdTextBox.Text = admin.RootFolderId;
                 FolderUrlTextBox.Text = admin.FolderUrl;
+                PrivateFolderUrlTextBox.Text = ConfigLoader.PrivateFolderUrl;
                 SiteIdTextBox.Text = admin.SiteId;
                 ListIdTextBox.Text = admin.ListId;
                 ListNameTextBox.Text = string.IsNullOrEmpty(admin.ListName) ? "TaskApp_Database" : admin.ListName;
@@ -124,21 +120,15 @@ namespace TaskApp_WinUI3.Views
             return hWnd;
         }
 
-        /// <summary>
-        /// Lưu cấu hình và đồng bộ danh sách thư mục từ OneDrive Cloud
-        /// </summary>
         private async void OnSaveClick(object sender, RoutedEventArgs e)
         {
-            // Lấy cấu hình cũ trước khi ghi đè để có thể cập nhật lại đường dẫn từ lịch sử và bảo toàn dữ liệu
             var (oldAdmin, oldUser) = SettingsService.LoadSettings();
             string oldLocalRoot = oldUser.LocalRootPath;
- 
-            // 1. Thu thập dữ liệu nhập
+
             string inputTenantId = TenantIdTextBox.Text.Trim();
             string inputClientId = ClientIdTextBox.Text.Trim();
-            string inputDriveId = DriveIdTextBox.Text.Trim();
-            string inputRootFolderId = RootFolderIdTextBox.Text.Trim();
             string inputFolderUrl = FolderUrlTextBox.Text.Trim();
+            string inputPrivateFolderUrl = PrivateFolderUrlTextBox.Text.Trim();
             string inputSiteId = SiteIdTextBox.Text.Trim();
             string inputListId = ListIdTextBox.Text.Trim();
             string inputListName = ListNameTextBox.Text.Trim();
@@ -147,19 +137,6 @@ namespace TaskApp_WinUI3.Views
             string inputLocalRootPath = LocalPathTextBox.Text.Trim();
             string inputPrivatePath = PrivatePathTextBox.Text.Trim();
 
-            // Xác định xem người dùng có thực sự thay đổi cấu hình Admin so với bản lưu cũ không
-            bool isAdminModified = !string.IsNullOrEmpty(inputClientId) && (
-                inputTenantId != oldAdmin.TenantId ||
-                inputClientId != oldAdmin.ClientId ||
-                inputDriveId != oldAdmin.DriveId ||
-                inputRootFolderId != oldAdmin.RootFolderId ||
-                inputFolderUrl != oldAdmin.FolderUrl ||
-                inputSiteId != oldAdmin.SiteId ||
-                inputListId != oldAdmin.ListId ||
-                inputListName != oldAdmin.ListName
-            );
-
-            // Gộp cấu hình: Nếu để trống ô nhập trên giao diện thì lấy từ Env Var hoặc mặc định Tenant ID của tổ chức
             string envTenantId = Environment.GetEnvironmentVariable("TENANT_ID") ?? string.Empty;
             string tenantId = string.IsNullOrEmpty(inputTenantId)
                 ? (!string.IsNullOrEmpty(envTenantId) ? envTenantId : (!string.IsNullOrEmpty(oldAdmin.TenantId) ? oldAdmin.TenantId : SettingsService.DefaultTenantId))
@@ -170,8 +147,6 @@ namespace TaskApp_WinUI3.Views
                 ? (!string.IsNullOrEmpty(envClientId) ? envClientId : (!string.IsNullOrEmpty(oldAdmin.ClientId) ? oldAdmin.ClientId : SettingsService.DefaultClientId))
                 : inputClientId;
 
-            string driveId = string.IsNullOrEmpty(inputDriveId) ? oldAdmin.DriveId : inputDriveId;
-            string rootFolderId = string.IsNullOrEmpty(inputRootFolderId) ? oldAdmin.RootFolderId : inputRootFolderId;
             string folderUrl = string.IsNullOrEmpty(inputFolderUrl) ? oldAdmin.FolderUrl : inputFolderUrl;
             string siteId = string.IsNullOrEmpty(inputSiteId) ? oldAdmin.SiteId : inputSiteId;
             string listId = string.IsNullOrEmpty(inputListId) ? oldAdmin.ListId : inputListId;
@@ -180,32 +155,26 @@ namespace TaskApp_WinUI3.Views
             string userEmail = string.IsNullOrEmpty(inputUserEmail) ? oldUser.UserEmail : inputUserEmail;
             string localRootPath = string.IsNullOrEmpty(inputLocalRootPath) ? oldUser.LocalRootPath : inputLocalRootPath;
 
-            // Kiểm tra xem có cấu hình Admin và cấu hình User hay không
-            bool hasAdminConfig = !string.IsNullOrEmpty(tenantId) && !string.IsNullOrEmpty(clientId) &&
-                                  ((!string.IsNullOrEmpty(driveId) && !string.IsNullOrEmpty(rootFolderId)) || !string.IsNullOrEmpty(folderUrl));
-
+            bool hasAdminConfig = !string.IsNullOrEmpty(tenantId) && !string.IsNullOrEmpty(clientId);
             bool hasUserConfig = !string.IsNullOrEmpty(userEmail) && !string.IsNullOrEmpty(localRootPath);
 
-            // Báo lỗi nếu không điền bất cứ tab nào
             if (!hasAdminConfig && !hasUserConfig)
             {
-                await ShowMessageDialog("Thông báo", "Vui lòng nhập cấu hình Admin (Client ID & Folder URL/thủ công) hoặc cấu hình User để thực hiện lưu.");
+                await ShowMessageDialog("Thông báo", "Vui lòng nhập cấu hình Admin hoặc User để thực hiện lưu.");
                 return;
             }
 
-            // 2. Kích hoạt trạng thái loading (khóa UI)
             SetControlsEnabledState(false);
             ProgressText.Text = "Đang lưu cấu hình...";
 
             try
             {
-                // 3. Lưu thông số cấu hình xuống bộ nhớ cục bộ tạm thời (sẽ ghi đè DriveId/RootFolderId/SiteId/ListId sau khi phân giải nếu cần)
                 var admin = new AdminSettings
                 {
                     TenantId = tenantId,
                     ClientId = clientId,
-                    DriveId = driveId,
-                    RootFolderId = rootFolderId,
+                    DriveId = "",
+                    RootFolderId = "",
                     FolderUrl = folderUrl,
                     SiteId = siteId,
                     ListId = listId,
@@ -221,7 +190,11 @@ namespace TaskApp_WinUI3.Views
 
                 SettingsService.SaveSettings(admin, user);
 
-                // 4. Quét local folders để xây dựng mapping path
+                // Save PrivateFolderUrl to config.json
+                ConfigLoader.SetPrivateFolderUrl(inputPrivateFolderUrl);
+                ConfigLoader.SaveConfig();
+                ConfigLoader.ReloadConfig();
+
                 var folderPaths = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
                 if (!string.IsNullOrEmpty(localRootPath) && Directory.Exists(localRootPath))
                 {
@@ -240,12 +213,10 @@ namespace TaskApp_WinUI3.Views
                 SettingsService.SaveScannedFolders(folderPaths);
                 WeakReferenceMessenger.Default.Send(new FoldersUpdatedMessage(folderPaths));
 
-                // Quay về trang danh sách
                 NavigateBack();
             }
             catch (Exception ex)
             {
-                // Mở khóa UI và báo lỗi
                 SetControlsEnabledState(true);
                 await ShowMessageDialog("Lỗi đồng bộ", $"Có lỗi xảy ra: {ex.Message}");
             }
@@ -281,9 +252,8 @@ namespace TaskApp_WinUI3.Views
             NavView.IsEnabled = enabled;
             TenantIdTextBox.IsEnabled = enabled;
             ClientIdTextBox.IsEnabled = enabled;
-            DriveIdTextBox.IsEnabled = enabled;
-            RootFolderIdTextBox.IsEnabled = enabled;
             FolderUrlTextBox.IsEnabled = enabled;
+            PrivateFolderUrlTextBox.IsEnabled = enabled;
             SiteIdTextBox.IsEnabled = enabled;
             ListIdTextBox.IsEnabled = enabled;
             ListNameTextBox.IsEnabled = enabled;

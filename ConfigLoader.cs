@@ -14,9 +14,11 @@ namespace TaskApp_WinUI3.Helpers
         public string SharedFolderUrl { get; set; } = string.Empty;
         public string TenantId { get; set; } = string.Empty;
         public string ClientId { get; set; } = string.Empty;
+        public string PrivateFolderUrl { get; set; } = string.Empty;
         public Dictionary<string, string> UserPaths { get; set; } = new(StringComparer.OrdinalIgnoreCase);
         public Dictionary<string, string> UserEmails { get; set; } = new(StringComparer.OrdinalIgnoreCase);
         public Dictionary<string, string> UserPrivateNames { get; set; } = new(StringComparer.OrdinalIgnoreCase);
+        public Dictionary<string, string> UserPrivatePaths { get; set; } = new(StringComparer.OrdinalIgnoreCase);
     }
 
     public static class ConfigLoader
@@ -26,6 +28,7 @@ namespace TaskApp_WinUI3.Helpers
 
         // 2. Cấu hình MSAL/Graph API toàn cục
         public static string SharedFolderUrl { get; private set; } = string.Empty;
+        public static string PrivateFolderUrl { get; private set; } = string.Empty;
         public static string TenantId { get; private set; } = string.Empty;
         public static string ClientId { get; private set; } = string.Empty;
 
@@ -33,6 +36,9 @@ namespace TaskApp_WinUI3.Helpers
         private static Dictionary<string, string> _cachedPaths = new(StringComparer.OrdinalIgnoreCase);
         private static Dictionary<string, string> _cachedEmails = new(StringComparer.OrdinalIgnoreCase);
         private static Dictionary<string, string> _cachedPrivateNames = new(StringComparer.OrdinalIgnoreCase);
+        private static Dictionary<string, string> _cachedPrivatePaths = new(StringComparer.OrdinalIgnoreCase);
+
+        private static string? _configFilePath;
 
         // Kiểm tra tiến trình OneDrive
         public static bool IsOneDriveRunning()
@@ -68,46 +74,45 @@ namespace TaskApp_WinUI3.Helpers
                 return;
             }
 
+            _configFilePath = filePath;
+
             // 4. Đọc và phân tích file
             try
             {
-                string jsonString = File.ReadAllText(filePath);
-                var options = new JsonSerializerOptions { PropertyNameCaseInsensitive = true };
-                var config = JsonSerializer.Deserialize<ConfigData>(jsonString, options);
-
-                if (config != null)
-                {
-                    if (!string.IsNullOrEmpty(config.SharedFolderUrl))
-                    {
-                        SharedFolderUrl = config.SharedFolderUrl;
-                    }
-                    if (!string.IsNullOrEmpty(config.TenantId))
-                    {
-                        TenantId = config.TenantId;
-                    }
-                    if (!string.IsNullOrEmpty(config.ClientId))
-                    {
-                        ClientId = config.ClientId;
-                    }
-                    if (config.UserPaths != null)
-                    {
-                        _cachedPaths = config.UserPaths;
-                    }
-                    if (config.UserEmails != null)
-                    {
-                        _cachedEmails = config.UserEmails;
-                    }
-                    if (config.UserPrivateNames != null)
-                    {
-                        _cachedPrivateNames = config.UserPrivateNames;
-                    }
-                }
-                Debug.WriteLine($"[INFO] Load cấu hình thành công với {_cachedPaths.Count} user và {_cachedEmails.Count} email. Folder URL: {SharedFolderUrl}");
+                LoadFromFile(filePath);
             }
             catch (Exception ex)
             {
                 Debug.WriteLine($"[ERROR] Lỗi đọc cấu hình: {ex.Message}");
             }
+        }
+
+        private static void LoadFromFile(string filePath)
+        {
+            string jsonString = File.ReadAllText(filePath);
+            var options = new JsonSerializerOptions { PropertyNameCaseInsensitive = true };
+            var config = JsonSerializer.Deserialize<ConfigData>(jsonString, options);
+
+            if (config != null)
+            {
+                if (!string.IsNullOrEmpty(config.SharedFolderUrl))
+                    SharedFolderUrl = config.SharedFolderUrl;
+                if (!string.IsNullOrEmpty(config.PrivateFolderUrl))
+                    PrivateFolderUrl = config.PrivateFolderUrl;
+                if (!string.IsNullOrEmpty(config.TenantId))
+                    TenantId = config.TenantId;
+                if (!string.IsNullOrEmpty(config.ClientId))
+                    ClientId = config.ClientId;
+                if (config.UserPaths != null)
+                    _cachedPaths = config.UserPaths;
+                if (config.UserEmails != null)
+                    _cachedEmails = config.UserEmails;
+                if (config.UserPrivateNames != null)
+                    _cachedPrivateNames = config.UserPrivateNames;
+                if (config.UserPrivatePaths != null)
+                    _cachedPrivatePaths = config.UserPrivatePaths;
+            }
+            Debug.WriteLine($"[INFO] Load cấu hình thành công với {_cachedPaths.Count} user. Folder URL: {SharedFolderUrl}");
         }
 
         // 4. Lấy đường dẫn cho CurrentUser
@@ -151,6 +156,63 @@ namespace TaskApp_WinUI3.Helpers
             if (string.IsNullOrEmpty(username)) return null;
             _cachedPrivateNames.TryGetValue(username, out string? name);
             return name;
+        }
+
+        // 9. Lấy Private Path (relative từ drive root) cho một User
+        //     VD: "Tệp của Bùi Huy Hoàng - Tổ Thẩm định"
+        public static string? GetPrivatePathForUser(string username)
+        {
+            if (string.IsNullOrEmpty(username)) return null;
+            _cachedPrivatePaths.TryGetValue(username, out string? path);
+            return string.IsNullOrEmpty(path) ? null : path;
+        }
+
+        // 10. Lấy danh sách tất cả username
+        public static IEnumerable<string> GetAllUsernames()
+        {
+            return _cachedEmails.Keys;
+        }
+
+        public static void SetPrivateFolderUrl(string url)
+        {
+            PrivateFolderUrl = url ?? "";
+        }
+
+        public static void SaveConfig()
+        {
+            try
+            {
+                if (string.IsNullOrEmpty(_configFilePath)) return;
+
+                var config = new ConfigData
+                {
+                    SharedFolderUrl = SharedFolderUrl,
+                    PrivateFolderUrl = PrivateFolderUrl,
+                    TenantId = TenantId,
+                    ClientId = ClientId,
+                    UserPaths = new Dictionary<string, string>(_cachedPaths, StringComparer.OrdinalIgnoreCase),
+                    UserEmails = new Dictionary<string, string>(_cachedEmails, StringComparer.OrdinalIgnoreCase),
+                    UserPrivateNames = new Dictionary<string, string>(_cachedPrivateNames, StringComparer.OrdinalIgnoreCase),
+                    UserPrivatePaths = new Dictionary<string, string>(_cachedPrivatePaths, StringComparer.OrdinalIgnoreCase),
+                };
+
+                var options = new JsonSerializerOptions { WriteIndented = true };
+                string json = JsonSerializer.Serialize(config, options);
+                File.WriteAllText(_configFilePath, json);
+                Debug.WriteLine($"[INFO] Đã lưu config.json");
+            }
+            catch (Exception ex)
+            {
+                Debug.WriteLine($"[ERROR] Lỗi lưu config.json: {ex.Message}");
+            }
+        }
+
+        public static void ReloadConfig()
+        {
+            if (!string.IsNullOrEmpty(_configFilePath) && File.Exists(_configFilePath))
+            {
+                LoadFromFile(_configFilePath);
+            }
         }
     }
 }

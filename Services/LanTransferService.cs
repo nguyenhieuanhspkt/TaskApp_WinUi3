@@ -3,6 +3,7 @@ using System.Diagnostics;
 using System.IO;
 using System.Net;
 using System.Net.Sockets;
+using System.Threading;
 using System.Threading.Tasks;
 
 namespace TaskApp_WinUI3.Services
@@ -12,16 +13,17 @@ namespace TaskApp_WinUI3.Services
         private Process? _serverProcess;
         private string _rootFolder = string.Empty;
         private int _port = 3000;
+        private static readonly string[] PythonNames = { "python", "python3", "py" };
 
         public bool IsRunning => _serverProcess != null && !_serverProcess.HasExited;
         public string ServerUrl => $"http://{GetLanIp()}:{_port}";
 
-        public Task StartAsync(string rootFolder, int port = 3000)
+        public async Task StartAsync(string rootFolder, int port = 3000)
         {
             _rootFolder = rootFolder;
             _port = port;
 
-            if (IsRunning) return Task.CompletedTask;
+            if (IsRunning) return;
 
             try
             {
@@ -35,12 +37,46 @@ namespace TaskApp_WinUI3.Services
                 if (!File.Exists(scriptPath))
                 {
                     System.Diagnostics.Debug.WriteLine("[LanTransferService] Không tìm thấy transfer_server.py");
-                    return Task.CompletedTask;
+                    return;
+                }
+
+                string? pythonExe = null;
+                foreach (var name in PythonNames)
+                {
+                    try
+                    {
+                        using var test = new Process
+                        {
+                            StartInfo = new ProcessStartInfo
+                            {
+                                FileName = name,
+                                Arguments = "--version",
+                                UseShellExecute = false,
+                                CreateNoWindow = true,
+                                RedirectStandardOutput = true,
+                                RedirectStandardError = true
+                            }
+                        };
+                        test.Start();
+                        test.WaitForExit(2000);
+                        if (test.ExitCode == 0)
+                        {
+                            pythonExe = name;
+                            break;
+                        }
+                    }
+                    catch { }
+                }
+
+                if (pythonExe == null)
+                {
+                    System.Diagnostics.Debug.WriteLine("[LanTransferService] Không tìm thấy Python");
+                    return;
                 }
 
                 var psi = new ProcessStartInfo
                 {
-                    FileName = "python",
+                    FileName = pythonExe,
                     Arguments = $"\"{scriptPath}\"",
                     UseShellExecute = false,
                     CreateNoWindow = true,
@@ -49,21 +85,41 @@ namespace TaskApp_WinUI3.Services
                     Environment =
                     {
                         ["TRANSFER_ROOT"] = _rootFolder,
-                        ["TRANSFER_PORT"] = _port.ToString()
+                        ["TRANSFER_PORT"] = _port.ToString(),
+                        ["TRANSFER_YEAR"] = DateTime.Now.Year.ToString()
                     }
                 };
 
                 _serverProcess = new Process { StartInfo = psi };
                 _serverProcess.Start();
 
-                System.Diagnostics.Debug.WriteLine($"[LanTransferService] Server started on port {_port}, root: {_rootFolder}");
+                // Health-check: đợi server tối đa 5 giây
+                using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(5));
+                var healthUrl = $"http://127.0.0.1:{_port}/transfer";
+                var succeeded = false;
+                while (!cts.IsCancellationRequested && !succeeded)
+                {
+                    try
+                    {
+                        using var client = new System.Net.Http.HttpClient { Timeout = TimeSpan.FromSeconds(1) };
+                        var response = await client.GetAsync(healthUrl, cts.Token);
+                        succeeded = response.IsSuccessStatusCode;
+                    }
+                    catch
+                    {
+                        await Task.Delay(200, cts.Token);
+                    }
+                }
+
+                if (succeeded)
+                    System.Diagnostics.Debug.WriteLine($"[LanTransferService] Server ready on port {_port}, root: {_rootFolder}");
+                else
+                    System.Diagnostics.Debug.WriteLine($"[LanTransferService] Server may not be ready on port {_port}");
             }
             catch (Exception ex)
             {
                 System.Diagnostics.Debug.WriteLine($"[LanTransferService] Lỗi khởi động server: {ex.Message}");
             }
-
-            return Task.CompletedTask;
         }
 
         public void Stop()

@@ -6,8 +6,8 @@ from flask import Flask, request, jsonify, render_template_string
 import threading
 
 app = Flask(__name__)
-ROOT_FOLDER = ""   # Sẽ được gán động từ start_flask_server()
-CURRENT_YEAR = 2026  # Gán qua module-level thay vì thread attribute
+ROOT_FOLDER = ""
+CURRENT_YEAR = 0
 
 # --- File logging (để debug ngay cả khi không có terminal) ---
 _log_path = os.path.join(os.path.dirname(__file__), '..', 'flask_server.log')
@@ -477,7 +477,11 @@ if __name__ == "__main__":
     root = os.environ.get("TRANSFER_ROOT", "")
     port_str = os.environ.get("TRANSFER_PORT", "3000")
     port = int(port_str) if port_str.isdigit() else 3000
-    year = int(os.environ.get("TRANSFER_YEAR", "2026"))
+    year_str = os.environ.get("TRANSFER_YEAR", "")
+    year = int(year_str) if year_str.isdigit() else 0
+    if year == 0:
+        from datetime import date
+        year = date.today().year
     start_flask_server(root, year, port)
     print(f"[transfer_server] Started on port {port}, root: {root}")
     threading.Event().wait()  # Keep alive

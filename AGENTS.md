@@ -95,6 +95,55 @@ Context menu → ViewModel.DeleteTaskAsync
     → ApiService.DeleteTaskAsync (remove from JSON)
 ```
 
+## Lịch sử thay đổi quan trọng
+
+### 2026-06-29 — Resolve Drive ID từ URL (Graph API), bỏ Drive ID thủ công
+
+**Vấn đề:** Drive ID là GUID khó copy, user thường không biết cách lấy.
+
+**Giải pháp:**
+- Dùng `GET /sites/{host}:/{path}:/drive?$select=id` để resolve Drive ID từ URL
+- Chỉ cần copy URL từ browser (dễ, ai cũng làm được)
+- Cache `_driveIdCache` trong `GraphApiService` (tránh gọi lại mỗi lần)
+- Settings chỉ còn 2 URL: `SharedFolderUrl` (Hiếu) + `PrivateFolderUrl` (Hoàng)
+- Drive ID không còn trong config, không còn Settings UI
+
+**File thay đổi:**
+| File | Thay đổi |
+|------|----------|
+| `ConfigLoader.cs` | Thêm `PrivateFolderUrl`, bỏ `UserPrivateDriveIds`, `UserPrivateRootFolderIds` |
+| `config.json` | Thay 2 dict cũ = `PrivateFolderUrl` |
+| `GraphApiService.cs` | `ResolveDriveIdFromUrlAsync()` + `GetDriveIdAsync(isPrivate)` + cache |
+| `SettingsPage.xaml` | Chỉ còn FolderUrl + PrivateFolderUrl, bỏ Drive ID/per-user ItemsControl |
+| `SettingsPage.xaml.cs` | Đơn giản hoá load/save, bỏ `PrivateConfigItem` |
+
+**Kiến trúc mới:**
+- Normal task → `ResolveDriveIdFromUrlAsync(ConfigLoader.SharedFolderUrl)`
+- Private task → `ResolveDriveIdFromUrlAsync(ConfigLoader.PrivateFolderUrl)`
+- Cache theo URL → 1 lần gọi Graph API cho mỗi URL
+
+**Kiến trúc private folder:**
+- Hoàng tạo 1 folder chung trong OneDrive của Hoàng
+- Bên trong có cấu trúc: `Tệp của Bùi Huy Hoàng - Tổ Thẩm định/Năm {year}/{privateName}/{taskFolder}`
+- Mỗi user (Kiệt, Chi, Hiếu) có 1 folder riêng (`kietnht`, `Chinvn`, `Hiếu`) trong folder chung đó
+- `UserPrivatePaths` trong config.json map username → path prefix (VD: `"Kietnht": "Tệp của Bùi Huy Hoàng - Tổ Thẩm định"`)
+- Graph path: `{UserPrivatePath}/Năm {year}/{privateName}/{taskFolder}`
+
+**Cách dùng:**
+1. Hiếu copy URL OneDrive của mình dán vào ô "URL OneDrive chia sẻ (của Hiếu)" — chỉ cần 1 lần
+2. Hoàng copy URL OneDrive của mình (folder chung) dán vào ô "URL OneDrive chia sẻ (của Hoàng)" — chỉ cần 1 lần
+3. App tự resolve Drive ID từ URL khi cần (cache theo URL)
+
+### 2026-06-29 — Fix LAN Transfer: Flask health-check + python fallback
+
+**Vấn đề:** `ModuleNotFoundError: No module named 'flask'` + không health-check + hardcode năm.
+
+**Giải pháp:**
+- `pip install flask` (cài thủ công)
+- `LanTransferService.cs`: thêm health-check poll 5s, fallback `python`/`python3`/`py`, thêm `TRANSFER_YEAR` env
+- `transfer_server.py`: bỏ hardcode `CURRENT_YEAR = 2026`, tự động lấy năm hiện tại
+- `TaskListPage.xaml.cs`: `OnNavigatedFrom` gọi `_lanService.Stop()` dứt process Python
+
 ## Build notes
 
 - Must use `-r win-x64` flag: `dotnet build -r win-x64 .\TaskApp_WinUI3.csproj`

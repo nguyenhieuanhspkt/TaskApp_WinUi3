@@ -39,6 +39,7 @@ namespace TaskApp_WinUI3.Services
 
         private static IPublicClientApplication? _app;
         private static string? _currentAuthority;
+        private static readonly Dictionary<string, string> _driveIdCache = new();
 
         private static readonly string CacheFilePath = Path.Combine(
             Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
@@ -151,13 +152,9 @@ namespace TaskApp_WinUI3.Services
             var (admin, _) = SettingsService.LoadSettings();
             string tenantId = admin.TenantId;
             string clientId = admin.ClientId;
-            string? driveId = admin.DriveId;
 
             if (string.IsNullOrEmpty(clientId))
                 throw new InvalidOperationException("Chưa cấu hình Client ID. Vào Settings → Admin để thiết lập.");
-
-            if (string.IsNullOrEmpty(driveId))
-                throw new InvalidOperationException("Chưa cấu hình Drive ID. Vào Settings → Admin để thiết lập.");
 
             string authority = $"https://login.microsoftonline.com/{tenantId}";
 
@@ -192,6 +189,13 @@ namespace TaskApp_WinUI3.Services
             return result.AccessToken;
         }
 
+        public async Task<HttpClient> GetAuthenticatedClientForDriveAsync()
+        {
+            string token = await AcquireTokenAsync();
+            _httpClient.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", token);
+            return _httpClient;
+        }
+
         private async Task<HttpClient> GetAuthenticatedClientAsync()
         {
             string token = await AcquireTokenAsync();
@@ -199,24 +203,45 @@ namespace TaskApp_WinUI3.Services
             return _httpClient;
         }
 
-        private (string driveId, string rootFolderId, string? folderUrl) GetDriveInfo()
+        private async Task<string> ResolveDriveIdFromUrlAsync(string url)
         {
-            var (admin, _) = SettingsService.LoadSettings();
-            return (admin.DriveId, admin.RootFolderId, admin.FolderUrl);
+            if (_driveIdCache.TryGetValue(url, out string? cached))
+                return cached;
+
+            var uri = new Uri(url);
+            string host = uri.Host;
+            string path = uri.AbsolutePath;
+
+            var client = await GetAuthenticatedClientAsync();
+            var response = await client.GetAsync(
+                $"https://graph.microsoft.com/v1.0/sites/{host}:/{path}:/drive?$select=id");
+            response.EnsureSuccessStatusCode();
+
+            string json = await response.Content.ReadAsStringAsync();
+            using var doc = JsonDocument.Parse(json);
+            string driveId = doc.RootElement.GetProperty("id").GetString() ?? "";
+
+            _driveIdCache[url] = driveId;
+            return driveId;
+        }
+
+        private async Task<string> GetDriveIdAsync(bool isPrivate)
+        {
+            string? url = isPrivate ? ConfigLoader.PrivateFolderUrl : ConfigLoader.SharedFolderUrl;
+            if (string.IsNullOrEmpty(url))
+                throw new InvalidOperationException(isPrivate
+                    ? "Chưa cấu hình Private Folder URL cho task mật. Vào Settings → Admin để thiết lập."
+                    : "Chưa cấu hình Shared Folder URL cho task thường. Vào Settings → Admin để thiết lập.");
+            return await ResolveDriveIdFromUrlAsync(url);
         }
 
         public async Task<List<PermissionInfo>> ListPermissionsAsync(string taskFolder, int year, bool isPrivate = false, string? targetUser = null)
         {
-            var (driveId, rootFolderId, _) = GetDriveInfo();
-            if (string.IsNullOrEmpty(driveId))
-                throw new InvalidOperationException("Chưa cấu hình Drive ID.");
-
+            string driveId = await GetDriveIdAsync(isPrivate);
             var client = await GetAuthenticatedClientAsync();
 
             string path = BuildPath(taskFolder, year, isPrivate, targetUser);
-            string url = string.IsNullOrEmpty(rootFolderId)
-                ? $"https://graph.microsoft.com/v1.0/drives/{driveId}/root:/{path}:/permissions"
-                : $"https://graph.microsoft.com/v1.0/drives/{driveId}/items/{rootFolderId}:/{path}:/permissions";
+            string url = $"https://graph.microsoft.com/v1.0/drives/{driveId}/root:/{path}:/permissions";
 
             var response = await client.GetAsync(url);
             response.EnsureSuccessStatusCode();
@@ -271,16 +296,11 @@ namespace TaskApp_WinUI3.Services
 
         public async Task<bool> InviteUserAsync(string taskFolder, int year, string email, string role, bool isPrivate = false, string? targetUser = null)
         {
-            var (driveId, rootFolderId, _) = GetDriveInfo();
-            if (string.IsNullOrEmpty(driveId))
-                throw new InvalidOperationException("Chưa cấu hình Drive ID.");
-
+            string driveId = await GetDriveIdAsync(isPrivate);
             var client = await GetAuthenticatedClientAsync();
 
             string path = BuildPath(taskFolder, year, isPrivate, targetUser);
-            string url = string.IsNullOrEmpty(rootFolderId)
-                ? $"https://graph.microsoft.com/v1.0/drives/{driveId}/root:/{path}:/invite"
-                : $"https://graph.microsoft.com/v1.0/drives/{driveId}/items/{rootFolderId}:/{path}:/invite";
+            string url = $"https://graph.microsoft.com/v1.0/drives/{driveId}/root:/{path}:/invite";
 
             var body = new
             {
@@ -303,16 +323,11 @@ namespace TaskApp_WinUI3.Services
 
         public async Task<bool> RevokePermissionAsync(string taskFolder, int year, string permissionId, bool isPrivate = false, string? targetUser = null)
         {
-            var (driveId, rootFolderId, _) = GetDriveInfo();
-            if (string.IsNullOrEmpty(driveId))
-                throw new InvalidOperationException("Chưa cấu hình Drive ID.");
-
+            string driveId = await GetDriveIdAsync(isPrivate);
             var client = await GetAuthenticatedClientAsync();
 
             string path = BuildPath(taskFolder, year, isPrivate, targetUser);
-            string itemUrl = string.IsNullOrEmpty(rootFolderId)
-                ? $"https://graph.microsoft.com/v1.0/drives/{driveId}/root:/{path}"
-                : $"https://graph.microsoft.com/v1.0/drives/{driveId}/items/{rootFolderId}:/{path}";
+            string itemUrl = $"https://graph.microsoft.com/v1.0/drives/{driveId}/root:/{path}";
 
             var itemResponse = await client.GetAsync(itemUrl);
             itemResponse.EnsureSuccessStatusCode();
@@ -331,7 +346,10 @@ namespace TaskApp_WinUI3.Services
         {
             if (isPrivate && !string.IsNullOrEmpty(targetUser))
             {
+                string? privatePath = ConfigLoader.GetPrivatePathForUser(targetUser);
                 string? privateName = ConfigLoader.GetPrivateNameForUser(targetUser);
+                if (!string.IsNullOrEmpty(privatePath) && !string.IsNullOrEmpty(privateName))
+                    return $"{privatePath}/Năm {year}/{privateName}/{taskFolder}";
                 if (!string.IsNullOrEmpty(privateName))
                     return $"Năm {year}/{privateName}/{taskFolder}";
             }
