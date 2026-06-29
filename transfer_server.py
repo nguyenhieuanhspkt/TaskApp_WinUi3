@@ -10,7 +10,14 @@ ROOT_FOLDER = ""
 CURRENT_YEAR = 0
 
 # --- File logging (để debug ngay cả khi không có terminal) ---
-_log_path = os.path.join(os.path.dirname(__file__), '..', 'flask_server.log')
+appdata = os.environ.get("LOCALAPPDATA") or os.environ.get("APPDATA") or os.path.expanduser("~")
+log_dir = os.path.join(appdata, "TaskApp")
+try:
+    os.makedirs(log_dir, exist_ok=True)
+except Exception:
+    pass
+_log_path = os.path.join(log_dir, "flask_server.log")
+
 logging.basicConfig(
     filename=os.path.abspath(_log_path),
     level=logging.DEBUG,
@@ -484,7 +491,7 @@ def start_parent_monitor():
     t = threading.Thread(target=monitor, daemon=True)
     t.start()
 
-def start_flask_server(root_folder, current_year, port=3000):
+def start_flask_server(root_folder, current_year, port=9876):
     global ROOT_FOLDER, CURRENT_YEAR
     ROOT_FOLDER = root_folder
     CURRENT_YEAR = current_year
@@ -499,8 +506,8 @@ def start_flask_server(root_folder, current_year, port=3000):
 
 if __name__ == "__main__":
     root = os.environ.get("TRANSFER_ROOT", "")
-    port_str = os.environ.get("TRANSFER_PORT", "3000")
-    port = int(port_str) if port_str.isdigit() else 3000
+    port_str = os.environ.get("TRANSFER_PORT", "9876")
+    port = int(port_str) if port_str.isdigit() else 9876
     year_str = os.environ.get("TRANSFER_YEAR", "")
     year = int(year_str) if year_str.isdigit() else 0
     if year == 0:

@@ -264,10 +264,16 @@
                                 VerticalAlignment="Center"
                                 Spacing="16">
 
-                        <!-- System Status Dot -->
+                        <!-- System Status Dot + Restart -->
                         <StackPanel Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
-                            <Ellipse Width="8" Height="8" Fill="#22C55E" VerticalAlignment="Center"/>
+                            <Ellipse x:Name="StatusDot" Width="8" Height="8" Fill="#22C55E" VerticalAlignment="Center"/>
                             <TextBlock x:Name="SystemStatusCompact" Text="Online" FontSize="11" Foreground="#666666" VerticalAlignment="Center"/>
+                            <Button x:Name="RestartServerButton" Content="⟳" FontSize="14"
+                                    Width="28" Height="28" Padding="0"
+                                    ToolTipService.ToolTip="Khởi động lại máy chủ LAN"
+                                    CornerRadius="14" BorderThickness="0"
+                                    Click="OnRestartServerClick"
+                                    HorizontalAlignment="Center" VerticalAlignment="Center"/>
                         </StackPanel>
 
                         <!-- User Info Pill -->

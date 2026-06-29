@@ -42,13 +42,15 @@ namespace TaskApp_WinUI3.Views
                     ViewModel.StartAutoRefresh();
 
                     _lanService = new LanTransferService();
+                    _lanService.ServerReady += () => _ = DispatcherQueue.TryEnqueue(() => UpdateSystemStatusUI());
 
                     string? rootPath = ConfigLoader.GetPathForCurrentUser();
                     if (!string.IsNullOrEmpty(rootPath))
                     {
-                        await _lanService.StartAsync(rootPath);
+                        _ = _lanService.StartAsync(rootPath); // fire-and-forget, không block load task
                     }
 
+                    UpdateSystemStatusUI();
                     _isInitialized = true;
                 }
 
@@ -110,8 +112,16 @@ namespace TaskApp_WinUI3.Views
 
         private void UpdateSystemStatusUI()
         {
+            if (_lanService == null) return;
             string ip = LanTransferService.GetLanIp();
-            SystemStatusCompact.Text = $"Online (LAN: {ip}:3000)";
+            bool healthy = _lanService.IsTcpListening();
+            StatusDot.Fill = new Microsoft.UI.Xaml.Media.SolidColorBrush(
+                healthy ? Windows.UI.Color.FromArgb(255, 34, 197, 94) :   // green
+                          Windows.UI.Color.FromArgb(255, 239, 68, 68)     // red
+            );
+            SystemStatusCompact.Text = healthy
+                ? $"LAN Server • {ip}:9876"
+                : $"LAN Server • {ip}:9876 ({_lanService.LastError ?? "không hoạt động"})";
         }
 
         private static string MapCategoryFromUI(ComboBox comboBox)
@@ -126,6 +136,22 @@ namespace TaskApp_WinUI3.Views
         }
 
         // Đảm bảo tên hàm khớp với XAML: Click="OnCreateNewTaskClick"
+        private async void OnRestartServerClick(object sender, RoutedEventArgs e)
+        {
+            if (_lanService == null) return;
+            RestartServerButton.IsEnabled = false;
+            RestartServerButton.Content = "⟳";
+            try
+            {
+                await _lanService.RestartAsync();
+                UpdateSystemStatusUI();
+            }
+            finally
+            {
+                RestartServerButton.IsEnabled = true;
+            }
+        }
+
         private async void OnCreateNewTaskClick(object sender, RoutedEventArgs e)
         {
             string currentUser = ConfigLoader.CurrentUser;

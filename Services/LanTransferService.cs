@@ -13,18 +13,53 @@ namespace TaskApp_WinUI3.Services
     {
         private Process? _serverProcess;
         private string _rootFolder = string.Empty;
-        private int _port = 3000;
+        private int _port = 9876;
         private static readonly string[] PythonNames = { "python", "python3", "py" };
+
+        private static readonly string ServiceLogPath = Path.Combine(
+            Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+            "TaskApp", "lan_service.log");
+
+        private static void WriteLog(string message)
+        {
+            try
+            {
+                string? dir = Path.GetDirectoryName(ServiceLogPath);
+                if (!string.IsNullOrEmpty(dir))
+                    Directory.CreateDirectory(dir);
+                File.AppendAllText(ServiceLogPath, $"[{DateTime.Now:yyyy-MM-dd HH:mm:ss}] {message}{Environment.NewLine}");
+            }
+            catch { }
+        }
 
         public bool IsRunning => _serverProcess != null && !_serverProcess.HasExited;
         public string ServerUrl => $"http://{GetLanIp()}:{_port}";
+        public event Action? ServerReady;
+        public string? LastError { get; private set; }
 
-        public async Task StartAsync(string rootFolder, int port = 3000)
+        public bool IsTcpListening()
+        {
+            try
+            {
+                var properties = System.Net.NetworkInformation.IPGlobalProperties.GetIPGlobalProperties();
+                var listeners = properties.GetActiveTcpListeners();
+                return listeners.Any(ep => ep.Port == _port);
+            }
+            catch { return false; }
+        }
+
+        public async Task StartAsync(string rootFolder, int port = 9876)
         {
             _rootFolder = rootFolder;
             _port = port;
 
-            if (IsRunning) return;
+            WriteLog($"Yêu cầu khởi động LAN Server. Root: {_rootFolder}, Port: {_port}");
+
+            if (IsRunning)
+            {
+                WriteLog("Server đã chạy từ trước, bỏ qua.");
+                return;
+            }
 
             // Dọn dẹp tiến trình Zombie cũ trước khi khởi động
             KillProcessOnPort(_port);
@@ -40,9 +75,14 @@ namespace TaskApp_WinUI3.Services
 
                 if (!File.Exists(scriptPath))
                 {
-                    System.Diagnostics.Debug.WriteLine("[LanTransferService] Không tìm thấy transfer_server.py");
+                    string err = $"Không tìm thấy file kịch bản transfer_server.py tại: {scriptPath}";
+                    WriteLog(err);
+                    System.Diagnostics.Debug.WriteLine($"[LanTransferService] {err}");
+                    LastError = err;
                     return;
                 }
+
+                WriteLog($"Tìm thấy transfer_server.py tại: {scriptPath}");
 
                 string? pythonExe = null;
                 foreach (var name in PythonNames)
@@ -67,15 +107,22 @@ namespace TaskApp_WinUI3.Services
                         if (test.ExitCode == 0 && output.Contains("Python", StringComparison.OrdinalIgnoreCase))
                         {
                             pythonExe = name;
+                            WriteLog($"Phát hiện trình biên dịch Python hợp lệ: {name} (Phiên bản: {output.Trim()})");
                             break;
                         }
                     }
-                    catch { }
+                    catch (Exception ex)
+                    {
+                        WriteLog($"Thử lệnh Python '{name}' không thành công: {ex.Message}");
+                    }
                 }
 
                 if (pythonExe == null)
                 {
-                    System.Diagnostics.Debug.WriteLine("[LanTransferService] Không tìm thấy Python thực tế");
+                    string err = "Không tìm thấy trình biên dịch Python hợp lệ trên hệ thống (Yêu cầu cài đặt Python và thiết lập biến môi trường PATH).";
+                    WriteLog(err);
+                    System.Diagnostics.Debug.WriteLine($"[LanTransferService] {err}");
+                    LastError = err;
                     return;
                 }
 
@@ -99,32 +146,49 @@ namespace TaskApp_WinUI3.Services
                 _serverProcess.OutputDataReceived += (s, e) =>
                 {
                     if (!string.IsNullOrEmpty(e.Data))
+                    {
+                        WriteLog($"[Python STDOUT] {e.Data}");
                         System.Diagnostics.Debug.WriteLine($"[Python stdout] {e.Data}");
+                    }
                 };
                 _serverProcess.ErrorDataReceived += (s, e) =>
                 {
                     if (!string.IsNullOrEmpty(e.Data))
+                    {
+                        WriteLog($"[Python STDERR] {e.Data}");
                         System.Diagnostics.Debug.WriteLine($"[Python stderr] {e.Data}");
+                    }
                 };
 
+                WriteLog($"Bắt đầu khởi chạy tiến trình Python: {pythonExe} \"{scriptPath}\"");
                 bool started = _serverProcess.Start();
-                System.Diagnostics.Debug.WriteLine($"[LanTransferService] Python start={started} PID={_serverProcess.Id} HasExited={_serverProcess.HasExited}");
+                
                 if (!started)
                 {
-                    System.Diagnostics.Debug.WriteLine("[LanTransferService] Process.Start returned false");
+                    string err = "Không thể khởi động tiến trình Process.Start() trả về false.";
+                    WriteLog(err);
+                    System.Diagnostics.Debug.WriteLine($"[LanTransferService] {err}");
+                    LastError = err;
                     return;
                 }
+
+                WriteLog($"Khởi chạy thành công tiến trình Python. PID: {_serverProcess.Id}");
+                System.Diagnostics.Debug.WriteLine($"[LanTransferService] Python start={started} PID={_serverProcess.Id} HasExited={_serverProcess.HasExited}");
 
                 _serverProcess.BeginOutputReadLine();
                 _serverProcess.BeginErrorReadLine();
 
                 if (_serverProcess.HasExited)
                 {
-                    System.Diagnostics.Debug.WriteLine($"[LanTransferService] Python exited immediately, ExitCode={_serverProcess.ExitCode}");
+                    string err = $"Tiến trình Python thoát ngay lập tức sau khi khởi chạy. Mã lỗi (ExitCode): {_serverProcess.ExitCode}";
+                    WriteLog(err);
+                    System.Diagnostics.Debug.WriteLine($"[LanTransferService] {err}");
+                    LastError = err;
                     return;
                 }
 
                 // Health-check: đợi TCP port LISTENING tối đa 10 giây
+                WriteLog($"Bắt đầu kiểm tra cổng mạng TCP {_port} (chờ tối đa 10 giây)...");
                 var succeeded = false;
                 using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(10));
                 while (!cts.IsCancellationRequested && !succeeded)
@@ -143,26 +207,49 @@ namespace TaskApp_WinUI3.Services
 
                 if (succeeded)
                 {
+                    WriteLog($"Cổng TCP {_port} đã đi vào trạng thái lắng nghe (LISTENING).");
                     System.Diagnostics.Debug.WriteLine($"[LanTransferService] TCP port {_port} is LISTENING");
+                    ServerReady?.Invoke();
+                    
                     // Xác nhận HTTP sau khi TCP đã OK
                     try
                     {
                         using var httpClient = new System.Net.Http.HttpClient { Timeout = TimeSpan.FromSeconds(3) };
                         var response = await httpClient.GetAsync($"http://127.0.0.1:{_port}/transfer");
-                        System.Diagnostics.Debug.WriteLine($"[LanTransferService] HTTP health-check: {response.StatusCode}");
+                        string httpMsg = $"Kiểm tra HTTP Healthcheck tới http://127.0.0.1:{_port}/transfer thành công. Trạng thái phản hồi: {response.StatusCode}";
+                        WriteLog(httpMsg);
+                        System.Diagnostics.Debug.WriteLine($"[LanTransferService] {httpMsg}");
                     }
                     catch (Exception ex)
                     {
-                        System.Diagnostics.Debug.WriteLine($"[LanTransferService] HTTP health-check failed: {ex.Message}");
+                        string httpErr = $"Kiểm tra HTTP Healthcheck thất bại: {ex.Message}";
+                        WriteLog(httpErr);
+                        System.Diagnostics.Debug.WriteLine($"[LanTransferService] {httpErr}");
                     }
                 }
                 else
-                    System.Diagnostics.Debug.WriteLine($"[LanTransferService] TCP port {_port} never entered LISTEN state");
+                {
+                    string err = $"Cổng mạng TCP {_port} không bao giờ chuyển sang trạng thái lắng nghe trong vòng 10 giây.";
+                    WriteLog(err);
+                    System.Diagnostics.Debug.WriteLine($"[LanTransferService] {err}");
+                    LastError = err;
+                }
             }
             catch (Exception ex)
             {
+                LastError = ex.Message;
+                WriteLog($"Lỗi ngoại lệ trong quá trình khởi động LAN Server: {ex.Message}{Environment.NewLine}{ex.StackTrace}");
                 System.Diagnostics.Debug.WriteLine($"[LanTransferService] Lỗi khởi động server: {ex.Message}");
             }
+        }
+
+        public async Task RestartAsync()
+        {
+            System.Diagnostics.Debug.WriteLine("[LanTransferService] Restarting...");
+            Stop();
+            await Task.Delay(500);
+            LastError = null;
+            await StartAsync(_rootFolder, _port);
         }
 
         public void Stop()
@@ -214,6 +301,7 @@ namespace TaskApp_WinUI3.Services
 
         private static void KillProcessOnPort(int port)
         {
+            WriteLog($"Bắt đầu quét cổng {port} để giải phóng tiến trình cũ...");
             try
             {
                 var psi = new ProcessStartInfo
@@ -241,20 +329,31 @@ namespace TaskApp_WinUI3.Services
                             try
                             {
                                 using var proc = Process.GetProcessById(pid);
-                                if (proc.ProcessName.Contains("python", StringComparison.OrdinalIgnoreCase))
+                                if (proc.ProcessName.Contains("python", StringComparison.OrdinalIgnoreCase) || 
+                                    proc.ProcessName.Equals("py", StringComparison.OrdinalIgnoreCase))
                                 {
+                                    WriteLog($"Phát hiện Zombie Process PID={pid} ({proc.ProcessName}) chiếm dụng cổng {port}. Đang thực hiện tắt...");
                                     System.Diagnostics.Debug.WriteLine($"[LanTransferService] Killing zombie process {pid} on port {port}");
                                     proc.Kill();
                                     proc.WaitForExit(1000);
+                                    WriteLog($"Đã tắt tiến trình {pid} thành công.");
+                                }
+                                else
+                                {
+                                    WriteLog($"Phát hiện tiến trình khác PID={pid} ({proc.ProcessName}) đang nghe trên cổng {port}. Không can thiệp.");
                                 }
                             }
-                            catch { }
+                            catch (Exception ex)
+                            {
+                                WriteLog($"Không thể truy vấn hoặc tắt tiến trình PID={pid}: {ex.Message}");
+                            }
                         }
                     }
                 }
             }
             catch (Exception ex)
             {
+                WriteLog($"Lỗi dọn dẹp port {port}: {ex.Message}");
                 System.Diagnostics.Debug.WriteLine($"[LanTransferService] Lỗi dọn dẹp port {port}: {ex.Message}");
             }
         }
