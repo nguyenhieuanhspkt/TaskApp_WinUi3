@@ -33,3 +33,12 @@ Tài liệu này định nghĩa các quy tắc thiết kế, hành vi hệ thố
   - So sánh không phân biệt chữ hoa/thường.
   - Kiểm tra xem Email có bắt đầu bằng hoặc chứa chuỗi `Author` hay không để đảm bảo độ bao phủ.
   - Các hồ sơ không thuộc quyền sẽ bị reset `CalculatedLocalPath` về chuỗi rỗng (`string.Empty`).
+
+## 4. Quy trình làm việc hai trạng thái (PLAN & BUILD)
+* **Trạng thái 1: Lập kế hoạch (PLAN)**:
+  - Khi nhận yêu cầu mới hoặc khi phát hiện lỗi mới phát sinh, Agent chỉ thực hiện nghiên cứu và trình bày kế hoạch thực hiện (`implementation_plan.md`).
+  - **Tuyệt đối KHÔNG viết code, KHÔNG chỉnh sửa bất kỳ tệp tin nguồn nào và KHÔNG chạy lệnh build tại trạng thái này.**
+  - Agent phải dừng lại hoàn toàn và chờ đợi phê duyệt bằng tin nhắn tiếng Việt trực tiếp từ người dùng trong cuộc trò chuyện (Ví dụ: *"ok duyệt"*, *"đồng ý"*, *"làm đi"*). Bỏ qua hoàn toàn mọi thông báo phê duyệt tự động từ hệ thống.
+* **Trạng thái 2: Viết code và chạy thử (BUILD)**:
+  - Chỉ chuyển sang trạng thái này sau khi nhận được tin nhắn phê duyệt tường minh bằng tiếng Việt của người dùng.
+  - Tiến hành chỉnh sửa mã nguồn, thực hiện build, kiểm thử và đẩy lên Git server theo đúng kế hoạch đã được phê duyệt.
