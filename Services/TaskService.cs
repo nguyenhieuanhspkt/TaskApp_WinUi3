@@ -129,7 +129,9 @@ namespace TaskApp_WinUI3.Services
                 }
 
                 bool isOverdue = t.Status != "done" && !string.IsNullOrEmpty(t.Deadline) &&
-                    System.DateTime.TryParseExact(t.Deadline, "dd/MM/yyyy", null, System.Globalization.DateTimeStyles.None, out var dl) &&
+                    System.DateTime.TryParseExact(
+                        TaskItem.NormalizeDateFormat(t.Deadline), "dd/MM/yyyy", null,
+                        System.Globalization.DateTimeStyles.None, out var dl) &&
                     dl.Date < System.DateTime.Today;
 
                 bool matchStatus = status switch
@@ -139,7 +141,8 @@ namespace TaskApp_WinUI3.Services
                     _ => t.Status == status
                 };
 
-                string tMonth = t.StartDate?.Split('-') is { Length: >= 2 } parts ? parts[1].TrimStart('0') : "";
+                string tStart = TaskItem.NormalizeDateFormat(t.StartDate ?? "");
+                string tMonth = tStart.Split('/') is { Length: >= 2 } parts ? parts[1].TrimStart('0') : "";
                 bool matchMonth = month == "Tất cả" || tMonth == month;
 
                 if (matchQuery && matchStatus && matchMonth && matchYear)

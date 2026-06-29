@@ -66,6 +66,27 @@ namespace TaskApp_WinUI3.Models
         [JsonIgnore]
         public bool IsActuallyPrivate => IsPrivate && !string.IsNullOrEmpty(TargetUser);
 
+        [JsonIgnore]
+        public string StartDateDisplay => NormalizeDateFormat(StartDate);
+        [JsonIgnore]
+        public string DueDateDisplay => NormalizeDateFormat(DueDate);
+        [JsonIgnore]
+        public string DeadlineDisplay => NormalizeDateFormat(Deadline);
+
+        public static string NormalizeDateFormat(string date)
+        {
+            if (string.IsNullOrEmpty(date)) return date;
+            if (DateTime.TryParseExact(date, "dd/MM/yyyy", null, DateTimeStyles.None, out var dt))
+                return date;
+            if (DateTime.TryParseExact(date, "yyyy-MM-dd", null, DateTimeStyles.None, out dt))
+                return dt.ToString("dd/MM/yyyy");
+            if (DateTime.TryParseExact(date, "dd/MM/yyyy HH:mm", null, DateTimeStyles.None, out dt))
+                return date;
+            if (DateTime.TryParse(date, CultureInfo.InvariantCulture, DateTimeStyles.None, out dt))
+                return dt.ToString("dd/MM/yyyy");
+            return date;
+        }
+
         [JsonPropertyName("history")]
         public List<string> History { get; set; } = [];
 
@@ -88,7 +109,8 @@ namespace TaskApp_WinUI3.Models
             get
             {
                 if (Status == "done" || string.IsNullOrEmpty(Deadline)) return false;
-                if (DateTime.TryParseExact(Deadline, "dd/MM/yyyy", null, DateTimeStyles.None, out var d))
+                string normalized = NormalizeDateFormat(Deadline);
+                if (DateTime.TryParseExact(normalized, "dd/MM/yyyy", null, DateTimeStyles.None, out var d))
                     return d.Date < DateTime.Today;
                 return false;
             }

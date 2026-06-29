@@ -649,6 +649,7 @@ namespace TaskApp_WinUI3.Views
         {
             ViewModel.InvalidateCache();
             await ViewModel.LoadTasksAsync();
+            Bindings.Update();
             RefreshKpiAndFooter();
             UpdateSystemStatusUI();
             UpdateRequestsBadge();
@@ -784,7 +785,7 @@ namespace TaskApp_WinUI3.Views
                 DateFormat = "{day.integer}/{month.integer}/{year.full}",
                 HorizontalAlignment = HorizontalAlignment.Stretch
             };
-            if (DateTime.TryParseExact(task.Deadline, "dd/MM/yyyy", null, System.Globalization.DateTimeStyles.None, out var parsedDeadline))
+            if (DateTime.TryParseExact(TaskItem.NormalizeDateFormat(task.Deadline), "dd/MM/yyyy", null, System.Globalization.DateTimeStyles.None, out var parsedDeadline))
                 deadlinePicker.Date = parsedDeadline;
 
             var editPanel = new StackPanel { Spacing = 8 };

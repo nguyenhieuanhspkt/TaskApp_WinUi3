@@ -477,9 +477,9 @@
                                             </StackPanel>
                                             <StackPanel Orientation="Horizontal" Spacing="20">
                                                 <FontIcon Glyph="&#xE787;" FontSize="12" Foreground="#888888"/>
-                                                <TextBlock Text="{x:Bind StartDate}" FontSize="12" Foreground="#666666"/>
+                                                <TextBlock Text="{x:Bind StartDateDisplay}" FontSize="12" Foreground="#666666"/>
                                                 <FontIcon Glyph="&#xE121;" FontSize="12" Foreground="{x:Bind DeadlineIconBrush}"/>
-                                                <TextBlock Text="{x:Bind Deadline}" FontSize="12" Foreground="{x:Bind DeadlineIconBrush}" FontWeight="SemiBold"/>
+                                                <TextBlock Text="{x:Bind DeadlineDisplay}" FontSize="12" Foreground="{x:Bind DeadlineIconBrush}" FontWeight="SemiBold"/>
                                                 <FontIcon Glyph="&#xE77B;" FontSize="12" Foreground="{x:Bind AuthorColorBrush}"/>
                                                 <TextBlock Text="{x:Bind Author}" FontSize="12" Foreground="{x:Bind AuthorColorBrush}"/>
                                             </StackPanel>
