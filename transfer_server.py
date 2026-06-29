@@ -1,9 +1,12 @@
 # utils/transfer_server.py
 import logging
 import os
+import sys
 import urllib.parse
 from flask import Flask, request, jsonify, render_template_string
 import threading
+
+sys.stdout.reconfigure(encoding='utf-8', errors='replace')
 
 app = Flask(__name__)
 ROOT_FOLDER = ""

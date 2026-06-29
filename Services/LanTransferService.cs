@@ -138,7 +138,8 @@ namespace TaskApp_WinUI3.Services
                     {
                         ["TRANSFER_ROOT"] = _rootFolder,
                         ["TRANSFER_PORT"] = _port.ToString(),
-                        ["TRANSFER_YEAR"] = DateTime.Now.Year.ToString()
+                        ["TRANSFER_YEAR"] = DateTime.Now.Year.ToString(),
+                        ["PYTHONIOENCODING"] = "utf-8"
                     }
                 };
 

@@ -212,6 +212,21 @@ namespace TaskApp_WinUI3.Services
             string host = uri.Host;
             string path = uri.AbsolutePath;
 
+            // Chuẩn hóa Site Path cho OneDrive cá nhân để tránh lỗi 400 Bad Request
+            if (path.Contains("/personal/"))
+            {
+                int idx = path.IndexOf("/personal/");
+                int nextSlash = path.IndexOf('/', idx + 10);
+                if (nextSlash != -1)
+                {
+                    path = path.Substring(idx, nextSlash - idx);
+                }
+                else
+                {
+                    path = path.Substring(idx);
+                }
+            }
+
             var client = await GetAuthenticatedClientAsync();
             var response = await client.GetAsync(
                 $"https://graph.microsoft.com/v1.0/sites/{host}:/{path}:/drive?$select=id");
