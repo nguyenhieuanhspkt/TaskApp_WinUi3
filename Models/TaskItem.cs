@@ -207,7 +207,8 @@ namespace TaskApp_WinUI3.Models
                 Content = data.GetValueOrDefault("content", "") as string ?? "",
                 CreatedAt = data.GetValueOrDefault("created_at", "") as string ?? "",
                 EditedAt = data.GetValueOrDefault("edited_at", "") as string ?? "",
-                IsPrivate = Convert.ToBoolean(data.GetValueOrDefault("is_private", false)),
+                IsPrivate = Convert.ToBoolean(data.GetValueOrDefault("is_private", false))
+                    && !string.IsNullOrEmpty(data.GetValueOrDefault("target_user", "") as string ?? ""),
                 TargetUser = data.GetValueOrDefault("target_user", "") as string ?? "",
                 SharedWith = data.GetValueOrDefault("shared_with", new List<string>()) as List<string> ?? [],
                 History = data.GetValueOrDefault("history", new List<string>()) as List<string> ?? [],
