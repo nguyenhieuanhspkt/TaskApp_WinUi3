@@ -19,10 +19,17 @@ namespace TaskApp_WinUI3.Views
         public TaskListViewModel ViewModel { get; } = new();
         private LanTransferService? _lanService;
         private bool _isInitialized;
+        private DispatcherTimer? _searchTimer;
 
         public TaskListPage()
         {
             this.InitializeComponent();
+            _searchTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(300) };
+            _searchTimer.Tick += (s, e) =>
+            {
+                _searchTimer.Stop();
+                ViewModel.SearchTasks(QuickTitleInput.Text);
+            };
         }
 
         protected override async void OnNavigatedTo(NavigationEventArgs e)
@@ -154,22 +161,6 @@ namespace TaskApp_WinUI3.Views
         }
 
         // Đảm bảo tên hàm khớp với XAML: Click="OnCreateNewTaskClick"
-        private async void OnRestartServerClick(object sender, RoutedEventArgs e)
-        {
-            if (_lanService == null) return;
-            RestartServerButton.IsEnabled = false;
-            RestartServerButton.Content = "⟳";
-            try
-            {
-                await _lanService.RestartAsync();
-                UpdateSystemStatusUI();
-            }
-            finally
-            {
-                RestartServerButton.IsEnabled = true;
-            }
-        }
-
         private async void OnCreateNewTaskClick(object sender, RoutedEventArgs e)
         {
             string currentUser = ConfigLoader.CurrentUser;
@@ -461,12 +452,8 @@ namespace TaskApp_WinUI3.Views
 
         private void OnQuickTitleChanged(object sender, TextChangedEventArgs e)
         {
-            ViewModel.SearchTasks(QuickTitleInput.Text);
-        }
-
-        private void OnFilterSelectionChanged(object sender, SelectionChangedEventArgs e)
-        {
-            RefreshKpiAndFooter();
+            _searchTimer?.Stop();
+            _searchTimer?.Start();
         }
 
         private void OnLogoutClick(object sender, RoutedEventArgs e)
@@ -622,8 +609,8 @@ namespace TaskApp_WinUI3.Views
                 else if (text.Contains("Hoàn thành")) OnMenuStatusXongClick(task);
                 else if (text.Contains("Chỉnh sửa")) OnMenuEditTaskClick(task);
                 else if (text.Contains("Lịch sử")) OnHistoryClick(task);
-                else if (text.Contains("quyền")) OnPermissionClick(task);
                 else if (text.Contains("yêu cầu")) OnRequestAccessClick(task);
+                else if (text.Contains("quyền")) OnPermissionClick(task);
                 else if (text.Contains("chuyển")) OnTransferLinkClick(task);
                 else if (text.Contains("Xóa")) OnMenuDeleteTaskClick(task);
             }
@@ -655,6 +642,15 @@ namespace TaskApp_WinUI3.Views
                 XamlRoot = this.XamlRoot
             };
             await dialog.ShowAsync();
+            UpdateRequestsBadge();
+        }
+
+        private async void OnRefreshClick(object sender, RoutedEventArgs e)
+        {
+            ViewModel.InvalidateCache();
+            await ViewModel.LoadTasksAsync();
+            RefreshKpiAndFooter();
+            UpdateSystemStatusUI();
             UpdateRequestsBadge();
         }
 

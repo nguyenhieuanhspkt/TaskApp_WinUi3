@@ -120,9 +120,10 @@
                                 </StackPanel>
 
                                 <StackPanel Spacing="6">
-                                    <TextBlock Text="Đường dẫn thư mục OneDrive cục bộ" FontSize="12" Foreground="#666666"/>
+                                    <TextBlock Text="Đường dẫn OneDrive hồ sơ không mật" FontSize="12" Foreground="#666666"/>
                                     <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
-                                        <TextBox x:Name="LocalPathTextBox" PlaceholderText="D:\OneDrive - EVN\Tổ Thẩm định..."/>
+                                        <TextBox x:Name="LocalPathTextBox" PlaceholderText="D:\OneDrive - EVN\Tổ Thẩm định..."
+                                                 ToolTipService.ToolTip="Ví dụ: D:\OneDrive - EVN\Tổ Thẩm định&#x0a;Đây là thư mục Tổ Thẩm định trên OneDrive của Hiếu, chứa các hồ sơ không mật (task thường)."/>
                                         <Button Grid.Column="1" x:Name="BrowseFolderButton" Click="OnBrowseFolderClick" Height="32">
                                             <StackPanel Orientation="Horizontal" Spacing="6">
                                                 <FontIcon Glyph="&#xED25;" FontSize="14"/>
@@ -133,10 +134,10 @@
                                 </StackPanel>
 
                                 <StackPanel Spacing="6">
-                                    <TextBlock Text="Đường dẫn thư mục hồ sơ mật (OneDrive riêng)" FontSize="12" Foreground="#666666"/>
+                                    <TextBlock Text="Đường dẫn hồ sơ mật" FontSize="12" Foreground="#666666"/>
                                     <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
                                         <TextBox x:Name="PrivatePathTextBox" PlaceholderText="D:\onedrive_bh\OneDrive - EVN\Tổ thẩm định..."
-                                                 ToolTipService.ToolTip="Anh Hoàng sẽ tạo 1 OneDrive và chia sẻ đến bạn, bạn add shortcut chia sẻ vào local OneDrive của mình và đưa path vào đây để lưu. Sau này đường dẫn khi tạo hồ sơ mới sẽ được nằm trong folder path này và chỉ có bạn và anh Hoàng nhìn thấy. Cấu trúc đường dẫn này sẽ tự xếp vào các folder theo từng năm rồi đến folder công việc."/>
+                                                 ToolTipService.ToolTip="Ví dụ: D:\OneDrive - Hoàng\Tổ Thẩm định&#x0a;Đây là thư mục Tổ Thẩm định trên OneDrive của Hoàng, chứa các hồ sơ mật (private task). Chỉ bạn và anh Hoàng nhìn thấy."/>
                                         <Button Grid.Column="1" x:Name="BrowsePrivateFolderButton" Click="OnBrowsePrivateFolderClick" Height="32"
                                                 ToolTipService.ToolTip="Chọn thư mục OneDrive riêng đã được anh Hoàng chia sẻ">
                                             <StackPanel Orientation="Horizontal" Spacing="6">

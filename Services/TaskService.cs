@@ -122,7 +122,7 @@ namespace TaskApp_WinUI3.Services
                 if (!string.IsNullOrEmpty(query))
                 {
                     string raw = $"{t.Title} {t.Folder} {t.GroupId}".ToLower();
-                    string[] words = query.ToLower().Split(' ', StringSplitOptions.RemoveEmptyEntries);
+                    string[] words = query.ToLower().Split('+', StringSplitOptions.RemoveEmptyEntries).Select(w => w.Trim()).Where(w => w.Length > 0).ToArray();
                     matchQuery = words.All(w => raw.Contains(w));
                 }
 

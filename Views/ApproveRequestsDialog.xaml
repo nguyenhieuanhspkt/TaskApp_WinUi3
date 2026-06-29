@@ -9,6 +9,10 @@
     Style="{StaticResource DefaultContentDialogStyle}">
 
     <StackPanel Spacing="12" MinWidth="480" MaxHeight="500">
+        <StackPanel Orientation="Horizontal" Spacing="8" HorizontalAlignment="Right">
+            <Button x:Name="RefreshButton" Click="OnRefreshClick" Content="⟳ Làm mới"
+                    FontSize="12" Height="28" Padding="8,0"/>
+        </StackPanel>
         <TextBlock x:Name="EmptyText" FontSize="13" Foreground="#888"
                    Text="Không có yêu cầu nào đang chờ."
                    Visibility="Visible"/>

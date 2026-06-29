@@ -101,6 +101,11 @@ namespace TaskApp_WinUI3.Views
             }
         }
 
+        private void OnRefreshClick(object sender, RoutedEventArgs e)
+        {
+            LoadRequests();
+        }
+
         private void ShowStatus(string message, InfoBarSeverity severity)
         {
             StatusBar.Message = message;

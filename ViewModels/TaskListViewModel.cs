@@ -204,6 +204,8 @@ namespace TaskApp_WinUI3.ViewModels
             return success;
         }
 
+        public void InvalidateCache() => _apiService.InvalidateCache();
+
         public async Task LoadTasksAsync()
         {
             try
