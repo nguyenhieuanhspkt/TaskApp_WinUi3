@@ -42,7 +42,7 @@ namespace TaskApp_WinUI3.Views
                     ViewModel.StartAutoRefresh();
 
                     _lanService = new LanTransferService();
-                    _lanService.ServerReady += () => _ = DispatcherQueue.TryEnqueue(() => UpdateSystemStatusUI());
+                    _lanService.ServerReady += () => DispatcherQueue.TryEnqueue(() => UpdateSystemStatusUI());
 
                     string? rootPath = ConfigLoader.GetPathForCurrentUser();
                     if (!string.IsNullOrEmpty(rootPath))
@@ -55,6 +55,7 @@ namespace TaskApp_WinUI3.Views
                 }
 
                 await InitializeDataAsync();
+                UpdateRequestsBadge();
             }
             catch (Exception ex)
             {
@@ -122,6 +123,23 @@ namespace TaskApp_WinUI3.Views
             SystemStatusCompact.Text = healthy
                 ? $"LAN Server • {ip}:9876"
                 : $"LAN Server • {ip}:9876 ({_lanService.LastError ?? "không hoạt động"})";
+        }
+
+        private void UpdateRequestsBadge()
+        {
+            string currentUser = ConfigLoader.CurrentUser;
+            bool isOwner = string.Equals(currentUser, "hieuna_3", StringComparison.OrdinalIgnoreCase) ||
+                           string.Equals(currentUser, "Hoangbh", StringComparison.OrdinalIgnoreCase);
+            if (!isOwner)
+            {
+                RequestsBadge.Visibility = Visibility.Collapsed;
+                return;
+            }
+
+            var service = new TaskApp_WinUI3.Services.PermissionRequestService(currentUser);
+            int count = service.GetPendingCount();
+            RequestsBadge.Visibility = count > 0 ? Visibility.Visible : Visibility.Collapsed;
+            RequestsCountText.Text = count.ToString();
         }
 
         private static string MapCategoryFromUI(ComboBox comboBox)
@@ -561,7 +579,12 @@ namespace TaskApp_WinUI3.Views
             flyout.Items.Add(new MenuFlyoutItem { Text = "Chỉnh sửa", Icon = new SymbolIcon(Symbol.Edit), Tag = task });
             flyout.Items.Add(new MenuFlyoutSeparator());
             flyout.Items.Add(new MenuFlyoutItem { Text = "Lịch sử", Icon = new FontIcon { Glyph = "\uE81C" }, Tag = task });
-            flyout.Items.Add(new MenuFlyoutItem { Text = "Quản lý quyền", Icon = new FontIcon { Glyph = "\uE8B7" }, Tag = task });
+
+            if (ViewModel.CanManagePermissions(task))
+                flyout.Items.Add(new MenuFlyoutItem { Text = "Quản lý quyền", Icon = new FontIcon { Glyph = "\uE8B7" }, Tag = task });
+            else
+                flyout.Items.Add(new MenuFlyoutItem { Text = "Yêu cầu quyền truy cập", Icon = new FontIcon { Glyph = "\uE8B7" }, Tag = task });
+
             flyout.Items.Add(new MenuFlyoutItem { Text = "Link chuyển file", Icon = new FontIcon { Glyph = "\uE71B" }, Tag = task });
             flyout.Items.Add(new MenuFlyoutSeparator());
             flyout.Items.Add(new MenuFlyoutItem { Text = "Xóa", Icon = new SymbolIcon(Symbol.Delete), Tag = task });
@@ -600,9 +623,39 @@ namespace TaskApp_WinUI3.Views
                 else if (text.Contains("Chỉnh sửa")) OnMenuEditTaskClick(task);
                 else if (text.Contains("Lịch sử")) OnHistoryClick(task);
                 else if (text.Contains("quyền")) OnPermissionClick(task);
+                else if (text.Contains("yêu cầu")) OnRequestAccessClick(task);
                 else if (text.Contains("chuyển")) OnTransferLinkClick(task);
                 else if (text.Contains("Xóa")) OnMenuDeleteTaskClick(task);
             }
+        }
+
+        private async void OnRequestAccessClick(TaskItem task)
+        {
+            if (task == null) return;
+            var dialog = new RequestAccessDialog(task)
+            {
+                XamlRoot = this.XamlRoot
+            };
+            await dialog.ShowAsync();
+        }
+
+        private async void OnRequestsBadgeClick(object sender, RoutedEventArgs e)
+        {
+            IntPtr hWnd = IntPtr.Zero;
+            if (this.XamlRoot?.ContentIslandEnvironment != null)
+            {
+                var windowId = this.XamlRoot.ContentIslandEnvironment.AppWindowId;
+                hWnd = Microsoft.UI.Win32Interop.GetWindowFromWindowId(windowId);
+            }
+            if (hWnd == IntPtr.Zero)
+                hWnd = System.Diagnostics.Process.GetCurrentProcess().MainWindowHandle;
+
+            var dialog = new ApproveRequestsDialog(hWnd)
+            {
+                XamlRoot = this.XamlRoot
+            };
+            await dialog.ShowAsync();
+            UpdateRequestsBadge();
         }
 
         private void OnSettingsClick(object sender, RoutedEventArgs e)

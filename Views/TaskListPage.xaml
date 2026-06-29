@@ -319,6 +319,19 @@
                             </StackPanel>
                         </Border>
 
+                        <!-- Pending requests badge (only for owners) -->
+                        <Button x:Name="RequestsBadge" Visibility="Collapsed"
+                                Click="OnRequestsBadgeClick"
+                                Width="32" Height="28" Padding="6,0"
+                                CornerRadius="14" BorderThickness="0"
+                                ToolTipService.ToolTip="Yêu cầu quyền truy cập đang chờ">
+                            <StackPanel Orientation="Horizontal" Spacing="4">
+                                <FontIcon Glyph="&#xE9CE;" FontSize="12"/>
+                                <TextBlock x:Name="RequestsCountText" Text="0" FontSize="11"
+                                           FontWeight="SemiBold" Foreground="#EF4444"/>
+                            </StackPanel>
+                        </Button>
+
                         <Button Width="36"
                                 Height="36"
                                 CornerRadius="18"

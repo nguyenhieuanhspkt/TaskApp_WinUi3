@@ -31,6 +31,8 @@
     <None Remove="Views\NewTaskForm.xaml" />
     <None Remove="Views\SettingsPage.xaml" />
     <None Remove="Views\TaskListPage.xaml" />
+    <None Remove="Views\RequestAccessDialog.xaml" />
+    <None Remove="Views\ApproveRequestsDialog.xaml" />
     <PackageReference Include="CommunityToolkit.Mvvm" Version="8.2.2" />
     <PackageReference Include="Microsoft.Identity.Client" Version="4.61.3" />
   </ItemGroup>
@@ -118,6 +120,16 @@
   </ItemGroup>
   <ItemGroup>
     <Page Update="Views\TransferLinkDialog.xaml">
+      <Generator>MSBuild:Compile</Generator>
+    </Page>
+  </ItemGroup>
+  <ItemGroup>
+    <Page Update="Views\RequestAccessDialog.xaml">
+      <Generator>MSBuild:Compile</Generator>
+    </Page>
+  </ItemGroup>
+  <ItemGroup>
+    <Page Update="Views\ApproveRequestsDialog.xaml">
       <Generator>MSBuild:Compile</Generator>
     </Page>
   </ItemGroup>

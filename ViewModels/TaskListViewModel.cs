@@ -159,6 +159,8 @@ namespace TaskApp_WinUI3.ViewModels
 
         public bool CanAccessFolder(TaskItem task) => _taskService?.CanAccessFolder(task) ?? false;
 
+        public bool CanManagePermissions(TaskItem task) => _taskService?.CanManagePermissions(task) ?? false;
+
         public async Task<(bool Success, string Error)> CreateTaskAsync(TaskItem newTask)
             => await CreateTaskAsync(newTask.Title, newTask.Category, newTask.GroupId,
                 newTask.StartDate, newTask.DueDate, newTask.Deadline);

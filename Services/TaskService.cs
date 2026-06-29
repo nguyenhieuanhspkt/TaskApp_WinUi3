@@ -90,6 +90,17 @@ namespace TaskApp_WinUI3.Services
             return IsAdmin || string.Equals(task.Author, CurrentUser, StringComparison.OrdinalIgnoreCase);
         }
 
+        public bool CanManagePermissions(TaskItem task)
+        {
+            if (!task.IsPrivate &&
+                string.Equals(CurrentUser, "hieuna_3", StringComparison.OrdinalIgnoreCase))
+                return true;
+            if (task.IsPrivate &&
+                string.Equals(CurrentUser, "Hoangbh", StringComparison.OrdinalIgnoreCase))
+                return true;
+            return false;
+        }
+
         // ──────────────────────────────────────────────
         // Lọc
         // ──────────────────────────────────────────────
