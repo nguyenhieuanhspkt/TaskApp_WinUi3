@@ -460,6 +460,30 @@ def get_uploaded_files():
         print(f"[get_uploaded_files] Error: {e}")
         return jsonify([])  # Luôn trả về array để JS không bị lỗi .map()
 
+def start_parent_monitor():
+    def monitor():
+        import ctypes
+        import time
+        try:
+            ppid = os.getppid()
+            if ppid > 1:
+                # SYNCHRONIZE access right (0x00100000)
+                SYNCHRONIZE = 0x00100000
+                kernel32 = ctypes.windll.kernel32
+                handle = kernel32.OpenProcess(SYNCHRONIZE, False, ppid)
+                if handle:
+                    _log.info(f"[monitor] Monitoring parent process PID={ppid}")
+                    # Wait for parent process to exit
+                    kernel32.WaitForSingleObject(handle, 0xFFFFFFFF)
+                    kernel32.CloseHandle(handle)
+                    _log.info("[monitor] Parent process exited. Stopping server...")
+                    os._exit(0)
+        except Exception as e:
+            _log.error(f"[monitor] Error: {e}", exc_info=True)
+
+    t = threading.Thread(target=monitor, daemon=True)
+    t.start()
+
 def start_flask_server(root_folder, current_year, port=3000):
     global ROOT_FOLDER, CURRENT_YEAR
     ROOT_FOLDER = root_folder
@@ -482,6 +506,13 @@ if __name__ == "__main__":
     if year == 0:
         from datetime import date
         year = date.today().year
+    
+    if os.name == 'nt':
+        try:
+            start_parent_monitor()
+        except Exception as e:
+            _log.error(f"[main] Failed to start parent monitor: {e}")
+            
     start_flask_server(root, year, port)
     print(f"[transfer_server] Started on port {port}, root: {root}")
     threading.Event().wait()  # Keep alive

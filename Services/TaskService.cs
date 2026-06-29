@@ -97,6 +97,9 @@ namespace TaskApp_WinUI3.Services
         public List<TaskItem> FilterTasks(List<TaskItem> tasks, string query = "", string status = "",
             string month = "Tất cả", string year = "Tất cả")
         {
+            if (string.IsNullOrEmpty(year)) year = "Tất cả";
+            if (string.IsNullOrEmpty(month)) month = "Tất cả";
+
             var result = new List<TaskItem>();
 
             foreach (var t in tasks)

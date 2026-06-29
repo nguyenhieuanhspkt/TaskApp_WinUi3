@@ -1,0 +1,3 @@
+[transfer_server] Started on port 3000, root: D:\WinUI3\test_root
+ * Serving Flask app 'transfer_server'
+ * Debug mode: off
