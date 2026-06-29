@@ -33,7 +33,7 @@ namespace TaskApp_WinUI3.Views
             Title = $"Quản lý quyền - {task.Title}";
             FolderInfoText.Text = $"Năm {task.Year} / {task.Folder}";
 
-            if (task.IsPrivate)
+            if (task.IsActuallyPrivate)
             {
                 RoleComboBox.IsEnabled = false;
                 RoleComboBox.ItemsSource = new List<string> { "read" };
@@ -73,7 +73,7 @@ namespace TaskApp_WinUI3.Views
             try
             {
                 var perms = await _graphApi.ListPermissionsAsync(
-                    _task.Folder, _task.Year, _task.IsPrivate, _task.TargetUser);
+                    _task.Folder, _task.Year, _task.IsActuallyPrivate, _task.TargetUser);
                 _permissions.Clear();
                 foreach (var p in perms)
                 {
@@ -115,7 +115,7 @@ namespace TaskApp_WinUI3.Views
                 // Bước 4: Gọi tiến trình xóa bất đồng bộ (Non-blocking Async Delete)
                 ShowInfoBar(InfoBarSeverity.Informational, $"Đang thu hồi quyền của {displayName}...");
                 bool success = await _graphApi.RevokePermissionAsync(
-                    _task.Folder, _task.Year, permissionId, _task.IsPrivate, _task.TargetUser);
+                    _task.Folder, _task.Year, permissionId, _task.IsActuallyPrivate, _task.TargetUser);
 
                 // Bước 5: Đồng bộ trạng thái (State Synchronization)
                 if (success)
@@ -177,7 +177,7 @@ namespace TaskApp_WinUI3.Views
             try
             {
                 bool success = await _graphApi.InviteUserAsync(
-                    _task.Folder, _task.Year, selected.Email, role, _task.IsPrivate, _task.TargetUser);
+                    _task.Folder, _task.Year, selected.Email, role, _task.IsActuallyPrivate, _task.TargetUser);
                 if (success)
                 {
                     ShowInfoBar(InfoBarSeverity.Success, $"Đã mời {selected.DisplayLabel} với quyền {(role == "read" ? "đọc" : "ghi")}.");
@@ -204,7 +204,7 @@ namespace TaskApp_WinUI3.Views
             _isBusy = busy;
             InviteButton.IsEnabled = !busy && UserComboBox.SelectedItem is UserOption;
             UserComboBox.IsEnabled = !busy;
-            RoleComboBox.IsEnabled = !busy && (!_task.IsPrivate || busy == false);
+            RoleComboBox.IsEnabled = !busy && (!_task.IsActuallyPrivate || busy == false);
 
             if (busy)
             {

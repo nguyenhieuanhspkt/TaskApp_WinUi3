@@ -18,13 +18,13 @@ namespace TaskApp_WinUI3.Views
 
             _taskFolder = task.Folder;
             _taskYear = task.Year;
-            _isPrivate = task.IsPrivate;
+            _isPrivate = task.IsActuallyPrivate;
             _service = new PermissionRequestService(ConfigLoader.CurrentUser);
 
             FolderText.Text = $"📁 {task.Folder} (Năm {task.Year})";
-            TypeText.Text = $"Loại: {(task.IsPrivate ? "Riêng tư" : "Công khai")}";
+            TypeText.Text = $"Loại: {(task.IsActuallyPrivate ? "Riêng tư" : "Công khai")}";
 
-            string owner = task.IsPrivate ? "Hoangbh" : "hieuna_3";
+            string owner = task.IsActuallyPrivate ? "Hoangbh" : "hieuna_3";
             string? email = ConfigLoader.GetEmailForUser(owner);
             OwnerText.Text = $"Chủ sở hữu: {owner} ({email ?? "N/A"})";
             PrimaryButtonClick += OnPrimaryButtonClick;

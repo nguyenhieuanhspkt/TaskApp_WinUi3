@@ -63,6 +63,9 @@ namespace TaskApp_WinUI3.Models
         [JsonPropertyName("target_user")]
         public string TargetUser { get; set; } = string.Empty;
 
+        [JsonIgnore]
+        public bool IsActuallyPrivate => IsPrivate && !string.IsNullOrEmpty(TargetUser);
+
         [JsonPropertyName("history")]
         public List<string> History { get; set; } = [];
 

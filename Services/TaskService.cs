@@ -92,10 +92,12 @@ namespace TaskApp_WinUI3.Services
 
         public bool CanManagePermissions(TaskItem task)
         {
-            if (!task.IsPrivate &&
+            bool isActuallyPrivate = task.IsPrivate && !string.IsNullOrEmpty(task.TargetUser);
+
+            if (!isActuallyPrivate &&
                 string.Equals(CurrentUser, "hieuna_3", StringComparison.OrdinalIgnoreCase))
                 return true;
-            if (task.IsPrivate &&
+            if (isActuallyPrivate &&
                 string.Equals(CurrentUser, "Hoangbh", StringComparison.OrdinalIgnoreCase))
                 return true;
             return false;
