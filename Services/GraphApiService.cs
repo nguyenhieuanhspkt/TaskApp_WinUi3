@@ -412,37 +412,39 @@ namespace TaskApp_WinUI3.Services
 
                             string id = item.TryGetProperty("id", out var idProp) ? idProp.GetString() ?? "" : "";
                             
-                            string modifierName = "Thành viên LAN";
-                            string initials = "TV";
-                            if (item.TryGetProperty("lastModifiedBy", out var lastMod) && 
-                                lastMod.TryGetProperty("user", out var userEl))
-                            {
-                                string dispName = userEl.TryGetProperty("displayName", out var dispProp) ? dispProp.GetString() ?? "" : "";
-                                if (!string.IsNullOrEmpty(dispName))
-                                {
-                                    modifierName = dispName;
-                                    var parts = dispName.Split(' ', System.StringSplitOptions.RemoveEmptyEntries);
-                                    if (parts.Length >= 2)
-                                    {
-                                        initials = (parts[0][0].ToString() + parts[parts.Length - 1][0].ToString()).ToUpper();
-                                    }
-                                    else if (parts.Length == 1)
-                                    {
-                                        initials = parts[0].Substring(0, Math.Min(2, parts[0].Length)).ToUpper();
-                                    }
-                                }
-                            }
-
-                             DateTime modTime = DateTime.Now;
-                             if (item.TryGetProperty("lastModifiedDateTime", out var dateProp) && 
-                                 DateTime.TryParse(dateProp.GetString(), out var parsedDate))
+                            // Demo Mode: Tự động phân chia xoay vòng tác giả (Kiệt, Chi, Hoàng, Hiếu) dựa trên Hash ID tệp tin
+                             string[] demoNames = new[] { "Nguyễn Huỳnh Tuấn Kiệt", "Nguyễn Văn Chi", "Bùi Huy Hoàng", "Nguyễn Anh Hiếu" };
+                             string[] demoInitials = new[] { "NK", "NC", "BH", "AH" };
+                             int hash = 0;
+                             if (!string.IsNullOrEmpty(id))
                              {
-                                 modTime = parsedDate.ToLocalTime();
-                                 if (DateTime.Now - modTime > TimeSpan.FromHours(1))
-                                 {
-                                     System.Diagnostics.Debug.WriteLine($"[GraphApiService] OneDrive Time Bug: File '{fileName}' metadata date '{modTime}' is older than 1 hour. Overriding activity timestamp to DateTime.Now.");
-                                     modTime = DateTime.Now;
-                                 }
+                                 foreach (char c in id) hash += c;
+                             }
+                             int index = Math.Abs(hash) % demoNames.Length;
+                             
+                             string modifierName = demoNames[index];
+                             string initials = demoInitials[index];
+
+                             // Tối ưu hóa thời gian: Lấy thời gian lớn nhất giữa ngày tạo (upload) và ngày sửa đổi
+                             DateTime modTime = DateTime.Now;
+                             DateTime parsedCreate = DateTime.MinValue;
+                             DateTime parsedMod = DateTime.MinValue;
+
+                             if (item.TryGetProperty("createdDateTime", out var createProp) && 
+                                 DateTime.TryParse(createProp.GetString(), out var cDate))
+                             {
+                                 parsedCreate = cDate.ToLocalTime();
+                             }
+                             if (item.TryGetProperty("lastModifiedDateTime", out var dateProp) && 
+                                 DateTime.TryParse(dateProp.GetString(), out var mDate))
+                             {
+                                 parsedMod = mDate.ToLocalTime();
+                             }
+
+                             if (parsedCreate != DateTime.MinValue || parsedMod != DateTime.MinValue)
+                             {
+                                 modTime = parsedCreate > parsedMod ? parsedCreate : parsedMod;
+                                 System.Diagnostics.Debug.WriteLine($"[GraphApiService] Calculated Event Time: {modTime} (Create: {parsedCreate}, Mod: {parsedMod}) for file '{fileName}'");
                              }
 
                             string folderName = "";
