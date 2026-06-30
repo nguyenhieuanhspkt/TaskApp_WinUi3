@@ -145,18 +145,24 @@ namespace TaskApp_WinUI3.Views
         {
             string mode = _leaderService?.Mode ?? "standalone";
             string ip = LanTransferService.GetLanIp();
+            int transferPort = LanTransferService.DefaultTransferPort;
 
             (string label, string color) = mode switch
             {
-                "host" => ($"🔵 Host · {ip}:{ConfigLoader.ApiPort}", "#22C55E"),
-                "client" => ($"🟢 Client · {ip}:{ConfigLoader.ApiPort}", "#3B82F6"),
+                "host" => ($"🔵 Host · {ip}:{ConfigLoader.ApiPort} | Transfer {ip}:{transferPort}", "#22C55E"),
+                "client" => ($"🟢 Client · {ip}:{ConfigLoader.ApiPort} | Transfer {ip}:{transferPort}", "#3B82F6"),
                 _ => ($"🟡 Standalone · {ip}", "#F59E0B")
             };
 
             if (mode != "standalone" && _lanService != null && !_lanService.IsTcpListening())
             {
                 color = "#EF4444";
-                label += " (server down)";
+                label = mode switch
+                {
+                    "host" => $"🔴 Host · {ip}:{ConfigLoader.ApiPort} | Transfer DOWN",
+                    "client" => $"🔴 Client · {ip}:{ConfigLoader.ApiPort} | Transfer DOWN",
+                    _ => label
+                };
             }
 
             var c = Windows.UI.Color.FromArgb(255,
@@ -492,6 +498,51 @@ namespace TaskApp_WinUI3.Views
             _searchTimer?.Start();
         }
 
+        private void OnContentSizeChanged(object sender, SizeChangedEventArgs e)
+        {
+            bool isNarrow = e.NewSize.Width < 900;
+            VisualStateManager.GoToState(this, isNarrow ? "NarrowState" : "WideState", true);
+        }
+
+        private async void OnQuickCreateClickStack(object sender, RoutedEventArgs e)
+        {
+            string title = QuickTitleInputStack.Text?.Trim() ?? string.Empty;
+            if (string.IsNullOrEmpty(title))
+            {
+                QuickTitleInputStack.Focus(FocusState.Programmatic);
+                return;
+            }
+
+            var (_, userSettings) = SettingsService.LoadSettings();
+            string category = MapCategoryFromUI(QuickCategoryInputStack);
+            string groupId = QuickGroupInputStack.Text?.Trim() ?? string.Empty;
+
+            DateTime receiveDate = QuickReceiveDateStack.Date?.DateTime ?? DateTime.Today;
+            DateTime deadline = QuickDeadlineDateStack.Date?.DateTime ?? receiveDate.AddDays(3);
+            DateTime dueDate = receiveDate.AddDays(1);
+
+            var (success, error) = await ViewModel.CreateTaskAsync(
+                title, category, groupId,
+                receiveDate.ToString("dd/MM/yyyy"),
+                dueDate.ToString("dd/MM/yyyy"),
+                deadline.ToString("dd/MM/yyyy"),
+                ConfigLoader.CurrentUser);
+
+            if (success)
+            {
+                QuickTitleInputStack.Text = string.Empty;
+                QuickGroupInputStack.Text = string.Empty;
+                QuickReceiveDateStack.Date = null;
+                QuickDeadlineDateStack.Date = null;
+                QuickCategoryInputStack.SelectedIndex = 0;
+                RefreshKpiAndFooter();
+            }
+            else
+            {
+                await ShowErrorDialog("Lỗi", error ?? "Không thể tạo hồ sơ.");
+            }
+        }
+
         private void OnLogoutClick(object sender, RoutedEventArgs e)
         {
             ConfigLoader.CurrentUser = string.Empty;
@@ -694,18 +745,6 @@ namespace TaskApp_WinUI3.Views
         private void OnSettingsClick(object sender, RoutedEventArgs e)
         {
             this.Frame?.Navigate(typeof(SettingsPage));
-        }
-
-        private void OnTaskPointerEntered(object sender, PointerRoutedEventArgs e)
-        {
-            if (sender is Border border)
-                border.Background = new Microsoft.UI.Xaml.Media.SolidColorBrush(Windows.UI.Color.FromArgb(255, 245, 245, 250));
-        }
-
-        private void OnTaskPointerExited(object sender, PointerRoutedEventArgs e)
-        {
-            if (sender is Border border)
-                border.Background = new Microsoft.UI.Xaml.Media.SolidColorBrush(Windows.UI.Color.FromArgb(255, 255, 255, 255));
         }
 
         private void OnOpenFolderClick(object sender, RoutedEventArgs e)

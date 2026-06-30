@@ -8,19 +8,14 @@
     mc:Ignorable="d">
 
     <Page.Resources>
-        <LinearGradientBrush x:Key="BackgroundGradient" StartPoint="0,0" EndPoint="1,1">
-            <GradientStop Color="#F8FAFC" Offset="0"/>
-            <GradientStop Color="#E2E8F0" Offset="1"/>
-        </LinearGradientBrush>
+        <SolidColorBrush x:Key="PrimaryBrush" Color="{ThemeResource SystemAccentColor}"/>
 
-        <SolidColorBrush x:Key="PrimaryBrush" Color="#1E40AF"/>
-
-        <SolidColorBrush x:Key="ButtonBackgroundPointerOver" Color="#1E40AF"/>
+        <SolidColorBrush x:Key="ButtonBackgroundPointerOver" Color="{ThemeResource SystemAccentColor}"/>
         <SolidColorBrush x:Key="ButtonForegroundPointerOver" Color="White"/>
-        <SolidColorBrush x:Key="ButtonBackgroundPressed" Color="#1D3691"/>
+        <SolidColorBrush x:Key="ButtonBackgroundPressed" Color="{ThemeResource SystemAccentColor}"/>
     </Page.Resources>
 
-    <Grid Background="{StaticResource BackgroundGradient}">
+    <Grid Background="{ThemeResource ApplicationPageBackgroundThemeBrush}">
         <!-- Main Container -->
         <StackPanel
             HorizontalAlignment="Center"
@@ -144,7 +139,7 @@
         </StackPanel>
 
         <!-- PROGRESS RING OVERLAY (Khóa màn hình khi đang đồng bộ) -->
-        <Grid x:Name="ProgressOverlay" Background="#80FFFFFF" Visibility="Collapsed">
+        <Grid x:Name="ProgressOverlay" Background="{ThemeResource SystemControlBackgroundAltHighBrush}" Opacity="0.5" Visibility="Collapsed">
             <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center" Spacing="16">
                 <ProgressRing x:Name="LoadingRing" Width="50" Height="50" IsActive="False"/>
                 <TextBlock x:Name="ProgressText" Text="Đang đăng nhập Microsoft &amp; đồng bộ OneDrive..." FontSize="14" FontWeight="Medium" HorizontalAlignment="Center"/>

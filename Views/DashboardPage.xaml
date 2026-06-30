@@ -18,29 +18,29 @@
                     <ColumnDefinition Width="*"/>
                 </Grid.ColumnDefinitions>
 
-                <Border Grid.Column="0" CornerRadius="12" Background="#E0F2FE" Padding="16">
+                <Border Grid.Column="0" CornerRadius="12" Background="{ThemeResource SystemAccentColor}" Opacity="0.15" Padding="16">
                     <StackPanel>
-                        <TextBlock x:Name="DoingCountText" Text="0" FontSize="32" FontWeight="Bold" Foreground="#0369A1"/>
-                        <TextBlock Text="Đang xử lý" FontSize="13" Foreground="#0369A1"/>
+                        <TextBlock x:Name="DoingCountText" Text="0" FontSize="32" FontWeight="Bold" Foreground="{ThemeResource SystemAccentColor}"/>
+                        <TextBlock Text="Đang xử lý" FontSize="13" Foreground="{ThemeResource SystemAccentColor}"/>
                     </StackPanel>
                 </Border>
 
-                <Border Grid.Column="1" CornerRadius="12" Background="#FEF3C7" Padding="16">
+                <Border Grid.Column="1" CornerRadius="12" Background="{ThemeResource SystemAccentColor}" Opacity="0.15" Padding="16">
                     <StackPanel>
-                        <TextBlock x:Name="SentCountText" Text="0" FontSize="32" FontWeight="Bold" Foreground="#B45309"/>
-                        <TextBlock Text="Đã gửi" FontSize="13" Foreground="#B45309"/>
+                        <TextBlock x:Name="SentCountText" Text="0" FontSize="32" FontWeight="Bold" Foreground="{ThemeResource SystemAccentColor}"/>
+                        <TextBlock Text="Đã gửi" FontSize="13" Foreground="{ThemeResource SystemAccentColor}"/>
                     </StackPanel>
                 </Border>
 
-                <Border Grid.Column="2" CornerRadius="12" Background="#D1FAE5" Padding="16">
+                <Border Grid.Column="2" CornerRadius="12" Background="{ThemeResource SystemAccentColor}" Opacity="0.15" Padding="16">
                     <StackPanel>
-                        <TextBlock x:Name="DoneCountText" Text="0" FontSize="32" FontWeight="Bold" Foreground="#047857"/>
-                        <TextBlock Text="Hoàn thành" FontSize="13" Foreground="#047857"/>
+                        <TextBlock x:Name="DoneCountText" Text="0" FontSize="32" FontWeight="Bold" Foreground="{ThemeResource SystemAccentColor}"/>
+                        <TextBlock Text="Hoàn thành" FontSize="13" Foreground="{ThemeResource SystemAccentColor}"/>
                     </StackPanel>
                 </Border>
             </Grid>
 
-            <Border CornerRadius="12" Background="#F8FAFC" Padding="16">
+            <Border CornerRadius="12" Background="{ThemeResource CardBackgroundFillColorDefaultBrush}" Padding="16">
                 <StackPanel Spacing="8">
                     <TextBlock Text="Tổng quan" FontSize="16" FontWeight="SemiBold"/>
                     <TextBlock x:Name="TotalCountText" Text="" FontSize="14"/>

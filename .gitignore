@@ -32,6 +32,11 @@ Backend/venv/
 Backend/__pycache__/
 Backend/*.db
 
+# PyInstaller build artifacts
+*.spec
+build/
+Tools/transfer_server.exe
+
 # Temp / debug output
 *.out.txt
 *.err.txt
