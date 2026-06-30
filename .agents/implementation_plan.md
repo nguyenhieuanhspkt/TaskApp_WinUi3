@@ -64,7 +64,19 @@ Tài liệu này đánh giá khoảng cách giữa giao diện hiện tại củ
   - Thiết lập thuộc tính `Shadow="{StaticResource CardShadow}"` và `Translation="0,0,0"` trên `RootBorder` trong template ListViewItem.
   - Sử dụng VisualStateManager để nâng độ cao trục Z (`Translation="0,0,8"`) khi ở trạng thái `PointerOver`, tạo bóng đổ động chân thực khi di chuột qua.
 
+### Hạng mục 4: Sửa lỗi mờ nhạt nút tác vụ nhanh (Button Opacity Bug - `TaskListPage.xaml`)
+* **Cách thực hiện:** Các nút tác vụ nhanh ("Gửi ý kiến", "Hoàn thành", "Hoàn thành (rà soát cuối)") đang bị gán `Opacity="0.15"` trực tiếp trên thẻ `<Button>`, khiến toàn bộ icon và text bên trong bị mờ đi trông như bị khóa (Disabled). Bác cần loại bỏ thuộc tính `Opacity="0.15"` trên thẻ `<Button>` và khai báo nền bằng SolidColorBrush có Opacity riêng:
+  ```xaml
+  <Button Width="34" Height="34" CornerRadius="8" BorderThickness="0" ...>
+      <Button.Background>
+          <SolidColorBrush Color="{ThemeResource SystemAccentColor}" Opacity="0.15"/>
+      </Button.Background>
+      <FontIcon Glyph="&#xE736;" FontSize="12" Foreground="{ThemeResource SystemAccentColor}"/>
+  </Button>
+  ```
+
 ---
+
 
 ## Kế hoạch Xác minh (Verification Plan)
 
