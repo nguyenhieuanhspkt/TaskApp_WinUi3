@@ -336,6 +336,12 @@ namespace TaskApp_WinUI3.Views
         private void GoToParent()
         {
             if (string.IsNullOrEmpty(_currentPath)) return;
+
+            // Block: không cho phép lên cao hơn folder công việc
+            if (string.Equals(_currentPath.TrimEnd('\\'), _rootPath.TrimEnd('\\'),
+                StringComparison.OrdinalIgnoreCase))
+                return;
+
             var parent = Directory.GetParent(_currentPath);
             if (parent == null) return;
 
