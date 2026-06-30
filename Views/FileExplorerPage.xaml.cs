@@ -323,10 +323,8 @@ namespace TaskApp_WinUI3.Views
                 {
                     var node = FindTreeNode(FolderTree.RootNodes, file.FullPath);
                     if (node != null)
-                    {
                         FolderTree.Expand(node);
-                        NavigateToFolder(file);
-                    }
+                    NavigateToFolder(file);
                 }
                 else
                 {
@@ -468,7 +466,7 @@ namespace TaskApp_WinUI3.Views
                 }
 
                 await ShowDialog("Giải nén", $"Giải nén {archive.Name} thành công!", "OK");
-                RefreshCurrentFolder();
+                await RefreshCurrentFolderAsync();
             }
             catch (Exception ex)
             {
@@ -476,7 +474,7 @@ namespace TaskApp_WinUI3.Views
             }
             finally
             {
-                StatusItemCount.Text = $"Hoàn tất giải nén {archive.Name}";
+                // StatusItemCount already updated by RefreshCurrentFolderAsync
             }
         }
 
@@ -509,13 +507,29 @@ namespace TaskApp_WinUI3.Views
             await dialog.ShowAsync();
         }
 
-        private void RefreshCurrentFolder()
+        private async Task RefreshCurrentFolderAsync()
         {
-            if (!string.IsNullOrEmpty(_currentPath) && Directory.Exists(_currentPath))
+            if (string.IsNullOrEmpty(_currentPath) || !Directory.Exists(_currentPath)) return;
+
+            var items = await Task.Run(() => ScanFolder(_currentPath));
+            FileListView.ItemsSource = items;
+            EmptyFolderText.Visibility = items.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
+
+            // Update TreeView node for the current folder (reflect new subfolders after extract)
+            var node = FindTreeNode(FolderTree.RootNodes, _currentPath);
+            if (node != null)
             {
-                var items = ScanFolder(_currentPath);
-                FileListView.ItemsSource = items;
-                EmptyFolderText.Visibility = items.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
+                node.Children.Clear();
+                foreach (var child in items)
+                {
+                    node.Children.Add(new TreeViewNode
+                    {
+                        Content = child,
+                        HasUnrealizedChildren = child.IsFolder && !child.IsLeaf,
+                    });
+                }
+                bool hasSubFolder = items.Any(c => c.IsFolder);
+                node.HasUnrealizedChildren = hasSubFolder;
             }
         }
 

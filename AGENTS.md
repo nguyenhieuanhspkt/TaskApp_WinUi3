@@ -248,6 +248,18 @@ Context menu → ViewModel.DeleteTaskAsync
 5. Add loading indicators for async operations
 6. Consider adding DI container for services
 
+## File Explorer bug fixes (30/06)
+
+### Bug 1: Double-click subfolder không navigate
+**Root cause:** `FileList_DoubleTapped` có guard `if (node != null)` trước `NavigateToFolder`. Khi TreeViewNode chưa kịp populate (async timing), `FindTreeNode` trả null → im lặng không navigate.
+
+**Fix:** Bỏ guard navigation. `FindTreeNode` chỉ dùng để expand TreeView, còn `NavigateToFolder` luôn chạy.
+
+### Bug 2: TreeView không cập nhật sau giải nén
+**Root cause:** `RefreshCurrentFolder()` chỉ update `FileListView.ItemsSource`, không động đến TreeViewNode → folder mới extract hiện trong file list nhưng TreeView không có mũi tên expand.
+
+**Fix:** `RefreshCurrentFolderAsync()` rebuild cả TreeViewNode.Children từ ScanFolder mới, set `HasUnrealizedChildren` nếu có subfolder.
+
 ## Dependencies
 
 | Package | Version |
