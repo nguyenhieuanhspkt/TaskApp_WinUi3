@@ -10,6 +10,7 @@ namespace TaskApp_WinUI3.Models
         public string ActionDescription { get; set; } = string.Empty;
         public DateTime Timestamp { get; set; }
         public string FolderName { get; set; } = string.Empty;
+        public string RelativePath { get; set; } = string.Empty;
 
         public string TimeAgo
         {

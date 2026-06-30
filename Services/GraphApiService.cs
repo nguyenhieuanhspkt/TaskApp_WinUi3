@@ -446,10 +446,66 @@ namespace TaskApp_WinUI3.Services
                              }
 
                             string folderName = "";
-                            if (item.TryGetProperty("parentReference", out var parentEl) && 
-                                parentEl.TryGetProperty("name", out var pNameProp))
+                            string relativePath = "";
+                            if (item.TryGetProperty("parentReference", out var parentEl))
                             {
-                                folderName = pNameProp.GetString() ?? "";
+                                if (parentEl.TryGetProperty("name", out var pNameProp))
+                                {
+                                    folderName = pNameProp.GetString() ?? "";
+                                }
+                                if (parentEl.TryGetProperty("path", out var pathProp))
+                                {
+                                    string fullPathString = pathProp.GetString() ?? "";
+                                    int idx = fullPathString.IndexOf("root:/", StringComparison.OrdinalIgnoreCase);
+                                    if (idx >= 0)
+                                    {
+                                        relativePath = Uri.UnescapeDataString(fullPathString.Substring(idx + 6));
+                                    }
+                                    else
+                                    {
+                                        idx = fullPathString.IndexOf("root:", StringComparison.OrdinalIgnoreCase);
+                                        if (idx >= 0)
+                                        {
+                                            relativePath = Uri.UnescapeDataString(fullPathString.Substring(idx + 5));
+                                        }
+                                    }
+
+                                    if (!string.IsNullOrEmpty(relativePath))
+                                    {
+                                        string normalizedPath = relativePath.Replace('\\', '/');
+                                        string[] segments = normalizedPath.Split('/', StringSplitOptions.RemoveEmptyEntries);
+                                        int yearIndex = -1;
+                                        for (int i = 0; i < segments.Length; i++)
+                                        {
+                                            if (segments[i].StartsWith("Năm ", StringComparison.OrdinalIgnoreCase))
+                                            {
+                                                yearIndex = i;
+                                                break;
+                                            }
+                                        }
+                                        if (yearIndex >= 0 && yearIndex + 1 < segments.Length)
+                                        {
+                                            string nextSegment = segments[yearIndex + 1];
+                                            bool isPrivateUserFolder = false;
+                                            foreach (var pName in ConfigLoader.AllPrivateNames)
+                                            {
+                                                if (string.Equals(nextSegment, pName, StringComparison.OrdinalIgnoreCase))
+                                                {
+                                                    isPrivateUserFolder = true;
+                                                    break;
+                                                }
+                                            }
+                                            if (isPrivateUserFolder && yearIndex + 2 < segments.Length)
+                                            {
+                                                folderName = segments[yearIndex + 2];
+                                            }
+                                            else
+                                            {
+                                                folderName = nextSegment;
+                                            }
+                                        }
+                                    }
+                                }
                             }
 
                             string actionDesc = string.IsNullOrEmpty(folderName) 
@@ -463,7 +519,8 @@ namespace TaskApp_WinUI3.Services
                                 UserAvatar = initials,
                                 ActionDescription = actionDesc,
                                 Timestamp = modTime,
-                                FolderName = folderName
+                                FolderName = folderName,
+                                RelativePath = relativePath
                             });
                         }
                     }

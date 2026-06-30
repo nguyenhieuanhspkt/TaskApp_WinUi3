@@ -141,30 +141,81 @@ namespace TaskApp_WinUI3.ViewModels
         {
             try
             {
-                if (_apiService == null || string.IsNullOrEmpty(activity.FolderName)) return;
+                string folderPath = "";
 
-                _ = Task.Run(async () =>
+                if (!string.IsNullOrEmpty(activity.RelativePath))
                 {
-                    var tasks = await _apiService.GetTasksAsync();
-                    var task = tasks.FirstOrDefault(t => string.Equals(t.Folder, activity.FolderName, StringComparison.OrdinalIgnoreCase));
-                    if (task != null && !string.IsNullOrEmpty(task.CalculatedLocalPath))
+                    var (_, userSettings) = SettingsService.LoadSettings();
+                    string localRoot = userSettings.LocalRootPath;
+                    string privateRoot = userSettings.PrivateRootPath;
+
+                    // Phân biệt thư mục mật (private) hay thường (public)
+                    bool isPrivate = false;
+                    string normalizedPath = activity.RelativePath.Replace('\\', '/');
+                    string[] segments = normalizedPath.Split('/', StringSplitOptions.RemoveEmptyEntries);
+                    
+                    foreach (var segment in segments)
                     {
-                        string folderPath = task.CalculatedLocalPath;
-                        if (System.IO.Directory.Exists(folderPath))
+                        foreach (var pName in ConfigLoader.AllPrivateNames)
                         {
-                            System.Diagnostics.Process.Start("explorer.exe", $"\"{folderPath}\"");
-                            Debug.WriteLine($"[RecentActivity] Opened folder in Explorer: {folderPath}");
+                            if (string.Equals(segment, pName, StringComparison.OrdinalIgnoreCase))
+                            {
+                                isPrivate = true;
+                                break;
+                            }
                         }
-                        else
+                        if (isPrivate) break;
+                    }
+
+                    if (isPrivate)
+                    {
+                        if (!string.IsNullOrEmpty(privateRoot))
                         {
-                            Debug.WriteLine($"[RecentActivity] Local folder does not exist: {folderPath}");
+                            folderPath = System.IO.Path.Combine(privateRoot, activity.RelativePath);
                         }
                     }
                     else
                     {
-                        Debug.WriteLine($"[RecentActivity] Task or CalculatedLocalPath not found for folder: {activity.FolderName}");
+                        if (!string.IsNullOrEmpty(localRoot))
+                        {
+                            folderPath = System.IO.Path.Combine(localRoot, activity.RelativePath);
+                        }
                     }
-                });
+                }
+
+                if (!string.IsNullOrEmpty(folderPath) && System.IO.Directory.Exists(folderPath))
+                {
+                    System.Diagnostics.Process.Start("explorer.exe", $"\"{folderPath}\"");
+                    Debug.WriteLine($"[RecentActivity] Opened folder directly in Explorer: {folderPath}");
+                }
+                else
+                {
+                    // Fallback: Tìm theo danh sách task nếu ghép đường dẫn trực tiếp thất bại hoặc chưa có RelativePath
+                    _ = Task.Run(async () =>
+                    {
+                        if (_apiService == null || string.IsNullOrEmpty(activity.FolderName)) return;
+                        
+                        var tasks = await _apiService.GetTasksAsync();
+                        var task = tasks.FirstOrDefault(t => string.Equals(t.Folder, activity.FolderName, StringComparison.OrdinalIgnoreCase));
+                        if (task != null && !string.IsNullOrEmpty(task.CalculatedLocalPath))
+                        {
+                            string fallbackPath = task.CalculatedLocalPath;
+                            if (System.IO.Directory.Exists(fallbackPath))
+                            {
+                                System.Diagnostics.Process.Start("explorer.exe", $"\"{fallbackPath}\"");
+                                Debug.WriteLine($"[RecentActivity] Opened folder via fallback: {fallbackPath}");
+                            }
+                            else
+                            {
+                                Debug.WriteLine($"[RecentActivity] Fallback path does not exist: {fallbackPath}");
+                            }
+                        }
+                        else
+                        {
+                            Debug.WriteLine($"[RecentActivity] Fallback task or path not found for folder: {activity.FolderName}");
+                        }
+                    });
+                }
             }
             catch (Exception ex)
             {

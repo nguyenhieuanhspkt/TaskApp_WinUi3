@@ -178,6 +178,8 @@ namespace TaskApp_WinUI3.Helpers
             return email;
         }
 
+        public static System.Collections.Generic.IReadOnlyCollection<string> AllPrivateNames => _cachedPrivateNames.Values;
+
         // 8. Lấy Private Folder Name cho một User cụ thể (VD: "Kietnht" → "Kiệt")
         public static string? GetPrivateNameForUser(string username)
         {

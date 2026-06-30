@@ -167,7 +167,7 @@
             <!-- ==================== MAIN CONTENT ==================== -->
             <SplitView x:Name="ActivitySplitView"
                        PanePlacement="Right"
-                       OpenPaneLength="320"
+                       OpenPaneLength="400"
                        DisplayMode="Inline"
                        IsPaneOpen="{x:Bind ViewModel.IsActivitySidebarOpen, Mode=TwoWay}">
                 <SplitView.Pane>
