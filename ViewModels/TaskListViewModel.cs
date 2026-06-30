@@ -128,6 +128,21 @@ namespace TaskApp_WinUI3.ViewModels
             }
         }
 
+        private bool _isActivitySidebarOpen = false;
+        public bool IsActivitySidebarOpen
+        {
+            get => _isActivitySidebarOpen;
+            set
+            {
+                if (_isActivitySidebarOpen != value)
+                {
+                    _isActivitySidebarOpen = value;
+                    OnPropertyChanged(nameof(IsActivitySidebarOpen));
+                    System.Diagnostics.Debug.WriteLine($"[Sidebar Status] IsOpen: {value}");
+                }
+            }
+        }
+
         public TaskListViewModel()
         {
             _apiService = new ApiService();

@@ -164,8 +164,21 @@
             </NavigationView.PaneFooter>
 
             <!-- ==================== MAIN CONTENT ==================== -->
-            <Grid Padding="28,0,28,28"
-                  SizeChanged="OnContentSizeChanged">
+            <SplitView x:Name="ActivitySplitView"
+                       PanePlacement="Right"
+                       OpenPaneLength="320"
+                       DisplayMode="Inline"
+                       IsPaneOpen="{x:Bind ViewModel.IsActivitySidebarOpen, Mode=TwoWay}">
+                <SplitView.Pane>
+                    <Border BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
+                            BorderThickness="1,0,0,0"
+                            Background="{ThemeResource ApplicationPageBackgroundThemeBrush}">
+                        <Frame x:Name="RecentActivityFrame"/>
+                    </Border>
+                </SplitView.Pane>
+                <SplitView.Content>
+                    <Grid Padding="28,0,28,28"
+                          SizeChanged="OnContentSizeChanged">
 
                 <VisualStateManager.VisualStateGroups>
                     <VisualStateGroup x:Name="QuickInsertStates">
@@ -210,6 +223,13 @@
                                     ToolTipService.ToolTip="Làm mới dữ liệu"
                                     CornerRadius="16" BorderThickness="0"
                                     Click="OnRefreshClick"/>
+                            <ToggleButton x:Name="ToggleActivitySidebarButton"
+                                          IsChecked="{x:Bind ViewModel.IsActivitySidebarOpen, Mode=TwoWay}"
+                                          Width="32" Height="32" Padding="0"
+                                          CornerRadius="16" BorderThickness="0"
+                                          ToolTipService.ToolTip="Hoạt động gần đây">
+                                <FontIcon Glyph="&#xE990;" FontSize="13"/>
+                            </ToggleButton>
                         </StackPanel>
                     </StackPanel>
                 </Grid>
@@ -439,7 +459,9 @@
                         </StackPanel>
                     </Border>
 
-                </Grid>
+                    </Grid>
+                </SplitView.Content>
+            </SplitView>
 
             </NavigationView>
 
