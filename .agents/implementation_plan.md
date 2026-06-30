@@ -73,6 +73,8 @@ Qua kiểm tra tệp tin XAML và code-behind của `TaskListPage.xaml` cùng v�
 ### [MODIFY] [TaskListPage.xaml](file:///d:/TaskApp_kiet/TaskApp_WinUi3/Views/TaskListPage.xaml)
 * **Phân loại hồ sơ:** Thêm `<ComboBoxItem Content="Thẩm tra"/>` vào cả `QuickCategoryInput` và `CategoryInput`.
 * **Tooltip thư mục:** Gắn `ToolTipService.ToolTip="{x:Bind CalculatedLocalPath, Mode=OneWay}"` vào TextBlock hoặc FontIcon hiển thị tên thư mục.
+* **Sửa lỗi Phân trang (Pagination Row Bug):** Cập nhật thuộc tính `Grid.Row="2"` thành `Grid.Row="3"` trên thẻ `<Border>` chứa phần điều hướng phân trang (Pagination) ở cuối file để tránh đè đè lên ListView ở Row 2.
+
 
 ### [MODIFY] [TaskListPage.xaml.cs](file:///d:/TaskApp_kiet/TaskApp_WinUi3/Views/TaskListPage.xaml.cs)
 * Cập nhật hàm `MapCategoryFromUI` để map `"Thẩm tra" => "tham_tra"`.
