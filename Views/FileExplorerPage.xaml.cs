@@ -60,7 +60,7 @@ namespace TaskApp_WinUI3.Views
 
             if (string.IsNullOrEmpty(_rootPath) || !Directory.Exists(_rootPath))
             {
-                CurrentFolderText.Text = "Không tìm thấy thư mục hồ sơ";
+                BreadcrumbText.Text = "Không tìm thấy thư mục hồ sơ";
                 return;
             }
 
@@ -78,7 +78,7 @@ namespace TaskApp_WinUI3.Views
                 FullPath = dirInfo.FullName,
                 IsFolder = true,
                 IsLeaf = !HasSubDirectories(dirInfo.FullName),
-                IconGlyph = "\uE8B7",
+                IconPath = FileTreeNode.GetIconPath(dirInfo.Name, true),
             };
 
             var tvn = new TreeViewNode
@@ -163,7 +163,7 @@ namespace TaskApp_WinUI3.Views
                         FullPath = dir,
                         IsFolder = true,
                         IsLeaf = !Directory.EnumerateDirectories(dir).Any(),
-                        IconGlyph = "\uE8B7",
+                        IconPath = FileTreeNode.GetIconPath(name, true),
                         LastModified = Directory.GetLastWriteTime(dir),
                     });
                 }
@@ -183,7 +183,7 @@ namespace TaskApp_WinUI3.Views
                         Extension = fi.Extension,
                         SizeBytes = fi.Length,
                         LastModified = fi.LastWriteTime,
-                        IconGlyph = FileTreeNode.GetIconGlyph(name, false),
+                        IconPath = FileTreeNode.GetIconPath(name, false),
                     });
                 }
             }
@@ -249,7 +249,7 @@ namespace TaskApp_WinUI3.Views
 
         private void ShowFolderContents(FileTreeNode folder)
         {
-            CurrentFolderText.Text = folder.Name;
+            BreadcrumbText.Text = folder.FullPath;
             try
             {
                 var items = folder.Children.Count > 0
@@ -257,6 +257,12 @@ namespace TaskApp_WinUI3.Views
                     : ScanFolder(folder.FullPath);
                 FileListView.ItemsSource = items;
                 EmptyFolderText.Visibility = items.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
+
+                int fileCount = items.Count(f => !f.IsFolder);
+                int folderCount = items.Count(f => f.IsFolder);
+                long totalSize = items.Where(f => !f.IsFolder).Sum(f => f.SizeBytes);
+                StatusItemCount.Text = $"{items.Count} mục • {FileTreeNode.FormatSize(totalSize)}";
+                StatusFolderPath.Text = folder.FullPath;
             }
             catch
             {
@@ -353,7 +359,13 @@ namespace TaskApp_WinUI3.Views
         public object Convert(object value, Type targetType, object parameter, string language)
         {
             if (value is DateTime dt)
-                return dt.ToString("dd/MM/yyyy");
+            {
+                if (dt.Date == DateTime.Today)
+                    return $"Hôm nay, {dt:HH:mm}";
+                if (dt.Year == DateTime.Today.Year)
+                    return dt.ToString("dd/MM, HH:mm");
+                return dt.ToString("dd/MM/yyyy, HH:mm");
+            }
             return "";
         }
 
