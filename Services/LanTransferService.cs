@@ -35,7 +35,7 @@ namespace TaskApp_WinUI3.Services
         }
 
         public bool IsRunning => _serverProcess != null && !_serverProcess.HasExited;
-        public string ServerUrl => $"http://{GetLanIp()}:{_port}";
+        public string ServerUrl => $"http://{GetLanIp()}:{(_port > 0 ? _port : ConfigLoader.ApiPort)}";
         public event Action? ServerReady;
         public string? LastError { get; private set; }
 

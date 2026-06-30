@@ -315,7 +315,7 @@ namespace TaskApp_WinUI3.Services
         {
             string folder = Uri.EscapeDataString(task.Folder ?? "Thư mục chung");
             string ip = GetLanIp();
-            return $"http://{ip}:9876/transfer?folder={folder}";
+            return $"http://{ip}:{ConfigLoader.ApiPort}/transfer?folder={folder}";
         }
 
         // ──────────────────────────────────────────────

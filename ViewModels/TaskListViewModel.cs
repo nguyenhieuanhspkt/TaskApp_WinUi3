@@ -1,3 +1,4 @@
+using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using CommunityToolkit.Mvvm.Messaging;
 using Microsoft.UI.Dispatching;
@@ -18,7 +19,7 @@ using Windows.UI.Text;
 
 namespace TaskApp_WinUI3.ViewModels
 {
-    public class TaskListViewModel
+    public class TaskListViewModel : ObservableObject
     {
         private readonly ApiService _apiService;
         private TaskService? _taskService;
@@ -234,11 +235,27 @@ namespace TaskApp_WinUI3.ViewModels
 
                 ApplyFilter(CurrentFilter);
                 UpdateTaskPaths(SettingsService.GetScannedFolders());
+                NotifyCountsChanged();
             }
             catch (Exception ex)
             {
                 System.Diagnostics.Debug.WriteLine($"[LỖI API] {ex.Message}");
             }
+        }
+
+        private void NotifyCountsChanged()
+        {
+            OnPropertyChanged(nameof(TotalCount));
+            OnPropertyChanged(nameof(DoingCount));
+            OnPropertyChanged(nameof(SentCount));
+            OnPropertyChanged(nameof(DoneCount));
+            OnPropertyChanged(nameof(OverdueCount));
+            OnPropertyChanged(nameof(HasOverdue));
+            OnPropertyChanged(nameof(OverdueFgBrush));
+            OnPropertyChanged(nameof(OverdueBadgeBg));
+            OnPropertyChanged(nameof(OverdueBadgeBorderBrush));
+            OnPropertyChanged(nameof(OverdueBadgeBorderThickness));
+            OnPropertyChanged(nameof(OverdueFontWeight));
         }
 
         public void ApplyFilter(string filterType)
