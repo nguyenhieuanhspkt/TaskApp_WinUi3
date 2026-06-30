@@ -5,10 +5,16 @@ import os
 import sys
 import urllib.parse
 from datetime import datetime
-from flask import Flask, request, jsonify, render_template_string
+from flask import Flask, redirect, request, jsonify, render_template_string
 import threading
 
 sys.stdout.reconfigure(encoding='utf-8', errors='replace')
+sys.stderr.reconfigure(encoding='utf-8', errors='replace')
+
+def debug_print(*args, **kwargs):
+    """Print to stdout and flush immediately so C# captures it."""
+    print(*args, **kwargs)
+    sys.stdout.flush()
 
 app = Flask(__name__)
 ROOT_FOLDER = ""
@@ -36,13 +42,12 @@ except Exception:
     pass
 _log_path = os.path.join(log_dir, "flask_server.log")
 
-logging.basicConfig(
-    filename=os.path.abspath(_log_path),
-    level=logging.DEBUG,
-    format='%(asctime)s [%(levelname)s] %(message)s',
-    encoding='utf-8',
-)
 _log = logging.getLogger('transfer_server')
+_log.setLevel(logging.DEBUG)
+_file_handler = logging.FileHandler(os.path.abspath(_log_path), encoding='utf-8')
+_file_handler.setFormatter(logging.Formatter('%(asctime)s [%(levelname)s] %(message)s'))
+_log.addHandler(_file_handler)
+_log.propagate = False
 
 # Giao diện HTML kéo thả Premium hỗ trợ kéo thả Folder đệ quy
 HTML_TEMPLATE = """
@@ -401,6 +406,7 @@ HTML_TEMPLATE = """
 def track_client():
     username = request.headers.get("X-User-Name", "").strip()
     ip = request.headers.get("X-User-IP", request.remote_addr or "")
+    debug_print(f"[transfer_server] REQUEST {request.method} {request.path} from user={username!r} ip={ip}")
     if username:
         ACTIVE_CLIENTS[username] = {
             "ip": ip,
@@ -499,6 +505,21 @@ def api_delete_task(task_id, year):
 
 # ──────────────────────────────────────────────
 
+@app.route('/debug')
+def debug_info():
+    import platform
+    info = {
+        "status": "running",
+        "root_folder": ROOT_FOLDER,
+        "current_year": CURRENT_YEAR,
+        "cwd": os.getcwd(),
+        "python": sys.version,
+        "platform": platform.platform(),
+        "active_clients": ACTIVE_CLIENTS,
+        "log_path": _log_path,
+    }
+    return jsonify(info)
+
 @app.errorhandler(Exception)
 def handle_global_error(e):
     """Bắt mọi exception chưa được xử lý ở cấp Flask/Werkzeug."""
@@ -507,8 +528,15 @@ def handle_global_error(e):
     return jsonify({"status": "error", "message": str(e)}), 500
 
 
+@app.route('/')
+def index_redirect():
+    return redirect('/transfer')
+
 @app.route('/transfer')
 def transfer_page():
+    folder = request.args.get('folder', '')
+    debug_print(f"[transfer_server] GET /transfer folder={folder!r}")
+    _log.info(f"GET /transfer folder={folder!r}")
     return render_template_string(HTML_TEMPLATE)
 
 @app.route('/colleague/upload', methods=['POST'])
@@ -623,11 +651,33 @@ def start_flask_server(root_folder, current_year, port=9876):
     ROOT_FOLDER = root_folder
     CURRENT_YEAR = current_year
 
+    debug_print(f"[transfer_server] START_FLASK_SERVER root={root_folder!r} year={current_year} port={port}")
+    _log.info(f"start_flask_server called: root={root_folder!r} year={current_year} port={port}")
+
+    if not root_folder or not os.path.isdir(root_folder):
+        debug_print(f"[transfer_server] WARNING: root folder does not exist: {root_folder!r}")
+        _log.warning(f"Root folder does not exist: {root_folder!r}")
+    else:
+        debug_print(f"[transfer_server] Root folder OK: {root_folder}")
+        _log.info(f"Root folder OK: {root_folder}")
+        taskapp_dir = os.path.join(root_folder, f"Năm {current_year}", "TaskApp")
+        if os.path.isdir(taskapp_dir):
+            files = os.listdir(taskapp_dir)
+            debug_print(f"[transfer_server] TaskApp dir contents ({taskapp_dir}): {files}")
+            _log.info(f"TaskApp dir contents: {files}")
+        else:
+            debug_print(f"[transfer_server] TaskApp dir NOT found: {taskapp_dir}")
+            _log.warning(f"TaskApp dir NOT found: {taskapp_dir}")
+
     def run():
+        debug_print(f"[transfer_server] Flask app.run starting on 0.0.0.0:{port}...")
+        _log.info(f"Flask app.run starting on 0.0.0.0:{port}")
         app.run(host='0.0.0.0', port=port, debug=False, use_reloader=False)
 
     server_thread = threading.Thread(target=run, daemon=True)
     server_thread.start()
+    debug_print(f"[transfer_server] Flask thread started, waiting for port {port}...")
+    _log.info(f"Flask thread started")
     return server_thread
 
 
@@ -641,7 +691,11 @@ if __name__ == "__main__":
         from datetime import date
         year = date.today().year
     
-    # Gộp API port nếu được chỉ định riêng
+    debug_print(f"[transfer_server] === STARTUP === port={port} year={year} root={root!r}")
+    debug_print(f"[transfer_server] CWD={os.getcwd()}")
+    debug_print(f"[transfer_server] Python={sys.version}")
+    _log.info(f"=== STARTUP === port={port} year={year} root={root!r}")
+    
     api_port_str = os.environ.get("API_PORT", "")
     api_port = int(api_port_str) if api_port_str.isdigit() else None
     
@@ -652,5 +706,5 @@ if __name__ == "__main__":
             _log.error(f"[main] Failed to start parent monitor: {e}")
             
     start_flask_server(root, year, port)
-    print(f"[transfer_server] Started on port {port}, root: {root}")
+    debug_print(f"[transfer_server] Server thread launched. Entering wait loop.")
     threading.Event().wait()  # Keep alive

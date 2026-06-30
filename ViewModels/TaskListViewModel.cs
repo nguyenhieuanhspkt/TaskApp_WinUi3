@@ -35,19 +35,20 @@ namespace TaskApp_WinUI3.ViewModels
         public TaskService? TaskService => _taskService;
 
         public List<TaskItem> AllTasks { get; private set; } = new();
+        private List<TaskItem> _scopeTasks = new();
 
         public ObservableCollection<TaskItem> Tasks { get; } = new();
 
-        public int TotalCount => AllTasks.Count;
-        public int DoingCount => AllTasks.Count(t => t.Status == "doing");
-        public int SentCount => AllTasks.Count(t => t.Status == "sent");
-        public int DoneCount => AllTasks.Count(t => t.Status == "done");
+        public int TotalCount => _scopeTasks.Count;
+        public int DoingCount => _scopeTasks.Count(t => t.Status == "doing");
+        public int SentCount => _scopeTasks.Count(t => t.Status == "sent");
+        public int DoneCount => _scopeTasks.Count(t => t.Status == "done");
         public int OverdueCount
         {
             get
             {
                 if (_taskService == null) return 0;
-                return _taskService.FilterTasks(AllTasks, status: "overdue").Count;
+                return _taskService.FilterTasks(_scopeTasks, status: "overdue").Count;
             }
         }
         public int FilteredCount => _filteredTasks.Count;
@@ -84,7 +85,17 @@ namespace TaskApp_WinUI3.ViewModels
         public string CurrentFilter { get; set; } = "doing";
         public string SearchQuery { get; set; } = string.Empty;
 
-        public bool ShowAllTasks { get; set; } = false;
+        private bool _showAllTasks = false;
+        public bool ShowAllTasks
+        {
+            get => _showAllTasks;
+            set
+            {
+                if (_showAllTasks == value) return;
+                _showAllTasks = value;
+                RecalcScopeTasks();
+            }
+        }
 
         public ObservableCollection<string> MonthList { get; } = new() { "Tất cả", "1", "2", "3", "4", "5", "6", "7", "8", "9", "10", "11", "12" };
         public ObservableCollection<string> YearList { get; } = new() { "Tất cả" };
@@ -233,14 +244,35 @@ namespace TaskApp_WinUI3.ViewModels
                     }
                 }
 
+                RecalcScopeTasks();
                 ApplyFilter(CurrentFilter);
                 UpdateTaskPaths(SettingsService.GetScannedFolders());
-                NotifyCountsChanged();
             }
             catch (Exception ex)
             {
                 System.Diagnostics.Debug.WriteLine($"[LỖI API] {ex.Message}");
             }
+        }
+
+        private void RecalcScopeTasks()
+        {
+            if (_taskService == null) return;
+
+            string currentUser = ConfigLoader.CurrentUser;
+            var (_, userSettings) = SettingsService.LoadSettings();
+            string userEmail = userSettings.UserEmail;
+
+            if (!IsAdmin && !ShowAllTasks)
+            {
+                _scopeTasks = AllTasks.Where(task =>
+                    IsUserOwnerOfTask(task.Author, currentUser, userEmail, false)).ToList();
+            }
+            else
+            {
+                _scopeTasks = new List<TaskItem>(AllTasks);
+            }
+
+            NotifyCountsChanged();
         }
 
         private void NotifyCountsChanged()

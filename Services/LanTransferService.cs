@@ -33,7 +33,20 @@ namespace TaskApp_WinUI3.Services
             catch { }
         }
 
-        public bool IsRunning => _serverProcess != null && !_serverProcess.HasExited;
+        public bool IsRunning
+        {
+            get
+            {
+                bool running = _serverProcess != null && !_serverProcess.HasExited;
+                if (!running && _serverProcess != null)
+                {
+                    int? code = null;
+                    try { code = _serverProcess.ExitCode; } catch { }
+                    Debug.WriteLine($"[LanTransferService] Process exited (PID={_serverProcess.Id}, ExitCode={code}) — consider restarting");
+                }
+                return running;
+            }
+        }
         public string ServerUrl => $"http://{GetLanIp()}:{(_port > 0 ? _port : DefaultTransferPort)}";
         public event Action? ServerReady;
         public string? LastError { get; private set; }
@@ -54,10 +67,12 @@ namespace TaskApp_WinUI3.Services
             _rootFolder = rootFolder;
             _port = port > 0 ? port : DefaultTransferPort;
 
+            Debug.WriteLine($"[LanTransferService] === START REQUEST === Root={_rootFolder}, Port={_port}, User={ConfigLoader.CurrentUser}");
             WriteLog($"Yêu cầu khởi động LAN Server. Root: {_rootFolder}, Port: {_port}");
 
             if (IsRunning)
             {
+                Debug.WriteLine($"[LanTransferService] SKIP — server PID={_serverProcess?.Id} already running");
                 WriteLog("Server đã chạy từ trước, bỏ qua.");
                 return;
             }
@@ -74,11 +89,13 @@ namespace TaskApp_WinUI3.Services
                 if (!File.Exists(exePath))
                 {
                     string err = $"Không tìm thấy transfer_server.exe tại: {exePath}";
+                    Debug.WriteLine($"[LanTransferService] FAIL — {err}");
                     WriteLog(err);
                     LastError = err;
                     return;
                 }
 
+                Debug.WriteLine($"[LanTransferService] Found exe: {exePath} ({new FileInfo(exePath).Length} bytes)");
                 WriteLog($"Tìm thấy transfer_server.exe tại: {exePath}");
 
                 var psi = new ProcessStartInfo
@@ -98,37 +115,48 @@ namespace TaskApp_WinUI3.Services
                     }
                 };
 
-                _serverProcess = new Process { StartInfo = psi };
+                Debug.WriteLine($"[LanTransferService] Env: ROOT={_rootFolder}, PORT={_port}, YEAR={DateTime.Now.Year}, USER={ConfigLoader.CurrentUser}");
+
+                _serverProcess = new Process { StartInfo = psi, EnableRaisingEvents = true };
                 _serverProcess.OutputDataReceived += (s, e) =>
                 {
                     if (!string.IsNullOrEmpty(e.Data))
                     {
+                        Debug.WriteLine($"[transfer_server stdout] {e.Data}");
                         WriteLog($"[EXE STDOUT] {e.Data}");
-                        System.Diagnostics.Debug.WriteLine($"[transfer_server stdout] {e.Data}");
                     }
                 };
                 _serverProcess.ErrorDataReceived += (s, e) =>
                 {
                     if (!string.IsNullOrEmpty(e.Data))
                     {
+                        Debug.WriteLine($"[transfer_server stderr] {e.Data}");
                         WriteLog($"[EXE STDERR] {e.Data}");
-                        System.Diagnostics.Debug.WriteLine($"[transfer_server stderr] {e.Data}");
                     }
                 };
+                _serverProcess.Exited += (s, e) =>
+                {
+                    int code = -1;
+                    try { code = _serverProcess?.ExitCode ?? -1; } catch { }
+                    Debug.WriteLine($"[LanTransferService] PROCESS EXITED — PID={(s as Process)?.Id ?? -1}, ExitCode={code}");
+                    WriteLog($"Tiến trình đã thoát. ExitCode={code}");
+                };
 
+                Debug.WriteLine($"[LanTransferService] Launching: {exePath}");
                 WriteLog($"Bắt đầu khởi chạy tiến trình: {exePath}");
                 bool started = _serverProcess.Start();
 
                 if (!started)
                 {
                     string err = "Không thể khởi động tiến trình.";
+                    Debug.WriteLine($"[LanTransferService] FAIL — Start() returned false");
                     WriteLog(err);
                     LastError = err;
                     return;
                 }
 
+                Debug.WriteLine($"[LanTransferService] Started OK — PID={_serverProcess.Id}");
                 WriteLog($"Khởi chạy thành công. PID: {_serverProcess.Id}");
-                System.Diagnostics.Debug.WriteLine($"[LanTransferService] Start={started} PID={_serverProcess.Id}");
 
                 _serverProcess.BeginOutputReadLine();
                 _serverProcess.BeginErrorReadLine();
@@ -136,48 +164,66 @@ namespace TaskApp_WinUI3.Services
                 if (_serverProcess.HasExited)
                 {
                     string err = $"Tiến trình thoát ngay lập tức. ExitCode: {_serverProcess.ExitCode}";
+                    Debug.WriteLine($"[LanTransferService] FAIL — {err}");
                     WriteLog(err);
                     LastError = err;
                     return;
                 }
 
                 // Health-check: đợi TCP port LISTENING tối đa 10 giây
+                Debug.WriteLine($"[LanTransferService] Health-check: polling TCP port {_port}...");
                 WriteLog($"Bắt đầu kiểm tra cổng TCP {_port} (chờ tối đa 10 giây)...");
                 var succeeded = false;
+                var pollCount = 0;
                 using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(10));
                 while (!cts.IsCancellationRequested && !succeeded)
                 {
+                    pollCount++;
                     try
                     {
                         var properties = System.Net.NetworkInformation.IPGlobalProperties.GetIPGlobalProperties();
                         var listeners = properties.GetActiveTcpListeners();
                         succeeded = listeners.Any(ep => ep.Port == _port);
                     }
-                    catch { }
+                    catch (Exception ex)
+                    {
+                        Debug.WriteLine($"[LanTransferService] TCP poll #{pollCount} error: {ex.Message}");
+                    }
 
                     if (!succeeded)
+                    {
+                        if (pollCount % 5 == 0)
+                            Debug.WriteLine($"[LanTransferService] TCP poll #{pollCount}: port {_port} not listening yet...");
                         await Task.Delay(300, CancellationToken.None);
+                    }
                 }
 
                 if (succeeded)
                 {
+                    Debug.WriteLine($"[LanTransferService] TCP port {_port} is LISTENING (after {pollCount} polls)");
                     WriteLog($"Cổng TCP {_port} đã LISTENING.");
                     ServerReady?.Invoke();
 
                     try
                     {
+                        Debug.WriteLine($"[LanTransferService] HTTP healthcheck: http://127.0.0.1:{_port}/transfer");
                         using var httpClient = new System.Net.Http.HttpClient { Timeout = TimeSpan.FromSeconds(3) };
                         var response = await httpClient.GetAsync($"http://127.0.0.1:{_port}/transfer");
+                        Debug.WriteLine($"[LanTransferService] HTTP healthcheck OK: {(int)response.StatusCode} {response.ReasonPhrase}");
                         WriteLog($"HTTP healthcheck OK: {response.StatusCode}");
                     }
                     catch (Exception ex)
                     {
+                        Debug.WriteLine($"[LanTransferService] HTTP healthcheck FAILED (non-fatal): {ex.GetType().Name}: {ex.Message}");
                         WriteLog($"HTTP healthcheck thất bại (không ảnh hưởng): {ex.Message}");
                     }
+
+                    Debug.WriteLine($"[LanTransferService] Server URL: {ServerUrl}");
                 }
                 else
                 {
-                    string err = $"Cổng TCP {_port} không LISTENING sau 10 giây.";
+                    string err = $"Cổng TCP {_port} không LISTENING sau 10 giây ({pollCount} lần poll).";
+                    Debug.WriteLine($"[LanTransferService] FAIL — {err}");
                     WriteLog(err);
                     LastError = err;
                 }
@@ -185,14 +231,15 @@ namespace TaskApp_WinUI3.Services
             catch (Exception ex)
             {
                 LastError = ex.Message;
+                Debug.WriteLine($"[LanTransferService] EXCEPTION: {ex.GetType().Name}: {ex.Message}{Environment.NewLine}{ex.StackTrace}");
                 WriteLog($"Lỗi khởi động: {ex.Message}{Environment.NewLine}{ex.StackTrace}");
-                System.Diagnostics.Debug.WriteLine($"[LanTransferService] Lỗi: {ex.Message}");
             }
         }
 
         public async Task RestartAsync()
         {
-            System.Diagnostics.Debug.WriteLine("[LanTransferService] Restarting...");
+            Debug.WriteLine("[LanTransferService] === RESTART ===");
+            WriteLog("Yêu cầu khởi động lại LAN Server.");
             Stop();
             await Task.Delay(500);
             LastError = null;
@@ -205,18 +252,28 @@ namespace TaskApp_WinUI3.Services
             {
                 try
                 {
+                    int pid = _serverProcess.Id;
+                    Debug.WriteLine($"[LanTransferService] Stopping PID={pid}...");
+                    WriteLog($"Dừng tiến trình PID={pid}.");
                     _serverProcess.Kill();
-                    _serverProcess.WaitForExit(2000);
+                    bool exited = _serverProcess.WaitForExit(2000);
+                    Debug.WriteLine($"[LanTransferService] Kill sent, WaitForExit={(exited ? "OK" : "TIMEOUT")}");
                     _serverProcess.Dispose();
+                    Debug.WriteLine($"[LanTransferService] Process PID={pid} disposed");
                 }
                 catch (Exception ex)
                 {
-                    System.Diagnostics.Debug.WriteLine($"[LanTransferService] Lỗi dừng: {ex.Message}");
+                    Debug.WriteLine($"[LanTransferService] Stop error: {ex.GetType().Name}: {ex.Message}");
+                    WriteLog($"Lỗi dừng: {ex.Message}");
                 }
                 finally
                 {
                     _serverProcess = null;
                 }
+            }
+            else
+            {
+                Debug.WriteLine("[LanTransferService] Stop: no running process to stop");
             }
         }
 

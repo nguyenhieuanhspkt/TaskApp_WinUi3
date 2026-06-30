@@ -615,21 +615,61 @@ namespace TaskApp_WinUI3.Views
         private MenuFlyout BuildTaskFlyout(TaskItem task)
         {
             var flyout = new MenuFlyout();
-            flyout.Items.Add(new MenuFlyoutItem { Text = "Mở thư mục OneDrive", Icon = new SymbolIcon(Symbol.Folder), Tag = task });
-            flyout.Items.Add(new MenuFlyoutItem { Text = "Gửi ý kiến Zalo", Icon = new FontIcon { Glyph = "\uE736" }, Tag = task });
-            flyout.Items.Add(new MenuFlyoutItem { Text = "Đánh dấu Hoàn thành", Icon = new SymbolIcon(Symbol.Accept), Tag = task });
-            flyout.Items.Add(new MenuFlyoutItem { Text = "Chỉnh sửa", Icon = new SymbolIcon(Symbol.Edit), Tag = task });
+
+            flyout.Items.Add(new MenuFlyoutItem
+            {
+                Text = "Mở thư mục OneDrive",
+                Icon = new FontIcon { Glyph = "\uE8B7" },
+                Tag = task
+            });
+            flyout.Items.Add(new MenuFlyoutItem
+            {
+                Text = "Gửi ý kiến",
+                Icon = new FontIcon { Glyph = "\uE736" },
+                Tag = task
+            });
+            flyout.Items.Add(new MenuFlyoutItem
+            {
+                Text = "Hoàn thành",
+                Icon = new FontIcon { Glyph = "\uE73E" },
+                Tag = task
+            });
+            flyout.Items.Add(new MenuFlyoutItem
+            {
+                Text = "Chỉnh sửa",
+                Icon = new FontIcon { Glyph = "\uE70F" },
+                Tag = task
+            });
+
             flyout.Items.Add(new MenuFlyoutSeparator());
-            flyout.Items.Add(new MenuFlyoutItem { Text = "Lịch sử", Icon = new FontIcon { Glyph = "\uE81C" }, Tag = task });
+
+            flyout.Items.Add(new MenuFlyoutItem
+            {
+                Text = "Lịch sử",
+                Icon = new FontIcon { Glyph = "\uE81C" },
+                Tag = task
+            });
 
             if (ViewModel.CanManagePermissions(task))
-                flyout.Items.Add(new MenuFlyoutItem { Text = "Quản lý quyền", Icon = new FontIcon { Glyph = "\uE8B7" }, Tag = task });
+                flyout.Items.Add(new MenuFlyoutItem { Text = "Quản lý quyền", Icon = new FontIcon { Glyph = "\uE715" }, Tag = task });
             else
-                flyout.Items.Add(new MenuFlyoutItem { Text = "Yêu cầu quyền truy cập", Icon = new FontIcon { Glyph = "\uE8B7" }, Tag = task });
+                flyout.Items.Add(new MenuFlyoutItem { Text = "Yêu cầu quyền truy cập", Icon = new FontIcon { Glyph = "\uE715" }, Tag = task });
 
-            flyout.Items.Add(new MenuFlyoutItem { Text = "Link chuyển file", Icon = new FontIcon { Glyph = "\uE71B" }, Tag = task });
+            flyout.Items.Add(new MenuFlyoutItem
+            {
+                Text = "Link chuyển file",
+                Icon = new FontIcon { Glyph = "\uE71B" },
+                Tag = task
+            });
+
             flyout.Items.Add(new MenuFlyoutSeparator());
-            flyout.Items.Add(new MenuFlyoutItem { Text = "Xóa", Icon = new SymbolIcon(Symbol.Delete), Tag = task });
+
+            flyout.Items.Add(new MenuFlyoutItem
+            {
+                Text = "Xóa",
+                Icon = new FontIcon { Glyph = "\uE74D" },
+                Tag = task
+            });
 
             foreach (var item in flyout.Items.OfType<MenuFlyoutItem>())
             {
@@ -640,10 +680,48 @@ namespace TaskApp_WinUI3.Views
 
         private void OnItemRightTapped(object sender, Microsoft.UI.Xaml.Input.RightTappedRoutedEventArgs e)
         {
-            if (sender is FrameworkElement element && element.DataContext is TaskItem task)
+            System.Diagnostics.Debug.WriteLine($"[RightTapped] sender={sender?.GetType().Name} DataContext={(sender is FrameworkElement fe ? fe.DataContext?.GetType().Name : "null")}");
+
+            if (sender is not FrameworkElement element) return;
+
+            // Try DataContext trực tiếp (DataTemplate item)
+            TaskItem? task = element.DataContext as TaskItem;
+
+            // Fallback: tìm ListViewItem cha và lấy Content
+            if (task == null)
             {
-                BuildTaskFlyout(task).ShowAt(element);
-                e.Handled = true;
+                System.Diagnostics.Debug.WriteLine("[RightTapped] DataContext null, walking up to ListViewItem...");
+                DependencyObject? current = element;
+                while (current != null)
+                {
+                    if (current is ListViewItem lvi)
+                    {
+                        task = lvi.Content as TaskItem;
+                        System.Diagnostics.Debug.WriteLine($"[RightTapped] Found ListViewItem, Content={(task != null ? task.Title : "null")}");
+                        break;
+                    }
+                    current = VisualTreeHelper.GetParent(current);
+                }
+            }
+
+            if (task != null)
+            {
+                try
+                {
+                    var flyout = BuildTaskFlyout(task);
+                    System.Diagnostics.Debug.WriteLine($"[RightTapped] Flyout built with {flyout.Items.Count} items for task={task.Title}");
+                    var point = e.GetPosition(element);
+                    flyout.ShowAt(element, point);
+                    e.Handled = true;
+                }
+                catch (Exception ex)
+                {
+                    System.Diagnostics.Debug.WriteLine($"[RightTapped] ERROR: {ex.GetType().Name}: {ex.Message}");
+                }
+            }
+            else
+            {
+                System.Diagnostics.Debug.WriteLine("[RightTapped] FAILED to resolve TaskItem from any source");
             }
         }
 
@@ -660,15 +738,15 @@ namespace TaskApp_WinUI3.Views
             if (sender is MenuFlyoutItem item && item.Tag is TaskItem task)
             {
                 string text = item.Text;
-                if (text.Contains("OneDrive")) OnMenuOpenFolderClick(task);
-                else if (text.Contains("ý kiến")) OnMenuStatusGuiYkienClick(task);
-                else if (text.Contains("Hoàn thành")) OnMenuStatusXongClick(task);
-                else if (text.Contains("Chỉnh sửa")) OnMenuEditTaskClick(task);
-                else if (text.Contains("Lịch sử")) OnHistoryClick(task);
-                else if (text.Contains("yêu cầu")) OnRequestAccessClick(task);
-                else if (text.Contains("quyền")) OnPermissionClick(task);
-                else if (text.Contains("chuyển")) OnTransferLinkClick(task);
-                else if (text.Contains("Xóa")) OnMenuDeleteTaskClick(task);
+                if (text.Contains("OneDrive", StringComparison.OrdinalIgnoreCase)) OnMenuOpenFolderClick(task);
+                else if (text.Contains("ý kiến", StringComparison.OrdinalIgnoreCase)) OnMenuStatusGuiYkienClick(task);
+                else if (text.Contains("Hoàn thành", StringComparison.OrdinalIgnoreCase)) OnMenuStatusXongClick(task);
+                else if (text.Contains("Chỉnh sửa", StringComparison.OrdinalIgnoreCase)) OnMenuEditTaskClick(task);
+                else if (text.Contains("Lịch sử", StringComparison.OrdinalIgnoreCase)) OnHistoryClick(task);
+                else if (text.Contains("yêu cầu", StringComparison.OrdinalIgnoreCase)) OnRequestAccessClick(task);
+                else if (text.Contains("quyền", StringComparison.OrdinalIgnoreCase)) OnPermissionClick(task);
+                else if (text.Contains("chuyển", StringComparison.OrdinalIgnoreCase)) OnTransferLinkClick(task);
+                else if (text.Contains("Xóa", StringComparison.OrdinalIgnoreCase)) OnMenuDeleteTaskClick(task);
             }
         }
 
@@ -757,6 +835,13 @@ namespace TaskApp_WinUI3.Views
         private async void OnTransferLinkClick(TaskItem task)
         {
             if (task == null || _lanService == null) return;
+
+            if (!_lanService.IsRunning)
+            {
+                string errMsg = _lanService.LastError ?? "Máy chủ LAN chưa khởi động hoặc đã dừng.";
+                await ShowErrorDialog("Lỗi kết nối LAN", $"{errMsg}\n\nVui lòng kiểm tra Debug Output (Output window / DebugView) để biết chi tiết.");
+                return;
+            }
 
             string link = _lanService.BuildTransferLink(task.Folder);
             string ip = LanTransferService.GetLanIp();

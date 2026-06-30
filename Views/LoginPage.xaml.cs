@@ -134,7 +134,7 @@ namespace TaskApp_WinUI3.Views
             // Hardcoded admin users
             var defaultAdmins = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
             {
-                "hieuna_3", "vt4", "admin"
+                "Hoangbh", "vt4"
             };
             if (defaultAdmins.Contains(username)) return true;
 

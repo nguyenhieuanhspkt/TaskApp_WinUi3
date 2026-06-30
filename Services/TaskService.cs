@@ -20,7 +20,7 @@ namespace TaskApp_WinUI3.Services
 
         private static readonly HashSet<string> DefaultAdminUsers = new(StringComparer.OrdinalIgnoreCase)
         {
-            "hieuna_3", "vt4", "admin"
+            "Hoangbh", "vt4"
         };
 
         private static readonly string ConfigPath = Path.Combine(
