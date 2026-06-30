@@ -1037,7 +1037,14 @@ namespace TaskApp_WinUI3.Views
                 var pt = e.GetCurrentPoint(this);
                 _originalPointerX = pt.Position.X;
                 
-                PaneResizeHandle.Background = (Brush)Application.Current.Resources["SystemControlHighlightAccentBrush"];
+                if (Application.Current.Resources.TryGetValue("SystemAccentColor", out object? accentColorObj) && accentColorObj is Windows.UI.Color accentColor)
+                {
+                    PaneResizeHandle.Background = new SolidColorBrush(accentColor);
+                }
+                else
+                {
+                    PaneResizeHandle.Background = new SolidColorBrush(Microsoft.UI.Colors.DodgerBlue);
+                }
                 e.Handled = true;
             }
         }
@@ -1081,6 +1088,14 @@ namespace TaskApp_WinUI3.Views
         public DraggableControl()
         {
             this.ProtectedCursor = Microsoft.UI.Input.InputSystemCursor.Create(Microsoft.UI.Input.InputSystemCursorShape.SizeWestEast);
+            this.Template = (ControlTemplate)Microsoft.UI.Xaml.Markup.XamlReader.Load(
+                @"<ControlTemplate xmlns=""http://schemas.microsoft.com/winfx/2006/xaml/presentation"">
+                    <Border Background=""{TemplateBinding Background}"" 
+                            BorderBrush=""{TemplateBinding BorderBrush}"" 
+                            BorderThickness=""{TemplateBinding BorderThickness}"" 
+                            HorizontalAlignment=""Stretch"" 
+                            VerticalAlignment=""Stretch""/>
+                </ControlTemplate>");
         }
     }
 }
