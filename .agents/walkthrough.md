@@ -1,51 +1,52 @@
-# Walkthrough: Khắc phục Lỗi Biên dịch và Ánh xạ Tài khoản Kietnht sang tuank
+# Walkthrough: Cải tiến Đồng bộ Giao diện UI/UX và Sửa lỗi TaskItem - TaskApp WinUI 3
 
-Tài liệu này tổng hợp các sửa đổi và kết quả kiểm thử sau khi sửa lỗi biên dịch trong `GraphApiService.cs` và giải quyết vấn đề đăng nhập tài khoản **Kietnht** nhưng danh mục công việc trống trơn.
+Tài liệu này tổng hợp toàn bộ các thay đổi giao diện (UI/UX) và kết quả kiểm thử sau khi hoàn thành các cải tiến theo kế hoạch `implementation_plan.md`.
 
 ---
 
-## 1. Các lỗi đã được khắc phục
+## 1. Các cải tiến UI/UX đã hoàn thành xuất sắc
 
-### A. Sửa lỗi Compile trong GraphApiService.cs
-* **Vấn đề:** Trình biên dịch báo lỗi `CS0103: The name 'ConfigLoader' does not exist in the current context` do thiếu namespace `TaskApp_WinUI3.Helpers` trong `GraphApiService.cs`.
-* **Giải pháp:** Bổ sung `using TaskApp_WinUI3.Helpers;` vào phần đầu của tệp tin.
+### A. Tích hợp NavigationView làm Thanh Điều hướng (Sidebar)
+* **Thay đổi:** Loại bỏ hoàn toàn Panel tự vẽ bằng Grid/Border tĩnh. Chuyển sang sử dụng Control **`NavigationView`** của WinUI 3 (`PaneDisplayMode="LeftCompact"`, Hamburger Menu mặc định).
+* **Kết quả:** Sidebar tự động co giãn và hiển thị các Icon/Label đồng bộ, tinh gọn hơn 40 dòng code logic định dạng style màu sắc thủ công trong code-behind.
 
-### B. Ngăn chặn Lò rò rỉ Token (MSAL Account Leaking)
-* **Vấn đề:** Cả `GetAccessTokenAsync` và `GetAccessTokenSilentAsync` ban đầu lấy tài khoản đầu tiên có sẵn trong MSAL cache (`accounts.FirstOrDefault()`), điều này khiến các chuyên viên khác khi đăng nhập lại vô tình lấy Token và quyền của Trưởng phòng (Hiếu), gây sai lệch khi đồng bộ OneDrive.
-* **Giải pháp:** Cập nhật cả hai hàm lấy token tương tác và ngầm để duyệt lọc chính xác tài khoản khớp với `UserEmail` được cấu hình hoặc bắt đầu bằng `ConfigLoader.CurrentUser`.
+### B. Khắc phục Lỗi hiển thị Dark Mode (Tương thích 100%)
+* **Thay đổi:** Loại bỏ toàn bộ các mã màu cứng dạng Hex (`#FFFFFF`, `#FAFAFA`, `#EAEAEA`...) ở trang `TaskListPage.xaml`. Thay thế bằng các hệ thống cọ vẽ động (Semantic Theme Brushes) chuẩn của Windows App SDK:
+  - `CardBackgroundFillColorDefaultBrush` (cho nền thẻ hồ sơ, nền ô nhập nhanh).
+  - `CardStrokeColorDefaultBrush` (cho viền thẻ, viền input).
+  - `LayerFillColorDefaultBrush` (cho nền pill người dùng, nền các nút chức năng).
+  - `TextFillColorSecondaryBrush` & `TextFillColorTertiaryBrush` (cho nhãn chữ).
+* **Kết quả:** Giao diện tự thích ứng cực kỳ đẹp mắt khi chuyển đổi giữa chế độ Sáng (Light) và Tối (Dark) của Windows.
 
-### C. Ánh xạ Tài khoản Kietnht sang Tác giả Lịch sử tuank
-* **Vấn đề:** Khi đăng nhập bằng tài khoản `Kietnht`, danh sách trống trơn do trong file CSDL JSON cục bộ không có task nào mang tên tác giả `Kietnht`. Các công việc lịch sử của chuyên viên Kiệt thực tế được lưu dưới tên tác giả cũ là **`tuank`** (gồm 78 hồ sơ).
-* **Giải pháp:**
-  1. **Hiển thị hồ sơ:** Trong `TaskListViewModel.IsUserOwnerOfTask`, bổ sung quy tắc ánh xạ: nếu `currentUser` là `Kietnht`, cho phép sở hữu và hiển thị các hồ sơ có tác giả là `tuank`.
-  2. **Lưu trữ hồ sơ mới:** Trong `TaskListViewModel.GetDatabaseAuthorForUser`, nếu đăng nhập là `Kietnht`, hệ thống sẽ lưu tác giả của hồ sơ mới là `tuank` để đảm bảo tính tương thích và liên tục.
-  3. **Tên thư mục OneDrive:** Trong `TaskListPage.xaml.cs`, khi `Kietnht` bấm thêm hồ sơ mới, hệ thống tự động điền mã thư mục đề xuất có phần hậu tố username là `tuank` (ví dụ: `Thẩm định {nextId}_tuank`), đồng bộ với phong cách đặt tên folder cũ.
+### C. Sửa lỗi Phân trang bị hiển thị chính giữa màn hình (Pagination Row Bug)
+* **Thay đổi:** Sửa thuộc tính `Grid.Row="2"` thành **`Grid.Row="3"`** trên thẻ `<Border>` chứa Pagination trong `TaskListPage.xaml`.
+* **Kết quả:** Thanh điều hướng phân trang (Trước/Sau, Số trang) hiển thị đúng vị trí dưới đáy ListView chính, không còn nằm đè đơ giữa danh sách.
+
+### D. Thêm Phân loại hồ sơ "Thẩm tra"
+* **Thay đổi:** 
+  - Bổ sung `<ComboBoxItem Content="Thẩm tra"/>` vào ComboBox chọn loại task ở cả Toolbar nhập nhanh và cửa sổ `NewTaskForm.xaml`.
+  - Cập nhật hàm mapper `MapCategoryFromUI` trong `TaskListPage.xaml.cs` để hỗ trợ map `"Thẩm tra" => "tham_tra"`.
+* **Kết quả:** Người dùng có thể phân loại và lưu trữ hồ sơ "Thẩm tra" đúng logic nghiệp vụ của EVN.
+
+### E. Ẩn nút tác vụ nhanh khi không có quyền sửa đổi (CanUserModify)
+* **Thay đổi:**
+  - Thêm thuộc tính `[JsonIgnore] public bool CanUserModify { get; set; } = true;` vào model `TaskItem.cs`.
+  - Trong `TaskListViewModel.cs` (hàm `ApplyPagination`), gán `item.CanUserModify = CanModify(item)`.
+  - Cập nhật logic thuộc tính hiển thị: `SentButtonVisibility`, `DoneButtonVisibility`, `SentCompleteButtonVisibility`, `ReceiveBackButtonVisibility` kiểm tra đồng thời cả Status và `CanUserModify`.
+* **Kết quả:** Chuyên viên chỉ nhìn thấy các nút "Gửi ý kiến" hoặc "Hoàn thành" trên hồ sơ thuộc sở hữu của mình, ẩn hoàn toàn trên hồ sơ của đồng nghiệp khác.
+
+### F. Hiển thị thông tin Hồ sơ Mật & Tooltip Đường dẫn Cục bộ
+* **Thay đổi:**
+  - Cập nhật nhãn hiển thị từ `🔒 Mật` tĩnh thành nhãn động hiển thị cụ thể chuyên viên: `🔒 Mật ({TargetUser})`.
+  - Gắn `ToolTipService.ToolTip="{x:Bind CalculatedLocalPath, Mode=OneWay}"` vào cả icon/tên thư mục và nhãn hồ sơ mật.
+* **Kết quả:** Người dùng di chuột qua thư mục hoặc nhãn mật sẽ thấy ngay đường dẫn vật lý thực tế trên ổ cứng (ví dụ: `D:\OneDrive - EVN\Tổ Thẩm định\Năm 2026\Thẩm định 1_hieuna_3`).
 
 ---
 
 ## 2. Kết quả Biên dịch (Compilation Results)
 
-Dự án đã được biên dịch lại và thành công hoàn toàn:
+Dự án đã được biên dịch thành công sau khi áp dụng toàn bộ các thay đổi trên:
+* **Lệnh chạy:** `dotnet build -r win-x64 .\TaskApp_WinUI3.csproj`
 * **Kết quả:** **Build Succeeded**
 * **Số lỗi:** **0 Error(s)**
 * **Số cảnh báo:** **0 Warning(s)**
-
----
-
-## 3. Hướng dẫn Xác minh (Verification Steps)
-
-### Bước 1: Đăng nhập bằng Kietnht
-1. Khởi chạy ứng dụng WinUI 3.
-2. Tại màn hình Welcome, chọn tài khoản **Kietnht** từ ComboBox và nhấn **Bắt đầu làm việc**.
-3. Hệ thống sẽ tự động cấu hình email `kietnht.vinhtan4tpp@evn.com.vn` và đường dẫn OneDrive cục bộ từ file `config.json`.
-4. Xác nhận trong cửa sổ Debug Output hiển thị dòng log chính xác tài khoản lấy token ngầm là `kietnht.vinhtan4tpp@evn.com.vn` (không còn là `hieuna`).
-
-### Bước 2: Kiểm tra Danh sách Hồ sơ
-* Sau khi đăng nhập thành công, màn hình chính sẽ tải 310 hồ sơ từ file JSON cục bộ.
-* Xác nhận danh sách **không còn trống trơn** mà hiển thị đầy đủ **78 công việc** cũ có tên tác giả là `tuank` thuộc quyền sở hữu của Kiệt.
-
-### Bước 3: Thêm hồ sơ thẩm định mới
-1. Nhấn nút **Hồ sơ mới**.
-2. Xác nhận ô Mã nhóm/Thư mục tự động hiển thị gợi ý dạng: `Thẩm định {nextId}_tuank`.
-3. Nhập dữ liệu thử nghiệm và nhấn lưu.
-4. Xác nhận hồ sơ mới xuất hiện trên đầu danh sách và thư mục tương ứng được tạo, phân quyền thành công trên OneDrive.
