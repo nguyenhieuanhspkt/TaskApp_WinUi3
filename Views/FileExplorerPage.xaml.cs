@@ -18,6 +18,9 @@ namespace TaskApp_WinUI3.Views
     {
         private TaskItem? _task;
         private string _rootPath = string.Empty;
+        private readonly System.Collections.Generic.Stack<string> _backStack = new();
+        private readonly System.Collections.Generic.Stack<string> _forwardStack = new();
+        private string _currentPath = string.Empty;
 
         public FileExplorerPage()
         {
@@ -33,6 +36,31 @@ namespace TaskApp_WinUI3.Views
                 TaskTitleText.Text = task.Title;
                 TaskYearText.Text = $"Năm {task.Year}";
                 ResolveAndBuildTree();
+
+                // Register keyboard accelerators for Alt+Arrow
+                var altUp = new KeyboardAccelerator
+                {
+                    Key = Windows.System.VirtualKey.Up,
+                    Modifiers = Windows.System.VirtualKeyModifiers.Menu,
+                };
+                altUp.Invoked += (s, args) => { GoToParent(); args.Handled = true; };
+                KeyboardAccelerators.Add(altUp);
+
+                var altLeft = new KeyboardAccelerator
+                {
+                    Key = Windows.System.VirtualKey.Left,
+                    Modifiers = Windows.System.VirtualKeyModifiers.Menu,
+                };
+                altLeft.Invoked += (s, args) => { GoBack(); args.Handled = true; };
+                KeyboardAccelerators.Add(altLeft);
+
+                var altRight = new KeyboardAccelerator
+                {
+                    Key = Windows.System.VirtualKey.Right,
+                    Modifiers = Windows.System.VirtualKeyModifiers.Menu,
+                };
+                altRight.Invoked += (s, args) => { GoForward(); args.Handled = true; };
+                KeyboardAccelerators.Add(altRight);
             }
         }
 
@@ -89,6 +117,9 @@ namespace TaskApp_WinUI3.Views
 
             FolderTree.RootNodes.Add(tvn);
             _ = PreloadChildrenAsync(tvn, rootNode);
+
+            // Show root folder contents as initial view
+            NavigateToFolder(rootNode);
         }
 
         private bool HasSubDirectories(string path)
@@ -232,13 +263,24 @@ namespace TaskApp_WinUI3.Views
             }
         }
 
+        private void NavigateToFolder(FileTreeNode folder)
+        {
+            // Push current path to back stack
+            if (!string.IsNullOrEmpty(_currentPath))
+                _backStack.Push(_currentPath);
+            _forwardStack.Clear();
+
+            _currentPath = folder.FullPath;
+            ShowFolderContents(folder);
+        }
+
         private void TV_ItemInvoked(TreeView sender, TreeViewItemInvokedEventArgs args)
         {
             if (args.InvokedItem is TreeViewNode tvn && tvn.Content is FileTreeNode data)
             {
                 if (data.IsFolder)
                 {
-                    ShowFolderContents(data);
+                    NavigateToFolder(data);
                 }
                 else
                 {
@@ -281,7 +323,7 @@ namespace TaskApp_WinUI3.Views
                     if (node != null)
                     {
                         FolderTree.Expand(node);
-                        ShowFolderContents(file);
+                        NavigateToFolder(file);
                     }
                 }
                 else
@@ -289,6 +331,61 @@ namespace TaskApp_WinUI3.Views
                     OpenFile(file);
                 }
             }
+        }
+
+        private void GoToParent()
+        {
+            if (string.IsNullOrEmpty(_currentPath)) return;
+            var parent = Directory.GetParent(_currentPath);
+            if (parent == null) return;
+
+            var parentNode = FindTreeNode(FolderTree.RootNodes, parent.FullName);
+            if (parentNode?.Content is FileTreeNode folder)
+            {
+                NavigateToFolder(folder);
+            }
+            else
+            {
+                // Parent not in tree (above root) — just show in list view
+                _backStack.Push(_currentPath);
+                _forwardStack.Clear();
+                _currentPath = parent.FullName;
+                var dummy = new FileTreeNode
+                {
+                    Name = parent.Name,
+                    FullPath = parent.FullName,
+                    IsFolder = true,
+                    IsLeaf = !HasSubDirectories(parent.FullName),
+                    IconPath = FileTreeNode.GetIconPath(parent.Name, true),
+                };
+                ShowFolderContents(dummy);
+            }
+        }
+
+        private void GoBack()
+        {
+            if (_backStack.Count == 0) return;
+            _forwardStack.Push(_currentPath);
+            _currentPath = _backStack.Pop();
+            ShowFolderContents(new FileTreeNode
+            {
+                Name = Path.GetFileName(_currentPath),
+                FullPath = _currentPath,
+                IsFolder = true,
+            });
+        }
+
+        private void GoForward()
+        {
+            if (_forwardStack.Count == 0) return;
+            _backStack.Push(_currentPath);
+            _currentPath = _forwardStack.Pop();
+            ShowFolderContents(new FileTreeNode
+            {
+                Name = Path.GetFileName(_currentPath),
+                FullPath = _currentPath,
+                IsFolder = true,
+            });
         }
 
         private TreeViewNode? FindTreeNode(System.Collections.Generic.IList<TreeViewNode> nodes, string fullPath)
