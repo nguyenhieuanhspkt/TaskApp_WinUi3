@@ -1,94 +1,76 @@
-# Kế hoạch Cải tiến & Đồng bộ Giao diện UI/UX - TaskApp WinUI 3
+# Kế hoạch Triển khai: Hiện đại hóa UI/UX toàn diện và Sửa lỗi TaskItem - TaskApp WinUI 3
 
-Tài liệu này đề xuất phương án chi tiết để tối ưu hóa thiết kế giao diện (UI) và trải nghiệm người dùng (UX) trên các trang chính của ứng dụng TaskApp, đáp ứng các tiêu chuẩn thiết kế Fluent Design của Windows 11.
-
----
-
-## 1. Đánh giá chi tiết về trình bày thông tin trên `TaskItem`
-
-Qua kiểm tra tệp tin XAML và code-behind của `TaskListPage.xaml` cùng với model `TaskItem.cs`, em phát hiện một số điểm bất hợp lý và cơ hội cải tiến trải nghiệm trực quan đối với thẻ hồ sơ (`TaskItem`):
-
-### A. Thiếu phân loại "Thẩm tra" trên giao diện (Bug)
-* **Vấn đề:** Trong cơ sở dữ liệu và model `TaskItem.cs`, hệ thống hỗ trợ 3 loại task chính là `du_toan` (Dự toán), `dau_thau` (Đấu thầu), và `tham_tra` (Thẩm tra). Tuy nhiên, trên cả form nhập nhanh ở toolbar và hộp thoại thêm mới `NewTaskForm.xaml`, ComboBox chỉ có 3 mục: "Dự toán", "Đấu thầu", "Khác" (mục "Thẩm tra" hoàn toàn bị bỏ quên).
-* **Đề xuất:** Bổ sung thêm mục "Thẩm tra" vào tất cả các ComboBox chọn loại task, đồng thời bổ sung logic map `"Thẩm tra" => "tham_tra"` vào hàm `MapCategoryFromUI`.
-
-### B. Thiếu Tooltip đường dẫn cục bộ (UX Improvement)
-* **Vấn đề:** TaskItem hiển thị thuộc tính `Folder` dưới dạng tên thư mục vật lý (ví dụ: `Thẩm định 1_hieuna_3`). Tuy nhiên, người dùng không biết thư mục này thực tế nằm ở đâu trên ổ cứng máy tính của họ.
-* **Đề xuất:** Gắn thuộc tính `CalculatedLocalPath` làm ToolTip cho icon thư mục hoặc tên thư mục:
-  ```xaml
-  ToolTipService.ToolTip="{x:Bind CalculatedLocalPath, Mode=OneWay}"
-  ```
-  Nhờ đó, khi di chuột qua biểu tượng thư mục, người dùng sẽ thấy ngay đường dẫn đầy đủ trên ổ đĩa local (ví dụ: `D:\OneDrive - EVN\Tổ Thẩm định\Năm 2026\Thẩm định 1_hieuna_3`).
-
-### C. Lộ nút tác vụ nhanh khi không có quyền (UX/Security Bug)
-* **Vấn đề:** Các nút tác vụ nhanh ("Gửi ý kiến" và "Hoàn thành") hiển thị dựa trên trạng thái hồ sơ (`Status == "doing"` / `Status == "sent"`). Một chuyên viên bình thường có thể nhìn thấy các nút này trên các hồ sơ của đồng nghiệp khác, nhưng khi click vào sẽ bị báo lỗi chặn quyền của hệ thống.
-* **Đề xuất:** 
-  1. Thêm thuộc tính `[JsonIgnore] public bool CanUserModify { get; set; } = true;` vào `TaskItem.cs`.
-  2. Trong ViewModel, khi tải hoặc lọc danh sách, duyệt qua các item và gán `task.CanUserModify = CanModify(task)`.
-  3. Cập nhật visibility của các nút trong `TaskItem.cs` để kết hợp kiểm tra quyền sửa đổi:
-     `SentButtonVisibility => (Status == "doing" && CanUserModify) ? Visible : Collapsed;`
-
-### D. Thông tin Hồ sơ Mật (UX Improvement)
-* **Vấn đề:** Thẻ hồ sơ mật chỉ ghi chung chung là `🔒 Mật` mà không chỉ rõ hồ sơ đó thuộc quyền truy cập của ai (đối với Admin/Lãnh đạo).
-* **Đề xuất:** Cập nhật nhãn hiển thị thành `🔒 Mật ({Author})` hoặc bổ sung Tooltip để người có thẩm quyền dễ dàng biết hồ sơ mật này của chuyên viên nào.
+Tài liệu này mô tả chi tiết phương án thiết kế và tích hợp giao diện đáp ứng Fluent Design hệ điều hành Windows 11 cho trang màn hình chính `TaskListPage` của ứng dụng TaskApp.
 
 ---
 
-## 2. Các thay đổi đề xuất (Bác sẽ trực tiếp code)
+## 1. Các hạng mục cải tiến thiết kế & UX
 
-### [MODIFY] [TaskItem.cs](file:///d:/TaskApp_kiet/TaskApp_WinUi3/Models/TaskItem.cs)
-* Thêm thuộc tính `CanUserModify`:
-  ```csharp
-  [JsonIgnore]
-  public bool CanUserModify { get; set; } = true;
-  ```
-* Cập nhật các thuộc tính Visibility để kiểm tra `CanUserModify`:
-  ```csharp
-  [JsonIgnore]
-  public Microsoft.UI.Xaml.Visibility SentButtonVisibility =>
-      (Status == "doing" && CanUserModify) ? Microsoft.UI.Xaml.Visibility.Visible : Microsoft.UI.Xaml.Visibility.Collapsed;
+### A. Tích hợp NavigationView làm thanh bên (Sidebar)
+* **Mục tiêu:** Thay thế thanh bên Sidebar tự vẽ bằng Control chuẩn `NavigationView` của Windows App SDK.
+* **Chi tiết:** 
+  - Đặt `PaneDisplayMode="LeftCompact"`, hỗ trợ thu gọn mượt mà.
+  - Sử dụng các huy hiệu `InfoBadge` để hiển thị số lượng hồ sơ thời gian thực thay thế cho các Border hiển thị số lượng tự vẽ trước đó.
+  - Lắng nghe sự kiện `SelectionChanged` để lọc danh sách hồ sơ nhanh chóng, đồng bộ.
 
-  [JsonIgnore]
-  public Microsoft.UI.Xaml.Visibility DoneButtonVisibility =>
-      (Status == "doing" && CanUserModify) ? Microsoft.UI.Xaml.Visibility.Visible : Microsoft.UI.Xaml.Visibility.Collapsed;
+### B. Thiết kế giao diện thích ứng (Responsive Layout)
+* **Mục tiêu:** Ngăn chặn vỡ khung giao diện, đè chữ khi người dùng thu nhỏ cửa sổ.
+* **Chi tiết:** 
+  - Lắng nghe sự kiện `SizeChanged` trên Content Grid. Khi chiều rộng nhỏ hơn `900px`, hệ thống sẽ kích hoạt trạng thái `NarrowState` thông qua `VisualStateManager`.
+  - Ở `NarrowState`, bảng thêm nhanh nằm ngang (`QuickInsertGrid`) sẽ bị ẩn đi, thay thế bằng StackPanel xếp chồng dọc (`QuickInsertStack`) để các TextBox hiển thị đầy đủ, không bị cắt chữ.
 
-  [JsonIgnore]
-  public Microsoft.UI.Xaml.Visibility SentCompleteButtonVisibility =>
-      (Status == "sent" && CanUserModify) ? Microsoft.UI.Xaml.Visibility.Visible : Microsoft.UI.Xaml.Visibility.Collapsed;
+### C. Quản lý trạng thái Hover/Pressed bằng XAML
+* **Mục tiêu:** Loại bỏ các Event-handler Pointer trong code C# giúp UI mượt mà, tối ưu hiệu năng.
+* **Chi tiết:** Khai báo lại `ListView.ItemContainerStyle`, ghi đè ControlTemplate của `ListViewItem` để điều khiển hiệu ứng đổi màu nền của `RootBorder` when di chuột (`PointerOver`) và click (`Pressed`) bằng hệ thống Visual States.
 
-  [JsonIgnore]
-  public Microsoft.UI.Xaml.Visibility ReceiveBackButtonVisibility =>
-      (Status == "sent" && CanUserModify) ? Microsoft.UI.Xaml.Visibility.Visible : Microsoft.UI.Xaml.Visibility.Collapsed;
-  ```
+### D. Tương thích Dark/Light Mode qua Theme Resources
+* **Mục tiêu:** Đảm bảo chữ và nền tự động hiển thị sắc nét trên cả chế độ Sáng và Tối.
+* **Chi tiết:** Loại bỏ toàn bộ màu Hex cứng (`#FAFAFA`, `#FFFFFF`, `#666666`...). Thay bằng các cọ vẽ hệ thống:
+  - `CardBackgroundFillColorDefaultBrush`, `CardStrokeColorDefaultBrush`
+  - `LayerFillColorDefaultBrush`
+  - `TextFillColorSecondaryBrush`, `TextFillColorTertiaryBrush`
 
-### [MODIFY] [TaskListViewModel.cs](file:///d:/TaskApp_kiet/TaskApp_WinUi3/ViewModels/TaskListViewModel.cs)
-* Trong hàm `FilterAndSearchTasks` (hoặc sau khi phân trang `ApplyPagination`), cập nhật thuộc tính `CanUserModify` cho từng task hiển thị:
-  ```csharp
-  foreach (var item in page)
-  {
-      item.CanUserModify = CanModify(item);
-  }
-  ```
+### E. Bổ sung loại hồ sơ "Thẩm tra"
+* **Mục tiêu:** Giải quyết việc người dùng không thể chọn loại hồ sơ "Thẩm tra" khi thêm mới.
+* **Chi tiết:** Bổ sung ComboBoxItem "Thẩm tra" vào cả 3 vị trí chọn loại task trong XAML, đồng thời ánh xạ tương ứng `"Thẩm tra" => "tham_tra"` trong code-behind.
 
-### [MODIFY] [TaskListPage.xaml](file:///d:/TaskApp_kiet/TaskApp_WinUi3/Views/TaskListPage.xaml)
-* **Phân loại hồ sơ:** Thêm `<ComboBoxItem Content="Thẩm tra"/>` vào cả `QuickCategoryInput` và `CategoryInput`.
-* **Tooltip thư mục:** Gắn `ToolTipService.ToolTip="{x:Bind CalculatedLocalPath, Mode=OneWay}"` vào TextBlock hoặc FontIcon hiển thị tên thư mục.
-* **Sửa lỗi Phân trang (Pagination Row Bug):** Cập nhật thuộc tính `Grid.Row="2"` thành `Grid.Row="3"` trên thẻ `<Border>` chứa phần điều hướng phân trang (Pagination) ở cuối file để tránh đè đè lên ListView ở Row 2.
+### F. Phân quyền và Tooltip chi tiết cho TaskItem
+* **Mục tiêu:** Ẩn các nút tác vụ nhanh khi không có quyền sửa đổi và hiển thị vị trí lưu trữ thực tế.
+* **Chi tiết:** 
+  - Thêm thuộc tính `CanUserModify` (JsonIgnore) vào `TaskItem` để ViewModel truyền kết quả kiểm tra quyền `CanModify(task)` xuống từng dòng khi nạp trang.
+  - Sử dụng `CanUserModify` để ẩn/hiện các nút "Gửi ý kiến", "Hoàn thành", "Nhận lại" tương ứng trên từng dòng.
+  - Gắn ToolTip hiển thị đường dẫn thư mục local đầy đủ (`CalculatedLocalPath`) lên Folder và Nhãn Mật.
+  - Nhãn Mật hiển thị rõ người sở hữu: `🔒 Mật ({TargetUser})`.
 
-
-### [MODIFY] [TaskListPage.xaml.cs](file:///d:/TaskApp_kiet/TaskApp_WinUi3/Views/TaskListPage.xaml.cs)
-* Cập nhật hàm `MapCategoryFromUI` để map `"Thẩm tra" => "tham_tra"`.
+### G. Sửa lỗi dòng phân trang (Pagination Row Bug)
+* **Mục tiêu:** Đẩy thanh phân trang xuống cuối màn hình, không đè lên danh sách hồ sơ.
+* **Chi tiết:** Thay đổi `Grid.Row="2"` thành `Grid.Row="3"` trên thẻ Border của phân trang.
 
 ---
 
-## 3. Kế hoạch Xác minh (Verification Plan)
+## 2. Chi tiết các tệp thay đổi trong mã nguồn (Đã thực hiện)
 
-### Kiểm thử Thao tác nhanh & Phân quyền
-1. Đăng nhập bằng tài khoản không phải Admin (ví dụ: `Kietnht`).
-2. Kiểm tra danh sách hồ sơ:
-   * Trên hồ sơ do chính mình quản lý (Author = `tuank`/`Kietnht`): Các nút "Gửi ý kiến" và "Hoàn thành" **phải xuất hiện**.
-   * Trên hồ sơ của người khác: Các nút này **phải biến mất hoàn toàn**.
+### 1. Model & ViewModel
+* **[TaskItem.cs](file:///d:/TaskApp_kiet/TaskApp_WinUi3/Models/TaskItem.cs):** Khai báo thuộc tính `CanUserModify` và thuộc tính nhãn mật động `PrivateBadgeLabel`, cập nhật logic Visibility của các nút tác vụ nhanh.
+* **[TaskListViewModel.cs](file:///d:/TaskApp_kiet/TaskApp_WinUi3/ViewModels/TaskListViewModel.cs):** Cập nhật thuộc tính `CanUserModify` cho từng task trong hàm phân trang `ApplyPagination()`.
 
-### Kiểm thử Thêm mới loại "Thẩm tra"
-1. Thử tạo mới hồ sơ thông qua thanh Toolbar nhanh và Dialog, chọn loại "Thẩm tra".
-2. Xác nhận hồ sơ lưu xuống file JSON có `"category": "tham_tra"`, hiển thị nhãn màu xanh ngọc đẹp mắt trên UI.
+### 2. Giao diện (XAML & Code-behind)
+* **[NewTaskForm.xaml](file:///d:/TaskApp_kiet/TaskApp_WinUi3/Views/NewTaskForm.xaml):** Thêm ComboBoxItem "Thẩm tra".
+* **[TaskListPage.xaml](file:///d:/TaskApp_kiet/TaskApp_WinUi3/Views/TaskListPage.xaml):** Thay thế thanh bên bằng `NavigationView`, bổ sung trạng thái `VisualStateManager` responsive, cập nhật `ItemContainerStyle` cho ListView, bổ sung Tooltip và nhãn hồ sơ mật động, sửa dòng Grid phân trang về dòng số 3.
+* **[TaskListPage.xaml.cs](file:///d:/TaskApp_kiet/TaskApp_WinUi3/Views/TaskListPage.xaml.cs):** Cập nhật `MapCategoryFromUI`, tích hợp hàm chuyển trạng thái màn hình `OnContentSizeChanged` và hàm điều hướng `OnNavSelectionChanged`.
+
+---
+
+## 3. Quy trình Kiểm thử & Nghiệm thu (Verification)
+
+### A. Kiểm thử Responsive & NavigationView
+1. Co nhỏ cửa sổ chiều ngang ứng dụng dưới 900px, kiểm tra xem bảng thêm hồ sơ nhanh có tự động chuyển đổi sang dạng xếp chồng dọc không.
+2. Kiểm tra xem Hamburger menu và sidebar của NavigationView có thu gọn chính xác không.
+
+### B. Kiểm thử Phân quyền nút bấm tác vụ nhanh
+1. Đăng nhập bằng tài khoản `Kietnht`.
+2. Kiểm tra danh sách hồ sơ: Các nút "Gửi ý kiến" và "Hoàn thành" chỉ được hiển thị trên các hồ sơ do Kiệt quản lý (tác giả `tuank`). Trên các hồ sơ của đồng nghiệp khác, các nút này phải hoàn toàn ẩn đi.
+
+### C. Kiểm thử Dark Mode
+1. Chuyển Windows sang Dark Mode.
+2. Đảm bảo toàn bộ chữ hiển thị rõ ràng, nền ListView đổi sang màu tối dịu mắt, không bị loang lổ các khoảng trắng hex cũ.
