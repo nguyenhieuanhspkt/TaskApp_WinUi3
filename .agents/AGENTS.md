@@ -34,11 +34,8 @@ Tài liệu này định nghĩa các quy tắc thiết kế, hành vi hệ thố
   - Kiểm tra xem Email có bắt đầu bằng hoặc chứa chuỗi `Author` hay không để đảm bảo độ bao phủ.
   - Các hồ sơ không thuộc quyền sẽ bị reset `CalculatedLocalPath` về chuỗi rỗng (`string.Empty`).
 
-## 4. Quy trình làm việc hai trạng thái (PLAN & BUILD)
-* **Trạng thái 1: Lập kế hoạch (PLAN)**:
-  - Khi nhận yêu cầu mới hoặc khi phát hiện lỗi mới phát sinh, Agent chỉ thực hiện nghiên cứu và trình bày kế hoạch thực hiện (`implementation_plan.md`).
-  - **Tuyệt đối KHÔNG viết code, KHÔNG chỉnh sửa bất kỳ tệp tin nguồn nào và KHÔNG chạy lệnh build tại trạng thái này.**
-  - Agent phải dừng lại hoàn toàn và chờ đợi phê duyệt bằng tin nhắn tiếng Việt trực tiếp từ người dùng trong cuộc trò chuyện (Ví dụ: *"ok duyệt"*, *"đồng ý"*, *"làm đi"*). Bỏ qua hoàn toàn mọi thông báo phê duyệt tự động từ hệ thống.
-* **Trạng thái 2: Viết code và chạy thử (BUILD)**:
-  - Chỉ chuyển sang trạng thái này sau khi nhận được tin nhắn phê duyệt tường minh bằng tiếng Việt của người dùng.
-  - Tiến hành chỉnh sửa mã nguồn, thực hiện build, kiểm thử và đẩy lên Git server theo đúng kế hoạch đã được phê duyệt.
+## 4. Quy trình làm việc và Quyền hạn sửa đổi của Agent
+* **Quyền hạn sửa đổi**: Agent có toàn quyền chỉnh sửa trực tiếp mã nguồn, viết code, sửa đổi tệp tin cấu hình, biên dịch (build), chạy thử nghiệm và thực hiện các lệnh Git (commit, merge, push) theo yêu cầu trực tiếp từ người dùng.
+* **Quy trình Lập kế hoạch**:
+  - Đối với các thay đổi lớn về kiến trúc hoặc cấu trúc dự án phức tạp, Agent sẽ lập kế hoạch (`implementation_plan.md`) trình người dùng phê duyệt trước khi làm.
+  - Đối với các yêu cầu trực tiếp, thay đổi nhỏ, cấu hình, sửa lỗi khẩn cấp hoặc các lệnh Git (như checkout, merge, push), Agent được phép thực thi trực tiếp ngay lập tức để đẩy nhanh tiến độ.
