@@ -13,6 +13,7 @@ using System.Linq;
 using System.Runtime.InteropServices.WindowsRuntime;
 using System.Threading.Tasks;
 using TaskApp_WinUI3.Helpers;
+using TaskApp_WinUI3.Services;
 using Windows.ApplicationModel;
 using Windows.ApplicationModel.Activation;
 using Windows.Foundation;
@@ -65,7 +66,23 @@ namespace TaskApp_WinUI3
         protected override void OnLaunched(Microsoft.UI.Xaml.LaunchActivatedEventArgs args)
         {
             _window = new MainWindow();
+            _window.Closed += OnWindowClosed;
             _window.Activate();
+        }
+
+        private async void OnWindowClosed(object sender, WindowEventArgs args)
+        {
+            try
+            {
+                if (LeaderElectionService.Current != null)
+                {
+                    await LeaderElectionService.Current.PrepareShutdownAsync();
+                }
+            }
+            catch (Exception ex)
+            {
+                System.Diagnostics.Debug.WriteLine($"[App] Lỗi shutdown hook: {ex.Message}");
+            }
         }
     }
 }

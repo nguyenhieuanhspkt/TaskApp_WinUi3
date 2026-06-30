@@ -26,5 +26,7 @@
     "Chinvn": "Tệp của Bùi Huy Hoàng - Tổ Thẩm định",
     "hieuna_3": "Tệp của Bùi Huy Hoàng - Tổ Thẩm định"
   },
-  "PrivateFolderUrl": ""
+  "PrivateFolderUrl": "",
+  "AnchorIp": "192.168.1.200",
+  "ApiPort": 9877
 }

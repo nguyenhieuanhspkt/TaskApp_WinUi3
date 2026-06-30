@@ -175,6 +175,8 @@ namespace TaskApp_WinUI3.Views
                 foreach (string yearDir in Directory.GetDirectories(localRoot))
                 {
                     string yearName = Path.GetFileName(yearDir);
+                    if (!yearName.StartsWith("Năm ", StringComparison.OrdinalIgnoreCase))
+                        continue;
                     foreach (string folderDir in Directory.GetDirectories(yearDir))
                     {
                         string folderName = Path.GetFileName(folderDir);

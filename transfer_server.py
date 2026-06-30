@@ -1,8 +1,10 @@
 # utils/transfer_server.py
+import json
 import logging
 import os
 import sys
 import urllib.parse
+from datetime import datetime
 from flask import Flask, request, jsonify, render_template_string
 import threading
 
@@ -11,6 +13,19 @@ sys.stdout.reconfigure(encoding='utf-8', errors='replace')
 app = Flask(__name__)
 ROOT_FOLDER = ""
 CURRENT_YEAR = 0
+ACTIVE_CLIENTS = {}  # username -> {"ip": str, "last_seen": str}
+
+ALLOWED_EXTENSIONS = {
+    '.pdf', '.doc', '.docx', '.xls', '.xlsx', '.ppt', '.pptx',
+    '.zip', '.rar', '.7z', '.tar', '.gz',
+    '.jpg', '.jpeg', '.png', '.gif', '.bmp', '.tiff', '.webp',
+    '.txt', '.csv', '.msg', '.eml',
+    '.dwg', '.dxf',
+}  # Whitelist — chỉ cho phép tài liệu văn phòng, cấm file thực thi (.exe/.bat/.vbs/.ps1/.py...)
+
+def _is_allowed(filename: str) -> bool:
+    _, ext = os.path.splitext(filename)
+    return ext.lower() in ALLOWED_EXTENSIONS
 
 # --- File logging (để debug ngay cả khi không có terminal) ---
 appdata = os.environ.get("LOCALAPPDATA") or os.environ.get("APPDATA") or os.path.expanduser("~")
@@ -379,6 +394,111 @@ HTML_TEMPLATE = """
 </html>
 """
 
+# ──────────────────────────────────────────────
+# LAN Anchor Protocol (LAP) — API routes
+# ──────────────────────────────────────────────
+
+def track_client():
+    username = request.headers.get("X-User-Name", "").strip()
+    ip = request.headers.get("X-User-IP", request.remote_addr or "")
+    if username:
+        ACTIVE_CLIENTS[username] = {
+            "ip": ip,
+            "last_seen": datetime.now().isoformat()
+        }
+
+def get_one_drive_root():
+    taskapp_dir = os.path.join(ROOT_FOLDER, f"Năm {CURRENT_YEAR}", "TaskApp")
+    return taskapp_dir
+
+def load_tasks_json():
+    path = os.path.join(get_one_drive_root(), "tasks.json")
+    if not os.path.exists(path):
+        return []
+    with open(path, "r", encoding="utf-8") as f:
+        return json.load(f)
+
+def save_tasks_json(tasks):
+    path = os.path.join(get_one_drive_root(), "tasks.json")
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    with open(path, "w", encoding="utf-8") as f:
+        json.dump(tasks, f, ensure_ascii=False, indent=2)
+
+def load_legacy_tasks():
+    path = os.path.join(get_one_drive_root(), "tasks_legacy.json")
+    if not os.path.exists(path):
+        return []
+    with open(path, "r", encoding="utf-8") as f:
+        return json.load(f)
+
+@app.route('/api/ping')
+def api_ping():
+    username = request.headers.get("X-User-Name", "").strip()
+    ip = request.headers.get("X-User-IP", request.remote_addr or "")
+    if username:
+        ACTIVE_CLIENTS[username] = {
+            "ip": ip,
+            "last_seen": datetime.now().isoformat()
+        }
+    return jsonify({
+        "status": "ok",
+        "host_user": os.environ.get("TRANSFER_USER", ""),
+        "active_clients": ACTIVE_CLIENTS
+    })
+
+@app.route('/api/tasks', methods=['GET'])
+def api_get_tasks():
+    track_client()
+    tasks = load_tasks_json()
+    legacy = load_legacy_tasks()
+    # Merge legacy vào, tránh trùng id+year
+    seen = {(t.get("id"), t.get("year")) for t in tasks}
+    for t in legacy:
+        key = (t.get("id"), t.get("year"))
+        if key not in seen:
+            tasks.append(t)
+            seen.add(key)
+    # Sort: year DESC, id DESC
+    tasks.sort(key=lambda t: (-t.get("year", 0), -t.get("id", 0)))
+    return jsonify(tasks)
+
+@app.route('/api/tasks', methods=['POST'])
+def api_create_task():
+    track_client()
+    data = request.get_json()
+    if not data:
+        return jsonify({"status": "error", "message": "No JSON body"}), 400
+    tasks = load_tasks_json()
+    tasks.append(data)
+    save_tasks_json(tasks)
+    return jsonify({"status": "success", "task": data})
+
+@app.route('/api/tasks/<int:task_id>/<int:year>', methods=['PUT'])
+def api_update_task(task_id, year):
+    track_client()
+    data = request.get_json()
+    if not data:
+        return jsonify({"status": "error", "message": "No JSON body"}), 400
+    tasks = load_tasks_json()
+    for i, t in enumerate(tasks):
+        if t.get("id") == task_id and t.get("year") == year:
+            tasks[i] = data
+            save_tasks_json(tasks)
+            return jsonify({"status": "success", "task": data})
+    return jsonify({"status": "error", "message": "Task not found"}), 404
+
+@app.route('/api/tasks/<int:task_id>/<int:year>', methods=['DELETE'])
+def api_delete_task(task_id, year):
+    track_client()
+    tasks = load_tasks_json()
+    new_tasks = [t for t in tasks if not (t.get("id") == task_id and t.get("year") == year)]
+    if len(new_tasks) == len(tasks):
+        return jsonify({"status": "error", "message": "Task not found"}), 404
+    save_tasks_json(new_tasks)
+    return jsonify({"status": "success"})
+
+# ──────────────────────────────────────────────
+
 @app.errorhandler(Exception)
 def handle_global_error(e):
     """Bắt mọi exception chưa được xử lý ở cấp Flask/Werkzeug."""
@@ -410,6 +530,10 @@ def upload_files():
 
         for file in uploaded_files:
             if file.filename == '':
+                continue
+
+            if not _is_allowed(file.filename):
+                _log.warning(f"[upload] Từ chối file không được phép: {file.filename}")
                 continue
 
             filename_normalized = file.filename.replace('\\', '/')
@@ -516,6 +640,10 @@ if __name__ == "__main__":
     if year == 0:
         from datetime import date
         year = date.today().year
+    
+    # Gộp API port nếu được chỉ định riêng
+    api_port_str = os.environ.get("API_PORT", "")
+    api_port = int(api_port_str) if api_port_str.isdigit() else None
     
     if os.name == 'nt':
         try:

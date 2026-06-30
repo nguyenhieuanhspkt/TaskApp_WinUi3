@@ -20,12 +20,17 @@ namespace TaskApp_WinUI3.ViewModels
 {
     public class TaskListViewModel
     {
-        private readonly ApiService _apiService = new();
+        private readonly ApiService _apiService;
         private TaskService? _taskService;
         private DispatcherQueue? _dispatcherQueue;
         private Microsoft.UI.Xaml.Controls.Frame? _frame;
 
         public ApiService ApiService => _apiService;
+
+        public void SetLeaderElectionService(LeaderElectionService service)
+        {
+            _apiService.SetLeaderElectionService(service);
+        }
         public TaskService? TaskService => _taskService;
 
         public List<TaskItem> AllTasks { get; private set; } = new();
@@ -113,6 +118,7 @@ namespace TaskApp_WinUI3.ViewModels
 
         public TaskListViewModel()
         {
+            _apiService = new ApiService();
             OpenFolderCommand = new RelayCommand<TaskItem>(task =>
             {
                 if (task != null)

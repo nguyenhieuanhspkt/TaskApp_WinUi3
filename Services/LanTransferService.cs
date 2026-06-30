@@ -4,8 +4,10 @@ using System.IO;
 using System.Linq;
 using System.Net;
 using System.Net.Sockets;
+using System.Runtime.InteropServices;
 using System.Threading;
 using System.Threading.Tasks;
+using TaskApp_WinUI3.Helpers;
 
 namespace TaskApp_WinUI3.Services
 {
@@ -13,7 +15,7 @@ namespace TaskApp_WinUI3.Services
     {
         private Process? _serverProcess;
         private string _rootFolder = string.Empty;
-        private int _port = 9876;
+        private int _port;
         private static readonly string[] PythonNames = { "python", "python3", "py" };
 
         private static readonly string ServiceLogPath = Path.Combine(
@@ -48,10 +50,10 @@ namespace TaskApp_WinUI3.Services
             catch { return false; }
         }
 
-        public async Task StartAsync(string rootFolder, int port = 9876)
+        public async Task StartAsync(string rootFolder, int port = 0)
         {
             _rootFolder = rootFolder;
-            _port = port;
+            _port = port > 0 ? port : ConfigLoader.ApiPort;
 
             WriteLog($"Yêu cầu khởi động LAN Server. Root: {_rootFolder}, Port: {_port}");
 
@@ -139,6 +141,7 @@ namespace TaskApp_WinUI3.Services
                         ["TRANSFER_ROOT"] = _rootFolder,
                         ["TRANSFER_PORT"] = _port.ToString(),
                         ["TRANSFER_YEAR"] = DateTime.Now.Year.ToString(),
+                        ["TRANSFER_USER"] = Helpers.ConfigLoader.CurrentUser,
                         ["PYTHONIOENCODING"] = "utf-8"
                     }
                 };
@@ -172,6 +175,8 @@ namespace TaskApp_WinUI3.Services
                     LastError = err;
                     return;
                 }
+
+                SetJobKillOnClose(_serverProcess);
 
                 WriteLog($"Khởi chạy thành công tiến trình Python. PID: {_serverProcess.Id}");
                 System.Diagnostics.Debug.WriteLine($"[LanTransferService] Python start={started} PID={_serverProcess.Id} HasExited={_serverProcess.HasExited}");
@@ -356,6 +361,80 @@ namespace TaskApp_WinUI3.Services
             {
                 WriteLog($"Lỗi dọn dẹp port {port}: {ex.Message}");
                 System.Diagnostics.Debug.WriteLine($"[LanTransferService] Lỗi dọn dẹp port {port}: {ex.Message}");
+            }
+        }
+        
+        // ─── Windows Job Object — auto-kill child on parent crash ──────────────
+        [DllImport("kernel32.dll", CharSet = CharSet.Unicode)]
+        private static extern IntPtr CreateJobObject(IntPtr lpJobAttributes, string? lpName);
+
+        [DllImport("kernel32.dll")]
+        private static extern bool SetInformationJobObject(IntPtr hJob, int infoType,
+            ref JOBOBJECT_EXTENDED_LIMIT_INFORMATION lpJobObjectInfo, uint cbJobObjectInfoLength);
+
+        [DllImport("kernel32.dll")]
+        private static extern bool AssignProcessToJobObject(IntPtr hJob, IntPtr hProcess);
+
+        [StructLayout(LayoutKind.Sequential)]
+        private struct JOBOBJECT_EXTENDED_LIMIT_INFORMATION
+        {
+            public JOBOBJECT_BASIC_LIMIT_INFORMATION BasicLimitInformation;
+            public IO_COUNTERS IoInfo;
+            public UIntPtr ProcessMemoryLimit;
+            public UIntPtr JobMemoryLimit;
+            public UIntPtr PeakProcessMemoryUsed;
+            public UIntPtr PeakJobMemoryUsed;
+        }
+
+        [StructLayout(LayoutKind.Sequential)]
+        private struct JOBOBJECT_BASIC_LIMIT_INFORMATION
+        {
+            public long PerProcessUserTimeLimit;
+            public long PerJobUserTimeLimit;
+            public uint LimitFlags;
+            public UIntPtr MinimumWorkingSetSize;
+            public UIntPtr MaximumWorkingSetSize;
+            public uint ActiveProcessLimit;
+            public long Affinity;
+            public uint PriorityClass;
+            public uint SchedulingClass;
+        }
+
+        [StructLayout(LayoutKind.Sequential)]
+        private struct IO_COUNTERS
+        {
+            public ulong ReadOperationCount;
+            public ulong WriteOperationCount;
+            public ulong OtherOperationCount;
+            public ulong ReadTransferCount;
+            public ulong WriteTransferCount;
+            public ulong OtherTransferCount;
+        }
+
+        private const uint JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE = 0x00002000;
+        private const int JobObjectExtendedLimitInformation = 9;
+
+        private static void SetJobKillOnClose(Process process)
+        {
+            try
+            {
+                IntPtr job = CreateJobObject(IntPtr.Zero, null);
+                if (job == IntPtr.Zero)
+                    return;
+
+                var info = new JOBOBJECT_EXTENDED_LIMIT_INFORMATION();
+                info.BasicLimitInformation.LimitFlags = JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE;
+
+                uint size = (uint)Marshal.SizeOf(typeof(JOBOBJECT_EXTENDED_LIMIT_INFORMATION));
+                if (!SetInformationJobObject(job, JobObjectExtendedLimitInformation, ref info, size))
+                    return;
+
+                if (!AssignProcessToJobObject(job, process.Handle))
+                    return;
+            }
+            catch
+            {
+                // best effort — không throw nếu Job Object không khả dụng
             }
         }
     }

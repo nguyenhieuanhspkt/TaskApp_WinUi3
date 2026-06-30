@@ -16,6 +16,7 @@ namespace TaskApp_WinUI3.Views
 {
     public sealed partial class TaskListPage : Page
     {
+        private LeaderElectionService? _leaderService;
         public TaskListViewModel ViewModel { get; } = new();
         private LanTransferService? _lanService;
         private bool _isInitialized;
@@ -40,21 +41,41 @@ namespace TaskApp_WinUI3.Views
             {
                 if (!_isInitialized)
                 {
+                    // LAP: Leader election trước
+                    _leaderService = new LeaderElectionService();
+                    await _leaderService.InitializeAsync();
+                    ViewModel.SetLeaderElectionService(_leaderService);
+
                     ViewModel.Initialize(
                         ConfigLoader.CurrentUser,
                         DateTime.Now.Year,
                         Microsoft.UI.Dispatching.DispatcherQueue.GetForCurrentThread(),
                         this.Frame
                     );
+
+                    // Set ApiService mode based on election result
+                    if (_leaderService.Mode == "host")
+                    {
+                        ViewModel.ApiService.SetMode(ApiMode.Host);
+                    }
+                    else if (_leaderService.Mode == "client" && _leaderService.HostBaseUrl != null)
+                    {
+                        ViewModel.ApiService.SetMode(ApiMode.Client, _leaderService.HostBaseUrl);
+                    }
+                    else
+                    {
+                        ViewModel.ApiService.SetMode(ApiMode.Standalone);
+                    }
+
                     ViewModel.StartAutoRefresh();
 
                     _lanService = new LanTransferService();
                     _lanService.ServerReady += () => DispatcherQueue.TryEnqueue(() => UpdateSystemStatusUI());
 
                     string? rootPath = ConfigLoader.GetPathForCurrentUser();
-                    if (!string.IsNullOrEmpty(rootPath))
+                    if (!string.IsNullOrEmpty(rootPath) && _leaderService.IsLanConnected)
                     {
-                        _ = _lanService.StartAsync(rootPath); // fire-and-forget, không block load task
+                        _ = _lanService.StartAsync(rootPath);
                     }
 
                     UpdateSystemStatusUI();
@@ -97,10 +118,12 @@ namespace TaskApp_WinUI3.Views
             }
         }
 
-        protected override void OnNavigatedFrom(NavigationEventArgs e)
+        protected override async void OnNavigatedFrom(NavigationEventArgs e)
         {
             base.OnNavigatedFrom(e);
             ViewModel.StopAutoRefresh();
+            if (_leaderService != null)
+                await _leaderService.PrepareShutdownAsync();
             _lanService?.Stop();
             _isInitialized = false;
         }
@@ -120,16 +143,29 @@ namespace TaskApp_WinUI3.Views
 
         private void UpdateSystemStatusUI()
         {
-            if (_lanService == null) return;
+            string mode = _leaderService?.Mode ?? "standalone";
             string ip = LanTransferService.GetLanIp();
-            bool healthy = _lanService.IsTcpListening();
-            StatusDot.Fill = new Microsoft.UI.Xaml.Media.SolidColorBrush(
-                healthy ? Windows.UI.Color.FromArgb(255, 34, 197, 94) :   // green
-                          Windows.UI.Color.FromArgb(255, 239, 68, 68)     // red
-            );
-            SystemStatusCompact.Text = healthy
-                ? $"LAN Server • {ip}:9876"
-                : $"LAN Server • {ip}:9876 ({_lanService.LastError ?? "không hoạt động"})";
+
+            (string label, string color) = mode switch
+            {
+                "host" => ($"🔵 Host · {ip}:{ConfigLoader.ApiPort}", "#22C55E"),
+                "client" => ($"🟢 Client · {ip}:{ConfigLoader.ApiPort}", "#3B82F6"),
+                _ => ($"🟡 Standalone · {ip}", "#F59E0B")
+            };
+
+            if (mode != "standalone" && _lanService != null && !_lanService.IsTcpListening())
+            {
+                color = "#EF4444";
+                label += " (server down)";
+            }
+
+            var c = Windows.UI.Color.FromArgb(255,
+                byte.Parse(color[1..3], System.Globalization.NumberStyles.HexNumber),
+                byte.Parse(color[3..5], System.Globalization.NumberStyles.HexNumber),
+                byte.Parse(color[5..7], System.Globalization.NumberStyles.HexNumber));
+
+            StatusDot.Fill = new Microsoft.UI.Xaml.Media.SolidColorBrush(c);
+            SystemStatusCompact.Text = label;
         }
 
         private void UpdateRequestsBadge()

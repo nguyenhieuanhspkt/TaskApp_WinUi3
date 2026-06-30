@@ -12,18 +12,39 @@ using TaskApp_WinUI3.Helpers;
 
 namespace TaskApp_WinUI3.Services
 {
+    public enum ApiMode { Standalone, Host, Client }
+
     public class ApiService
     {
         private readonly HttpClient _httpClient;
-        private const string BaseUrl = "http://127.0.0.1:8000";
+        private readonly LeaderElectionService? _leaderElection;
+
+        private ApiMode _mode = ApiMode.Standalone;
+        private string _hostBaseUrl = "";
 
         private List<TaskItem>? _tasksCache;
         private DateTime _cacheTimestamp = DateTime.MinValue;
         private static readonly TimeSpan CacheDuration = TimeSpan.FromSeconds(30);
 
-        public ApiService()
+        public ApiService(LeaderElectionService? leaderElection = null)
         {
             _httpClient = new HttpClient();
+            _httpClient.DefaultRequestHeaders.Add("X-User-Name", ConfigLoader.CurrentUser);
+            _leaderElection = leaderElection;
+        }
+
+        public void SetMode(ApiMode mode, string hostBaseUrl = "")
+        {
+            _mode = mode;
+            _hostBaseUrl = hostBaseUrl;
+            InvalidateCache();
+        }
+
+        public ApiMode CurrentMode => _mode;
+
+        public void SetLeaderElectionService(LeaderElectionService service)
+        {
+            // Will update tracking to use this service
         }
 
         public void InvalidateCache()
@@ -49,32 +70,60 @@ namespace TaskApp_WinUI3.Services
             return years.OrderByDescending(y => y).ToArray();
         }
 
-        /// <summary>
-        /// Hàm nạp toàn bộ dữ liệu gói thầu Tổ Thẩm Định từ File JSON cục bộ (mô hình OneDrive tasks.json)
-        /// </summary>
-        public Task<List<TaskItem>> GetTasksAsync()
+        public async Task<List<TaskItem>> GetTasksAsync()
         {
+            if (_mode == ApiMode.Client && !string.IsNullOrEmpty(_hostBaseUrl))
+            {
+                return await GetTasksViaHttpAsync();
+            }
+
             if (_tasksCache != null && DateTime.Now - _cacheTimestamp < CacheDuration)
             {
-                return Task.FromResult(_tasksCache);
+                return _tasksCache;
             }
 
             _tasksCache = LoadTasksFromLocalJson();
             _cacheTimestamp = DateTime.Now;
-            return Task.FromResult(_tasksCache);
+            return _tasksCache;
         }
 
-        /// <summary>
-        /// Tạo mới Task trực tiếp ghi vào tệp tasks.json cục bộ của năm tương ứng.
-        /// </summary>
+        private async Task<List<TaskItem>> GetTasksViaHttpAsync()
+        {
+            try
+            {
+                string url = $"{_hostBaseUrl}/api/tasks";
+                var tasks = await _httpClient.GetFromJsonAsync<List<TaskItem>>(url);
+                TrackClient();
+                return tasks ?? [];
+            }
+            catch (Exception ex)
+            {
+                System.Diagnostics.Debug.WriteLine($"[ApiService] Lỗi gọi API host: {ex.Message}");
+                return [];
+            }
+        }
+
+        private void TrackClient()
+        {
+            if (_leaderElection != null)
+            {
+                string ip = ConfigLoader.GetMyIp();
+                _leaderElection.RecordClientActivity(ConfigLoader.CurrentUser, ip);
+            }
+        }
+
         public async Task<bool> CreateTaskAsync(TaskItem task)
         {
+            if (_mode == ApiMode.Client && !string.IsNullOrEmpty(_hostBaseUrl))
+            {
+                return await CreateTaskViaHttpAsync(task);
+            }
+
             try
             {
                 string? oneDriveRoot = GetOneDriveRootPath();
                 if (string.IsNullOrEmpty(oneDriveRoot)) return false;
 
-                // 1. Nạp danh sách active tasks hiện hành (không tính tasks_legacy.json)
                 var activeTasks = new List<TaskItem>();
                 foreach (int y in GetAvailableYears())
                 {
@@ -82,10 +131,7 @@ namespace TaskApp_WinUI3.Services
                     LoadTasksFromFile(jsonPath, y, activeTasks);
                 }
 
-                // 2. Thêm task mới vào danh sách (Id đã được TaskService tính toán)
                 activeTasks.Add(task);
-
-                // 4. Lưu lại vào file tasks.json tương ứng của năm
                 bool success = await SaveTasksOfYearAsync(task.Year, activeTasks);
                 return success;
             }
@@ -96,11 +142,29 @@ namespace TaskApp_WinUI3.Services
             }
         }
 
-        /// <summary>
-        /// Cập nhật Task trực tiếp ghi đè vào tệp tasks.json cục bộ.
-        /// </summary>
+        private async Task<bool> CreateTaskViaHttpAsync(TaskItem task)
+        {
+            try
+            {
+                string url = $"{_hostBaseUrl}/api/tasks";
+                var response = await _httpClient.PostAsJsonAsync(url, task);
+                TrackClient();
+                return response.IsSuccessStatusCode;
+            }
+            catch (Exception ex)
+            {
+                System.Diagnostics.Debug.WriteLine($"[ApiService] Lỗi gọi API tạo task: {ex.Message}");
+                return false;
+            }
+        }
+
         public async Task<bool> UpdateTaskAsync(TaskItem task)
         {
+            if (_mode == ApiMode.Client && !string.IsNullOrEmpty(_hostBaseUrl))
+            {
+                return await UpdateTaskViaHttpAsync(task);
+            }
+
             try
             {
                 string? oneDriveRoot = GetOneDriveRootPath();
@@ -147,11 +211,29 @@ namespace TaskApp_WinUI3.Services
             }
         }
 
-        /// <summary>
-        /// Xóa Task trực tiếp bằng cách xóa khỏi tệp tasks.json cục bộ.
-        /// </summary>
+        private async Task<bool> UpdateTaskViaHttpAsync(TaskItem task)
+        {
+            try
+            {
+                string url = $"{_hostBaseUrl}/api/tasks/{task.Id}/{task.Year}";
+                var response = await _httpClient.PutAsJsonAsync(url, task);
+                TrackClient();
+                return response.IsSuccessStatusCode;
+            }
+            catch (Exception ex)
+            {
+                System.Diagnostics.Debug.WriteLine($"[ApiService] Lỗi gọi API cập nhật task: {ex.Message}");
+                return false;
+            }
+        }
+
         public async Task<bool> DeleteTaskAsync(TaskItem task)
         {
+            if (_mode == ApiMode.Client && !string.IsNullOrEmpty(_hostBaseUrl))
+            {
+                return await DeleteTaskViaHttpAsync(task);
+            }
+
             try
             {
                 string? oneDriveRoot = GetOneDriveRootPath();
@@ -176,6 +258,22 @@ namespace TaskApp_WinUI3.Services
             catch (Exception ex)
             {
                 System.Diagnostics.Debug.WriteLine($"[ApiService] Lỗi xóa Task cục bộ: {ex.Message}");
+                return false;
+            }
+        }
+
+        private async Task<bool> DeleteTaskViaHttpAsync(TaskItem task)
+        {
+            try
+            {
+                string url = $"{_hostBaseUrl}/api/tasks/{task.Id}/{task.Year}";
+                var response = await _httpClient.DeleteAsync(url);
+                TrackClient();
+                return response.IsSuccessStatusCode;
+            }
+            catch (Exception ex)
+            {
+                System.Diagnostics.Debug.WriteLine($"[ApiService] Lỗi gọi API xóa task: {ex.Message}");
                 return false;
             }
         }

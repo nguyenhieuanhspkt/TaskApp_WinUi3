@@ -57,10 +57,15 @@ namespace TaskApp_WinUI3.Services
         // Quyền
         // ──────────────────────────────────────────────
 
+        private bool? _isAdmin;
+
         public bool IsAdmin
         {
             get
             {
+                if (_isAdmin.HasValue)
+                    return _isAdmin.Value;
+
                 var config = LoadSharedFolderConfig();
                 if (config.TryGetValue("admin_users", out var adminListObj) &&
                     adminListObj is JsonElement adminListEl &&
@@ -69,10 +74,12 @@ namespace TaskApp_WinUI3.Services
                     var adminList = JsonSerializer.Deserialize<List<string>>(adminListEl.GetRawText());
                     if (adminList != null && adminList.Count > 0)
                     {
-                        return adminList.Any(a => string.Equals(a, CurrentUser, StringComparison.OrdinalIgnoreCase));
+                        _isAdmin = adminList.Any(a => string.Equals(a, CurrentUser, StringComparison.OrdinalIgnoreCase));
+                        return _isAdmin.Value;
                     }
                 }
-                return DefaultAdminUsers.Contains(CurrentUser);
+                _isAdmin = DefaultAdminUsers.Contains(CurrentUser);
+                return _isAdmin.Value;
             }
         }
 

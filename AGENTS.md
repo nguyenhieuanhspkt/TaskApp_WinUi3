@@ -9,12 +9,71 @@ App.xaml.cs → MainWindow → Frame navigation
   ├── LoginPage        — user selection, MSAL login, OneDrive Cloud sync
   ├── TaskListPage     — main task list + sidebar + context menu
   │   └── TaskListViewModel — data binding, filter, commands
-  │       ├── TaskService       — business logic (port from PyQt5 TaskPresenter)
-  │       ├── ApiService        — CRUD JSON + OneDrive Cloud folder ops
-  │       ├── GraphApiService   — MSAL + Microsoft Graph API
-  │       └── LanTransferService — Flask LAN file transfer server
+  │       ├── TaskService          — business logic (port from PyQt5 TaskPresenter)
+  │       ├── ApiService           — CRUD JSON (3 modes: Host/Client/Standalone)
+  │       ├── LeaderElectionService — Anchor ping, election, successor, shutdown
+  │       ├── PeerTracker          — Active clients tracking từ X-User-Name header
+  │       ├── GraphApiService      — MSAL + Microsoft Graph API
+  │       └── LanTransferService   — Flask LAN file transfer server
   ├── SettingsPage     — admin/user config
   └── DashboardPage    — statistics
+```
+
+---
+
+## LAN Anchor Protocol (LAP)
+
+### Kiến trúc tổng thể
+
+Mỗi máy trạm khi khởi động ping máy in (Anchor Node - IP tĩnh) để xác định chung LAN.
+
+- **OK** → chế độ Host/Client thay phiên (Designated Successor)
+- **FAIL** → chế độ Standalone: đọc/ghi JSON trực tiếp (code cũ), đồng bộ qua OneDrive
+
+### Cơ chế hoạt động
+
+```
+App khởi động:
+  1. Ping AnchorIp (async, timeout 2s)
+  2. FAIL → Standalone mode (code JSON cũ)
+  3. OK:
+     a. Đọc leader_registry.json từ OneDrive local
+     b. Không có registry → tự host → start Flask API → ghi registry
+     c. Có host active → gọi GET /api/ping → OK → Client mode
+     d. Host shutdown → thấy next_host → thử API successor
+```
+
+### Host tracking & successor
+
+- Mỗi API request từ client gửi header `X-User-Name` + `X-User-IP`
+- Host cập nhật active_clients (last_seen timestamp)
+- Khi shutdown: chọn user active gần nhất → ghi next_host → shutdown
+- Không health check, không heartbeat riêng
+
+### 3 chế độ ApiService
+
+| Mode | Mô tả | Khi nào |
+|---|---|---|
+| **Host** | Flask API server chạy local. Đọc/ghi JSON trực tiếp (code gốc). Các client gọi tới. | Máy này là host đương nhiệm |
+| **Client** | Gọi HTTP tới API host để CRUD task. Gửi kèm X-User-Name header. | Có host online trong LAN |
+| **Standalone** | Đọc/ghi JSON trực tiếp (giống code cũ). | Không chung LAN (anchor fail) |
+
+### File coordination
+
+| File | Vai trò | Nơi lưu |
+|---|---|---|
+| `leader_registry.json` | Host tracking, successor, active clients | OneDrive (thư mục gốc) |
+| `Năm {y}/TaskApp/tasks.json` | Task data (source of truth) | OneDrive |
+| `Năm {y}/TaskApp/tasks_legacy.json` | Task history (read-only) | OneDrive |
+
+### Thứ tự failover
+
+```
+Host crash → Client detect API fail → retry → fail → đọc registry
+  ├── Registry "shutdown" + next_host → thử API successor
+  │   ├── OK → tiếp tục Client
+  │   └── Fail → tự Host
+  └── Registry "active" (chưa kịp update) → retry → fail → tự Host
 ```
 
 ## Entrypoint
@@ -39,7 +98,10 @@ App.xaml.cs → MainWindow → Frame navigation
 | `Views/TaskHistoryDialog.xaml(.cs)` | Task history viewer | ✅ NEW |
 | `Views/FinalReviewDialog.xaml(.cs)` | Final review form (status → done) | ✅ NEW |
 | `Views/TransferLinkDialog.xaml(.cs)` | LAN transfer link + copy clipboard | ✅ NEW |
-| `transfer_server.py` | Flask file upload server (Python) | ✅ Added `__main__` entry point (env vars) |
+| `transfer_server.py` | Flask file upload server + API CRUD + client tracking | ✅ Added `__main__` entry point (env vars), routes `/api/*` |
+| `Services/LeaderElectionService.cs` | Anchor ping, election, successor, shutdown | ✅ NEW |
+| `Helpers/PeerTracker.cs` | Active clients tracking từ X-User-Name header | ✅ NEW |
+| `Models/LeaderRegistry.cs` | Leader registry model | ✅ NEW |
 
 ## Features implemented
 
@@ -48,7 +110,10 @@ App.xaml.cs → MainWindow → Frame navigation
 - **Permissions**: `IsAdmin` from `shared_folder_config.json`, `CanModify`, `CanAccessFolder`, owner mapping (Chinvn→admins, Kietnht→tuank, etc.)
 - **Graph API**: MSAL login, OneDrive folder ops, invite/revoke permissions
 - **Auto-refresh**: 200s timer reloads task list
-- **LAN file transfer**: Flask server on port 3000
+- **LAN file transfer**: Flask server on port 9876
+- **LAN Anchor Protocol**: Anchor ping, designatied successor, 3 modes (Host/Client/Standalone)
+- **Client tracking**: Active clients từ X-User-Name header, no heartbeat
+- **OneDrive backup**: JSON files sync tự nhiên qua OneDrive
 - **Dashboard**: task count by status
 - **Final review**: form before marking done
 - **Transfer link**: build LAN URL, copy to clipboard
@@ -72,17 +137,21 @@ TaskListPage.OnNavigatedTo → ViewModel.Initialize()
   → ViewModel.StartAutoRefresh(200s)
   → ViewModel.LoadTasksAsync()
     → ApiService.GetTasksAsync() (with 30s cache)
-      → reads tasks.json + tasks_legacy.json from OneDrive local
+      → Host: reads tasks.json + tasks_legacy.json from OneDrive local
+      → Client: GET /api/tasks from host
+      → Standalone: reads tasks.json directly
     → ApplyFilter + UpdateTaskPaths
 ```
 
 ### Create task
 ```
 TaskListPage → NewTaskForm dialog
-  → ApiService.CreateAndSecureFolderAsync (OneDrive Cloud)
   → ViewModel.TaskService.CreateTaskAsync
     → ClaimDeletedFolder or GetMaxPhysicalId + CreateTaskFolder
     → ApiService.CreateTaskAsync (save JSON)
+      → Host: writes JSON directly
+      → Client: POST /api/tasks → host writes JSON
+      → Standalone: writes JSON directly
     → TaskService.RestrictFolderPermissionsAsync (Graph API)
 ```
 
@@ -91,8 +160,10 @@ TaskListPage → NewTaskForm dialog
 Context menu → ViewModel.DeleteTaskAsync
   → TaskService.DeleteTaskAsync
     → ApiService.MarkFolderDeleted (local folder → _đã xóa)
-    → ApiService.RenameFolderOnDeleteAsync (Cloud folder → _đã xóa)
     → ApiService.DeleteTaskAsync (remove from JSON)
+      → Host: writes JSON directly
+      → Client: DELETE /api/tasks/:id/:year → host writes JSON
+      → Standalone: writes JSON directly
 ```
 
 ## Lịch sử thay đổi quan trọng
@@ -144,6 +215,15 @@ Context menu → ViewModel.DeleteTaskAsync
 - `transfer_server.py`: bỏ hardcode `CURRENT_YEAR = 2026`, tự động lấy năm hiện tại
 - `TaskListPage.xaml.cs`: `OnNavigatedFrom` gọi `_lanService.Stop()` dứt process Python
 
+### 2026-06-30 — Quản lý vòng đời tiến trình Python LAN Server qua Windows Job Object
+
+**Vấn đề:** Tránh rò rỉ tiến trình chạy ngầm (zombie/orphan process) của Flask API (`transfer_server.py`) khi ứng dụng WinUI 3 kết thúc đột ngột (crash hoặc bị kill qua Task Manager) khiến cổng 9876 bị chiếm dụng.
+
+**Giải pháp:**
+- Sử dụng cơ chế Windows Job Object (thông qua P/Invoke gọi các hàm API Windows: `CreateJobObject`, `SetInformationJobObject`, `AssignProcessToJobObject`).
+- Thiết lập flag `JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE` cho Job Object và gán tiến trình Python (`_serverProcess`) vào Job này.
+- Khi ứng dụng C# kết thúc hoặc crash, hệ điều hành tự động đóng handle của Job Object, từ đó tự động dứt điểm (kill) toàn bộ cây tiến trình Python đi kèm mà không cần dựa vào logic tắt thủ công.
+
 ## Build notes
 
 - Must use `-r win-x64` flag: `dotnet build -r win-x64 .\TaskApp_WinUI3.csproj`
@@ -152,9 +232,10 @@ Context menu → ViewModel.DeleteTaskAsync
 
 ## Config & data
 
-- **`config.json`**: `SharedFolderUrl`, `UserPaths` (username → OneDrive path), `UserEmails`
+- **`config.json`**: `SharedFolderUrl`, `AnchorIp`, `ApiPort`, `UserPaths` (username → OneDrive path), `UserEmails`
 - **`local_settings.json`** (auto-generated): persisted settings for unpackaged mode
 - **`scanned_folders.json`** (auto-generated): cached OneDrive folder mappings
+- **`leader_registry.json`** (auto-generated): host tracking, successor, active clients
 - **Data format**: JSON array of TaskItem in `{OneDriveRoot}/Năm {year}/TaskApp/tasks.json`
 - **Legacy data**: also reads `tasks_legacy.json` (read-only, not overwritten)
 

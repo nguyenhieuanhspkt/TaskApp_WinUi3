@@ -123,7 +123,7 @@ namespace TaskApp_WinUI3.Services
             }
         }
 
-        internal static void SetSettingString(string key, string value)
+        internal static void SetSettingString(string key, string value, bool saveImmediately = true)
         {
             try
             {
@@ -133,7 +133,8 @@ namespace TaskApp_WinUI3.Services
             {
                 LoadUnpackagedSettings();
                 _unpackagedSettingsCache[key] = value;
-                SaveUnpackagedSettings();
+                if (saveImmediately)
+                    SaveUnpackagedSettings();
             }
         }
 
@@ -142,17 +143,18 @@ namespace TaskApp_WinUI3.Services
         /// </summary>
         public static void SaveSettings(AdminSettings admin, UserSettings user)
         {
-            SetSettingString(KeyTenantId, admin.TenantId);
-            SetSettingString(KeyClientId, admin.ClientId);
-            SetSettingString(KeyDriveId, admin.DriveId);
-            SetSettingString(KeyRootFolderId, admin.RootFolderId);
-            SetSettingString(KeyFolderUrl, admin.FolderUrl);
-            SetSettingString(KeySiteId, admin.SiteId);
-            SetSettingString(KeyListId, admin.ListId);
-            SetSettingString(KeyListName, admin.ListName);
-            SetSettingString(KeyUserEmail, user.UserEmail);
-            SetSettingString(KeyLocalRootPath, user.LocalRootPath);
-            SetSettingString(KeyPrivateRootPath, user.PrivateRootPath);
+            SetSettingString(KeyTenantId, admin.TenantId, saveImmediately: false);
+            SetSettingString(KeyClientId, admin.ClientId, saveImmediately: false);
+            SetSettingString(KeyDriveId, admin.DriveId, saveImmediately: false);
+            SetSettingString(KeyRootFolderId, admin.RootFolderId, saveImmediately: false);
+            SetSettingString(KeyFolderUrl, admin.FolderUrl, saveImmediately: false);
+            SetSettingString(KeySiteId, admin.SiteId, saveImmediately: false);
+            SetSettingString(KeyListId, admin.ListId, saveImmediately: false);
+            SetSettingString(KeyListName, admin.ListName, saveImmediately: false);
+            SetSettingString(KeyUserEmail, user.UserEmail, saveImmediately: false);
+            SetSettingString(KeyLocalRootPath, user.LocalRootPath, saveImmediately: false);
+            SetSettingString(KeyPrivateRootPath, user.PrivateRootPath, saveImmediately: false);
+            SaveUnpackagedSettings();
         }
 
         /// <summary>

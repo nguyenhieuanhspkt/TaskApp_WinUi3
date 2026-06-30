@@ -15,6 +15,8 @@ namespace TaskApp_WinUI3.Helpers
         public string TenantId { get; set; } = string.Empty;
         public string ClientId { get; set; } = string.Empty;
         public string PrivateFolderUrl { get; set; } = string.Empty;
+        public string AnchorIp { get; set; } = "192.168.1.200";
+        public int ApiPort { get; set; } = 9877;
         public Dictionary<string, string> UserPaths { get; set; } = new(StringComparer.OrdinalIgnoreCase);
         public Dictionary<string, string> UserEmails { get; set; } = new(StringComparer.OrdinalIgnoreCase);
         public Dictionary<string, string> UserPrivateNames { get; set; } = new(StringComparer.OrdinalIgnoreCase);
@@ -31,6 +33,10 @@ namespace TaskApp_WinUI3.Helpers
         public static string PrivateFolderUrl { get; private set; } = string.Empty;
         public static string TenantId { get; private set; } = string.Empty;
         public static string ClientId { get; private set; } = string.Empty;
+
+        // 2b. Cấu hình LAN Anchor Protocol
+        public static string AnchorIp { get; private set; } = "192.168.1.200";
+        public static int ApiPort { get; private set; } = 9877;
 
         // 3. Cache đường dẫn để tối ưu tốc độ
         private static Dictionary<string, string> _cachedPaths = new(StringComparer.OrdinalIgnoreCase);
@@ -103,6 +109,10 @@ namespace TaskApp_WinUI3.Helpers
                     TenantId = config.TenantId;
                 if (!string.IsNullOrEmpty(config.ClientId))
                     ClientId = config.ClientId;
+                if (!string.IsNullOrEmpty(config.AnchorIp))
+                    AnchorIp = config.AnchorIp;
+                if (config.ApiPort > 0)
+                    ApiPort = config.ApiPort;
                 if (config.UserPaths != null)
                     _cachedPaths = config.UserPaths;
                 if (config.UserEmails != null)
@@ -171,6 +181,24 @@ namespace TaskApp_WinUI3.Helpers
         public static IEnumerable<string> GetAllUsernames()
         {
             return _cachedEmails.Keys;
+        }
+
+        // 11. Lấy IP LAN của máy hiện tại
+        public static string GetMyIp()
+        {
+            try
+            {
+                using var socket = new System.Net.Sockets.Socket(
+                    System.Net.Sockets.AddressFamily.InterNetwork,
+                    System.Net.Sockets.SocketType.Dgram, 0);
+                socket.Connect("8.8.8.8", 1);
+                var ep = socket.LocalEndPoint as System.Net.IPEndPoint;
+                return ep?.Address.ToString() ?? "127.0.0.1";
+            }
+            catch
+            {
+                return "127.0.0.1";
+            }
         }
 
         public static void SetPrivateFolderUrl(string url)
