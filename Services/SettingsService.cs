@@ -1,6 +1,8 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using System.Runtime.InteropServices;
+using System.Text;
 using System.Text.Json;
 using Windows.Storage;
 using Windows.Security.Credentials;
@@ -51,22 +53,36 @@ namespace TaskApp_WinUI3.Services
         private const string KeyAdminTokenExpiry = "AdminTokenExpiry";
         private const string KeyScannedFolders = "ScannedFolders";
 
+        private const int APPMODEL_ERROR_NO_PACKAGE = 15700;
+
+        [DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
+        private static extern int GetCurrentPackageFullName(ref uint packageFullNameLength, StringBuilder? packageFullName);
+
+        private static bool? _isPackaged;
+        private static bool IsPackaged
+        {
+            get
+            {
+                if (!_isPackaged.HasValue)
+                {
+                    uint length = 0;
+                    int result = GetCurrentPackageFullName(ref length, null);
+                    _isPackaged = (result != APPMODEL_ERROR_NO_PACKAGE);
+                }
+                return _isPackaged.Value;
+            }
+        }
+
         private static string GetLocalFolder()
         {
-            try
-            {
+            if (IsPackaged)
                 return ApplicationData.Current.LocalFolder.Path;
-            }
-            catch (InvalidOperationException)
-            {
-                string localAppData = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
-                string path = Path.Combine(localAppData, "TaskApp_WinUI3");
-                if (!Directory.Exists(path))
-                {
-                    Directory.CreateDirectory(path);
-                }
-                return path;
-            }
+
+            string localAppData = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
+            string path = Path.Combine(localAppData, "TaskApp_WinUI3");
+            if (!Directory.Exists(path))
+                Directory.CreateDirectory(path);
+            return path;
         }
 
         private static readonly string UnpackagedSettingsFilePath = Path.Combine(GetLocalFolder(), "local_settings.json");
@@ -111,31 +127,26 @@ namespace TaskApp_WinUI3.Services
 
         internal static string GetSettingString(string key)
         {
-            try
-            {
+            if (IsPackaged)
                 return ApplicationData.Current.LocalSettings.Values[key] as string ?? string.Empty;
-            }
-            catch (InvalidOperationException)
-            {
-                LoadUnpackagedSettings();
-                _unpackagedSettingsCache.TryGetValue(key, out string? value);
-                return value ?? string.Empty;
-            }
+
+            LoadUnpackagedSettings();
+            _unpackagedSettingsCache.TryGetValue(key, out string? value);
+            return value ?? string.Empty;
         }
 
         internal static void SetSettingString(string key, string value, bool saveImmediately = true)
         {
-            try
+            if (IsPackaged)
             {
                 ApplicationData.Current.LocalSettings.Values[key] = value;
+                return;
             }
-            catch (InvalidOperationException)
-            {
-                LoadUnpackagedSettings();
-                _unpackagedSettingsCache[key] = value;
-                if (saveImmediately)
-                    SaveUnpackagedSettings();
-            }
+
+            LoadUnpackagedSettings();
+            _unpackagedSettingsCache[key] = value;
+            if (saveImmediately)
+                SaveUnpackagedSettings();
         }
 
         /// <summary>

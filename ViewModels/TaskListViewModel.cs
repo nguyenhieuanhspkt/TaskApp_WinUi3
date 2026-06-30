@@ -59,7 +59,7 @@ namespace TaskApp_WinUI3.ViewModels
             : new SolidColorBrush(Color.FromArgb(255, 102, 102, 102));
 
         public SolidColorBrush OverdueBadgeBg => HasOverdue
-            ? new SolidColorBrush(Color.FromArgb(255, 254, 242, 242))
+            ? new SolidColorBrush(Color.FromArgb(255, 239, 68, 68))
             : new SolidColorBrush(Color.FromArgb(255, 229, 231, 235));
 
         public SolidColorBrush OverdueBadgeBorderBrush => HasOverdue
@@ -81,7 +81,7 @@ namespace TaskApp_WinUI3.ViewModels
 
         public ICommand OpenFolderCommand { get; }
 
-        public string CurrentFilter { get; set; } = "all";
+        public string CurrentFilter { get; set; } = "doing";
         public string SearchQuery { get; set; } = string.Empty;
 
         public bool ShowAllTasks { get; set; } = false;
@@ -291,6 +291,18 @@ namespace TaskApp_WinUI3.ViewModels
         }
 
         private void ApplyPagination()
+        {
+            if (_dispatcherQueue != null && !_dispatcherQueue.HasThreadAccess)
+            {
+                _dispatcherQueue.TryEnqueue(() => ApplyPaginationInternal());
+            }
+            else
+            {
+                ApplyPaginationInternal();
+            }
+        }
+
+        private void ApplyPaginationInternal()
         {
             Tasks.Clear();
             var page = _filteredTasks

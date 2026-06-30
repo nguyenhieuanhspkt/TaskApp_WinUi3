@@ -10,10 +10,6 @@
     mc:Ignorable="d"
     Background="{ThemeResource ApplicationPageBackgroundThemeBrush}">
 
-    <Page.Resources>
-        <ThemeShadow x:Name="CardShadow"/>
-    </Page.Resources>
-
     <Grid>
 
         <!-- NavigationView thay thế sidebar + main content -->
@@ -22,6 +18,7 @@
                         IsBackButtonVisible="Collapsed"
                         IsSettingsVisible="False"
                         SelectionChanged="OnNavSelectionChanged"
+                        DisplayModeChanged="OnDisplayModeChanged"
                         CompactPaneLength="52"
                         OpenPaneLength="240">
 
@@ -111,7 +108,8 @@
             <!-- Footer: user pill + settings + logout -->
             <NavigationView.PaneFooter>
                 <StackPanel Padding="10,8" Spacing="8">
-                    <Border Background="{ThemeResource LayerFillColorDefaultBrush}"
+                    <Border x:Name="UserBorder"
+                            Background="{ThemeResource LayerFillColorDefaultBrush}"
                             CornerRadius="8" Padding="10,6"
                             BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
                             BorderThickness="1"
@@ -130,15 +128,15 @@
                                            Foreground="White" FontSize="11" FontWeight="SemiBold"
                                            HorizontalAlignment="Center" VerticalAlignment="Center"/>
                             </Border>
-                            <StackPanel VerticalAlignment="Center">
+                            <StackPanel x:Name="UserTextPanel" VerticalAlignment="Center">
                                 <TextBlock x:Name="LoggedInUserText" Text="Username"
                                            FontSize="11" FontWeight="SemiBold"/>
                                 <TextBlock x:Name="UserRoleText" Text="Chuyên viên"
-                                           FontSize="9" Foreground="{ThemeResource TextFillColorSecondaryBrush}"/>
+                                           FontSize="11" Foreground="{ThemeResource TextFillColorSecondaryBrush}"/>
                             </StackPanel>
                         </StackPanel>
                     </Border>
-                    <StackPanel Orientation="Horizontal" Spacing="4">
+                    <StackPanel x:Name="FooterButtonPanel" Orientation="Horizontal" Spacing="4">
                         <Button x:Name="RequestsBadge" Visibility="Collapsed"
                                 Click="OnRequestsBadgeClick" Height="28" Padding="6,0"
                                 CornerRadius="14" BorderThickness="0"
@@ -232,35 +230,48 @@
 
                             <TextBox x:Name="QuickTitleInput"
                                      PlaceholderText="Tìm kiếm hoặc tên dự án mới..."
+                                     Height="36" CornerRadius="8"
                                      VerticalAlignment="Stretch" TextChanged="OnQuickTitleChanged"/>
 
                             <ComboBox x:Name="QuickCategoryInput" Grid.Column="1"
-                                      PlaceholderText="Loại" SelectedIndex="0" VerticalAlignment="Stretch">
+                                      PlaceholderText="Loại" SelectedIndex="0"
+                                      Height="36" CornerRadius="8" VerticalAlignment="Stretch">
                                 <ComboBoxItem Content="Dự toán"/>
                                 <ComboBoxItem Content="Đấu thầu"/>
                                 <ComboBoxItem Content="Thẩm tra"/>
                                 <ComboBoxItem Content="Khác"/>
                             </ComboBox>
 
-                            <TextBox x:Name="QuickGroupInput" Grid.Column="2" PlaceholderText="Mã nhóm" VerticalAlignment="Stretch"/>
+                            <TextBox x:Name="QuickGroupInput" Grid.Column="2"
+                                     PlaceholderText="Mã nhóm"
+                                     Height="36" CornerRadius="8" VerticalAlignment="Stretch"/>
 
-                            <CalendarDatePicker x:Name="QuickReceiveDate" Grid.Column="3" PlaceholderText="Ngày nhận" VerticalAlignment="Stretch"/>
+                            <CalendarDatePicker x:Name="QuickReceiveDate" Grid.Column="3"
+                                                PlaceholderText="Ngày nhận"
+                                                Height="36" VerticalAlignment="Stretch"/>
 
-                            <CalendarDatePicker x:Name="QuickDeadlineDate" Grid.Column="4" PlaceholderText="Hạn xử lý" VerticalAlignment="Stretch"/>
+                            <CalendarDatePicker x:Name="QuickDeadlineDate" Grid.Column="4"
+                                                PlaceholderText="Hạn xử lý"
+                                                Height="36" VerticalAlignment="Stretch"/>
 
-                            <Button Grid.Column="5" Content="Lưu nhanh" CornerRadius="8" Height="36"
+                            <Button Grid.Column="5" Content="Lưu nhanh" Height="36" CornerRadius="8"
+                                    Style="{StaticResource AccentButtonStyle}"
                                     Click="OnQuickCreateClick"/>
                         </Grid>
 
                         <StackPanel x:Name="QuickInsertStack" Visibility="Collapsed" Spacing="8">
-                            <TextBox x:Name="QuickTitleInputStack" PlaceholderText="Tìm kiếm hoặc tên dự án mới..." TextChanged="OnQuickTitleChanged"/>
-                            <ComboBox x:Name="QuickCategoryInputStack" PlaceholderText="Loại" SelectedIndex="0">
+                            <TextBox x:Name="QuickTitleInputStack" PlaceholderText="Tìm kiếm hoặc tên dự án mới..."
+                                     Height="36" CornerRadius="8" TextChanged="OnQuickTitleChanged"/>
+                            <ComboBox x:Name="QuickCategoryInputStack" PlaceholderText="Loại" SelectedIndex="0"
+                                      Height="36" CornerRadius="8">
                                 <ComboBoxItem Content="Dự toán"/><ComboBoxItem Content="Đấu thầu"/><ComboBoxItem Content="Thẩm tra"/><ComboBoxItem Content="Khác"/>
                             </ComboBox>
-                            <TextBox x:Name="QuickGroupInputStack" PlaceholderText="Mã nhóm"/>
-                            <CalendarDatePicker x:Name="QuickReceiveDateStack" PlaceholderText="Ngày nhận"/>
-                            <CalendarDatePicker x:Name="QuickDeadlineDateStack" PlaceholderText="Hạn xử lý"/>
-                            <Button Content="Lưu nhanh" CornerRadius="8" Height="36"
+                            <TextBox x:Name="QuickGroupInputStack" PlaceholderText="Mã nhóm"
+                                     Height="36" CornerRadius="8"/>
+                            <CalendarDatePicker x:Name="QuickReceiveDateStack" PlaceholderText="Ngày nhận" Height="36"/>
+                            <CalendarDatePicker x:Name="QuickDeadlineDateStack" PlaceholderText="Hạn xử lý" Height="36"/>
+                            <Button Content="Lưu nhanh" Height="36" CornerRadius="8"
+                                    Style="{StaticResource AccentButtonStyle}"
                                     HorizontalAlignment="Stretch" Click="OnQuickCreateClickStack"/>
                         </StackPanel>
                     </StackPanel>
@@ -296,7 +307,6 @@
                                                     BorderThickness="1"
                                                     CornerRadius="10"
                                                     Padding="12"
-                                                    Shadow="{StaticResource CardShadow}"
                                                     Translation="0,0,0"
                                                     RightTapped="OnItemRightTapped">
 
@@ -307,7 +317,6 @@
                                                             <VisualState.Setters>
                                                                 <Setter Target="RootBorder.Background" Value="{ThemeResource CardBackgroundFillColorSecondaryBrush}"/>
                                                                 <Setter Target="RootBorder.BorderBrush" Value="{ThemeResource CardStrokeColorDefaultBrush}"/>
-                                                                <Setter Target="RootBorder.Translation" Value="0,0,8"/>
                                                             </VisualState.Setters>
                                                         </VisualState>
                                                         <VisualState x:Name="Pressed">
@@ -335,9 +344,9 @@
                                         <TextBlock Text="{x:Bind Title}" FontSize="15" FontWeight="SemiBold" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis" MaxLines="1" ToolTipService.ToolTip="{x:Bind Title}"/>
                                         <StackPanel Orientation="Horizontal" Spacing="16">
                                             <TextBlock Text="{x:Bind GroupId}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" VerticalAlignment="Center"/>
-                                            <FontIcon Glyph="&#xE8B7;" FontSize="11" Foreground="{ThemeResource TextFillColorTertiaryBrush}"/>
-                                            <TextBlock Text="{x:Bind Folder}" FontSize="11" Foreground="{ThemeResource TextFillColorTertiaryBrush}" VerticalAlignment="Center" ToolTipService.ToolTip="{x:Bind CalculatedLocalPath, Mode=OneWay}"/>
-                                            <TextBlock Text="{x:Bind Year}" FontSize="11" FontWeight="SemiBold" Foreground="{ThemeResource TextFillColorTertiaryBrush}" VerticalAlignment="Center"/>
+                                            <FontIcon Glyph="&#xE8B7;" FontSize="11" Foreground="{ThemeResource TextFillColorSecondaryBrush}"/>
+                                            <TextBlock Text="{x:Bind Folder}" FontSize="11" Foreground="{ThemeResource TextFillColorSecondaryBrush}" VerticalAlignment="Center" ToolTipService.ToolTip="{x:Bind CalculatedLocalPath, Mode=OneWay}"/>
+                                            <TextBlock Text="{x:Bind Year}" FontSize="11" FontWeight="SemiBold" Foreground="{ThemeResource TextFillColorSecondaryBrush}" VerticalAlignment="Center"/>
                                             <Border Background="{x:Bind CategoryBgBrush}" CornerRadius="4" Padding="6,2" VerticalAlignment="Center">
                                                 <TextBlock Text="{x:Bind CategoryText}" FontSize="11" FontWeight="SemiBold" Foreground="{x:Bind CategoryFgBrush}"/>
                                             </Border>
@@ -345,7 +354,7 @@
                                                        Visibility="{x:Bind PrivateBadgeVisibility}" ToolTipService.ToolTip="{x:Bind CalculatedLocalPath, Mode=OneWay}"/>
                                         </StackPanel>
                                         <StackPanel Orientation="Horizontal" Spacing="20">
-                                            <FontIcon Glyph="&#xE787;" FontSize="12" Foreground="{ThemeResource TextFillColorTertiaryBrush}"/>
+                                            <FontIcon Glyph="&#xE787;" FontSize="12" Foreground="{ThemeResource TextFillColorSecondaryBrush}"/>
                                             <TextBlock Text="{x:Bind StartDateDisplay}" FontSize="12" Foreground="{ThemeResource TextFillColorSecondaryBrush}"/>
                                             <FontIcon Glyph="&#xE121;" FontSize="12" Foreground="{x:Bind DeadlineIconBrush}"/>
                                             <TextBlock Text="{x:Bind DeadlineDisplay}" FontSize="12" Foreground="{x:Bind DeadlineIconBrush}" FontWeight="SemiBold"/>
@@ -354,7 +363,7 @@
                                         </StackPanel>
                                     </StackPanel>
                                     <StackPanel Grid.Column="1" Spacing="6" VerticalAlignment="Center" HorizontalAlignment="Right">
-                                        <Border Background="{x:Bind StatusBgBrush}" CornerRadius="999" Padding="10,4">
+                                        <Border Background="{x:Bind StatusBgBrush}" CornerRadius="999" Padding="10,4" HorizontalAlignment="Right">
                                             <StackPanel Orientation="Horizontal" Spacing="4">
                                                 <Ellipse Width="8" Height="8" Fill="{x:Bind StatusCircleBrush}" VerticalAlignment="Center"/>
                                                 <TextBlock Text="{x:Bind StatusText}" FontSize="11" FontWeight="SemiBold" Foreground="{x:Bind StatusFgBrush}"/>

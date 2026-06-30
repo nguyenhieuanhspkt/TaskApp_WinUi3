@@ -1,6 +1,8 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using System.Runtime.InteropServices;
+using System.Text;
 using System.Text.Json;
 using System.Diagnostics;
 using System.Linq;
@@ -44,6 +46,26 @@ namespace TaskApp_WinUI3.Helpers
         private static Dictionary<string, string> _cachedPrivateNames = new(StringComparer.OrdinalIgnoreCase);
         private static Dictionary<string, string> _cachedPrivatePaths = new(StringComparer.OrdinalIgnoreCase);
 
+        private const int APPMODEL_ERROR_NO_PACKAGE = 15700;
+
+        [DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
+        private static extern int GetCurrentPackageFullName(ref uint packageFullNameLength, StringBuilder? packageFullName);
+
+        private static bool? _isPackaged;
+        private static bool IsPackaged
+        {
+            get
+            {
+                if (!_isPackaged.HasValue)
+                {
+                    uint length = 0;
+                    int result = GetCurrentPackageFullName(ref length, null);
+                    _isPackaged = (result != APPMODEL_ERROR_NO_PACKAGE);
+                }
+                return _isPackaged.Value;
+            }
+        }
+
         private static string? _configFilePath;
 
         // Kiểm tra tiến trình OneDrive
@@ -58,13 +80,9 @@ namespace TaskApp_WinUI3.Helpers
             string? filePath = null;
 
             // 1. Thử tìm trong thư mục cài đặt của gói ứng dụng (chỉ khi chạy Packaged)
-            try
+            if (IsPackaged)
             {
                 filePath = Path.Combine(Package.Current.InstalledLocation.Path, "config.json");
-            }
-            catch (Exception)
-            {
-                // Không có package identity (chạy Unpackaged) -> Bỏ qua và chuyển sang kiểm tra thư mục BaseDirectory
             }
 
             // 2. Nếu không thấy, thử tìm ở thư mục chứa file .exe (Dùng khi chạy Debug/Unpackaged)

@@ -2,6 +2,7 @@ using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Controls.Primitives;
 using Microsoft.UI.Xaml.Input;
+using Microsoft.UI.Xaml.Media;
 using Microsoft.UI.Xaml.Navigation;
 using Windows.UI.Text;
 using System;
@@ -131,6 +132,24 @@ namespace TaskApp_WinUI3.Views
         private void RefreshKpiAndFooter()
         {
             UpdatePaginationUI();
+            TotalBadge.Value = ViewModel.TotalCount;
+            DoingBadge.Value = ViewModel.DoingCount;
+            SentBadge.Value = ViewModel.SentCount;
+            OverdueBadge.Value = ViewModel.OverdueCount;
+            DoneBadge.Value = ViewModel.DoneCount;
+        }
+
+        private void OnDisplayModeChanged(NavigationView sender, NavigationViewDisplayModeChangedEventArgs args)
+        {
+            bool isCompact = args.DisplayMode == NavigationViewDisplayMode.Compact;
+
+            UserTextPanel.Visibility = isCompact ? Visibility.Collapsed : Visibility.Visible;
+            UserBorder.Background = isCompact
+                ? new SolidColorBrush(Microsoft.UI.Colors.Transparent)
+                : (Brush)Application.Current.Resources["LayerFillColorDefaultBrush"];
+            UserBorder.BorderThickness = isCompact ? new Thickness(0) : new Thickness(1);
+            UserBorder.Padding = isCompact ? new Thickness(0) : new Thickness(10, 6, 10, 6);
+            FooterButtonPanel.Orientation = isCompact ? Orientation.Vertical : Orientation.Horizontal;
         }
 
         private void UpdatePaginationUI()
