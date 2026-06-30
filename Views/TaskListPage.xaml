@@ -113,7 +113,7 @@
                                     <TextBlock Text="Tất cả hồ sơ" VerticalAlignment="Center"/>
                                 </StackPanel>
                                 <Border Grid.Column="1" Background="#E5E7EB" CornerRadius="10" Padding="8,2" VerticalAlignment="Center">
-                                    <TextBlock Text="{x:Bind ViewModel.TotalCount}" FontSize="11" FontWeight="SemiBold" Foreground="#6B7280"/>
+                                    <TextBlock Text="{x:Bind ViewModel.TotalCount, Mode=OneWay}" FontSize="11" FontWeight="SemiBold" Foreground="#6B7280"/>
                                 </Border>
                             </Grid>
                         </Button>
@@ -137,7 +137,7 @@
                                     <TextBlock Text="Đang xử lý" VerticalAlignment="Center"/>
                                 </StackPanel>
                                 <Border Grid.Column="1" Background="#E5E7EB" CornerRadius="10" Padding="8,2" VerticalAlignment="Center">
-                                    <TextBlock Text="{x:Bind ViewModel.DoingCount}" FontSize="11" FontWeight="SemiBold" Foreground="#6B7280"/>
+                                    <TextBlock Text="{x:Bind ViewModel.DoingCount, Mode=OneWay}" FontSize="11" FontWeight="SemiBold" Foreground="#6B7280"/>
                                 </Border>
                             </Grid>
                         </Button>
@@ -161,7 +161,7 @@
                                     <TextBlock Text="Đã gửi" VerticalAlignment="Center"/>
                                 </StackPanel>
                                 <Border Grid.Column="1" Background="#E5E7EB" CornerRadius="10" Padding="8,2" VerticalAlignment="Center">
-                                    <TextBlock Text="{x:Bind ViewModel.SentCount}" FontSize="11" FontWeight="SemiBold" Foreground="#6B7280"/>
+                                    <TextBlock Text="{x:Bind ViewModel.SentCount, Mode=OneWay}" FontSize="11" FontWeight="SemiBold" Foreground="#6B7280"/>
                                 </Border>
                             </Grid>
                         </Button>
@@ -181,18 +181,18 @@
                                     <ColumnDefinition Width="Auto"/>
                                 </Grid.ColumnDefinitions>
                                 <StackPanel Orientation="Horizontal" Spacing="10">
-                                    <FontIcon Glyph="&#xE7BA;" FontSize="14" Foreground="{x:Bind ViewModel.OverdueFgBrush}"/>
+                                    <FontIcon Glyph="&#xE7BA;" FontSize="14" Foreground="{x:Bind ViewModel.OverdueFgBrush, Mode=OneWay}"/>
                                     <TextBlock Text="Quá hạn" VerticalAlignment="Center"
-                                               Foreground="{x:Bind ViewModel.OverdueFgBrush}"
-                                               FontWeight="{x:Bind ViewModel.OverdueFontWeight}"/>
+                                               Foreground="{x:Bind ViewModel.OverdueFgBrush, Mode=OneWay}"
+                                               FontWeight="{x:Bind ViewModel.OverdueFontWeight, Mode=OneWay}"/>
                                 </StackPanel>
                                 <Border Grid.Column="1" CornerRadius="10" Padding="8,2" VerticalAlignment="Center"
-                                        Background="{x:Bind ViewModel.OverdueBadgeBg}"
-                                        BorderBrush="{x:Bind ViewModel.OverdueBadgeBorderBrush}"
-                                        BorderThickness="{x:Bind ViewModel.OverdueBadgeBorderThickness}">
-                                    <TextBlock Text="{x:Bind ViewModel.OverdueCount}" FontSize="11"
-                                               FontWeight="{x:Bind ViewModel.OverdueFontWeight}"
-                                               Foreground="{x:Bind ViewModel.OverdueFgBrush}"/>
+                                        Background="{x:Bind ViewModel.OverdueBadgeBg, Mode=OneWay}"
+                                        BorderBrush="{x:Bind ViewModel.OverdueBadgeBorderBrush, Mode=OneWay}"
+                                        BorderThickness="{x:Bind ViewModel.OverdueBadgeBorderThickness, Mode=OneWay}">
+                                    <TextBlock Text="{x:Bind ViewModel.OverdueCount, Mode=OneWay}" FontSize="11"
+                                               FontWeight="{x:Bind ViewModel.OverdueFontWeight, Mode=OneWay}"
+                                               Foreground="{x:Bind ViewModel.OverdueFgBrush, Mode=OneWay}"/>
                                 </Border>
                             </Grid>
                         </Button>
@@ -216,7 +216,7 @@
                                     <TextBlock Text="Hoàn thành" VerticalAlignment="Center"/>
                                 </StackPanel>
                                 <Border Grid.Column="1" Background="#E5E7EB" CornerRadius="10" Padding="8,2" VerticalAlignment="Center">
-                                    <TextBlock Text="{x:Bind ViewModel.DoneCount}" FontSize="11" FontWeight="SemiBold" Foreground="#6B7280"/>
+                                    <TextBlock Text="{x:Bind ViewModel.DoneCount, Mode=OneWay}" FontSize="11" FontWeight="SemiBold" Foreground="#6B7280"/>
                                 </Border>
                             </Grid>
                         </Button>
