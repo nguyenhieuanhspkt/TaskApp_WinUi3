@@ -1020,6 +1020,67 @@ namespace TaskApp_WinUI3.Views
             await dialog.ShowAsync();
         }
 
+        #region Sidebar Drag-to-Resize
+
+        private bool _isResizingPane = false;
+        private double _originalPaneLength;
+        private double _originalPointerX;
+
+        private void OnPaneResizeHandle_PointerPressed(object sender, PointerRoutedEventArgs e)
+        {
+            if (sender is UIElement el)
+            {
+                el.CapturePointer(e.Pointer);
+                _isResizingPane = true;
+                _originalPaneLength = ActivitySplitView.OpenPaneLength;
+                
+                var pt = e.GetCurrentPoint(this);
+                _originalPointerX = pt.Position.X;
+                
+                PaneResizeHandle.Background = (Brush)Application.Current.Resources["SystemControlHighlightAccentBrush"];
+                e.Handled = true;
+            }
+        }
+
+        private void OnPaneResizeHandle_PointerReleased(object sender, PointerRoutedEventArgs e)
+        {
+            if (_isResizingPane && sender is UIElement el)
+            {
+                el.ReleasePointerCapture(e.Pointer);
+                _isResizingPane = false;
+                PaneResizeHandle.Background = new SolidColorBrush(Windows.UI.Color.FromArgb(0, 0, 0, 0));
+                e.Handled = true;
+            }
+        }
+
+        private void OnPaneResizeHandle_PointerMoved(object sender, PointerRoutedEventArgs e)
+        {
+            if (_isResizingPane)
+            {
+                var pt = e.GetCurrentPoint(this);
+                double currentX = pt.Position.X;
+                double deltaX = currentX - _originalPointerX;
+                
+                double newLength = _originalPaneLength - deltaX;
+                
+                if (newLength >= 280 && newLength <= 600)
+                {
+                    ActivitySplitView.OpenPaneLength = newLength;
+                }
+                e.Handled = true;
+            }
+        }
+
         #endregion
+
+        #endregion
+    }
+
+    public class DraggableControl : ContentControl
+    {
+        public DraggableControl()
+        {
+            this.ProtectedCursor = Microsoft.UI.Input.InputSystemCursor.Create(Microsoft.UI.Input.InputSystemCursorShape.SizeWestEast);
+        }
     }
 }

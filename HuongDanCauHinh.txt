@@ -1,0 +1,67 @@
+================================================================================
+          HƯỚNG DẪN CẤU HÌNH & TRIỂN KHAI HỆ THỐNG TASKAPP WINUI 3
+================================================================================
+
+Tài liệu này hướng dẫn cách cấu hình và triển khai chi tiết các thông số mạng LAN,
+OneDrive cá nhân và OneDrive mật giữa Tổ Thẩm định và anh Bùi Huy Hoàng.
+
+--------------------------------------------------------------------------------
+1. CẤU HÌNH CHUNG (File: config.json - Lưu trên Git dùng chung cả nhóm)
+--------------------------------------------------------------------------------
+File config.json nằm ở thư mục gốc của dự án. File này chứa các cấu hình dùng chung:
+
+- "SharedFolderUrl": Đường dẫn chia sẻ OneDrive của Nguyễn Anh Hiếu (chứa hồ sơ thường).
+- "PrivateFolderUrl": Đường dẫn chia sẻ OneDrive của Bùi Huy Hoàng (chứa hồ sơ mật).
+- "TenantId" & "ClientId": Mã định danh ứng dụng đăng ký trên Azure AD (Entra ID)
+  để chạy xác thực MSAL User Delegation gọi Microsoft Graph API.
+- "UserPaths": Bản đồ ánh xạ tài khoản -> Thư mục OneDrive dùng chung của Hiếu cục bộ.
+- "UserEmails": Email Microsoft (EVN) của từng chuyên viên trong tổ.
+- "UserPrivateNames": Tên thư mục riêng tư của từng chuyên viên trong OneDrive mật của Hoàng
+  (Ví dụ: "Kietnht" -> "Kiệt", "Chinvn" -> "Chi", "hieuna_3" -> "Hiếu").
+- "UserPrivatePaths": Tên thư mục OneDrive của Hoàng chia sẻ về máy của chuyên viên
+  (Ví dụ: "Tệp của Bùi Huy Hoàng - Tổ Thẩm định").
+- "AnchorIp": Địa chỉ IP của Anchor Node (Máy in hoặc máy có IP tĩnh) dùng để xác định LAN.
+- "ApiPort": Cổng mạng chạy dịch vụ API/LAN (Mặc định: 9877).
+
+--------------------------------------------------------------------------------
+2. CẤU HÌNH CỤ CỦA TỪNG MÁY TRẠM (Không đẩy lên Git, tự tạo trên từng máy)
+--------------------------------------------------------------------------------
+Khi triển khai ứng dụng trên máy của chuyên viên, các đường dẫn vật lý trên ổ đĩa
+(như ổ C:\, D:\, E:\) có thể khác nhau. Những đường dẫn này được lưu trong tệp tin
+cấu hình riêng của máy đó tên là `local_settings.json` (nằm trong thư mục chạy của App).
+
+Các cấu hình cần thực hiện trên giao diện ứng dụng (Tab Settings):
+
+A. Thư mục làm việc chung (Local Root Path):
+   - Đây là thư mục OneDrive dùng chung của Nguyễn Anh Hiếu được đồng bộ về máy trạm.
+   - Thiết lập qua ô: "Đường dẫn thư mục làm việc (Local Root)" trên UI.
+   - Ví dụ trên máy Kiệt: E:\OneDrive - EVN\Tệp của Nguyễn Anh Hiếu - Tổ Thẩm định
+   - Ví dụ trên máy Hiếu: D:\onedrive_hieuna\OneDrive - EVN\Tổ Thẩm định
+
+B. Thư mục hồ sơ mật (Private Root Path):
+   - Đây là thư mục OneDrive của anh Bùi Huy Hoàng chia sẻ cho chuyên viên đó và được đồng bộ về máy trạm.
+   - Thiết lập qua ô: "Thư mục hồ sơ mật (Private Root)" trên UI.
+   - Ví dụ trên máy Kiệt: D:\onedrive-hoangbh\OneDrive - EVN\Tổ Thẩm định
+
+--------------------------------------------------------------------------------
+3. CÔNG THỨC GHÉP ĐƯỜNG DẪN CỤC BỘ (CalculatedLocalPath) CỦA APP
+--------------------------------------------------------------------------------
+App tự động ghép đường dẫn để mở thư mục trên từng máy trạm:
+
+- Đối với Hồ sơ thường (Public Task):
+  CalculatedLocalPath = [Local Root Path trên máy] \ Năm {year} \ {Tên_Thư_Mục_Gói_Thầu}
+
+- Đối với Hồ sơ mật (Private Task):
+  CalculatedLocalPath = [Private Root Path trên máy] \ Năm {year} \ {UserPrivateName} \ {Tên_Thư_Mục_Gói_Thầu}
+  * Ví dụ máy Kiệt mở gói thầu mật ID 241 năm 2026:
+    CalculatedLocalPath = D:\onedrive-hoangbh\OneDrive - EVN\Tổ Thẩm định\Năm 2026\Kiệt\Thẩm định 241_Kiet
+
+--------------------------------------------------------------------------------
+4. XÁC THỰC MICROSOFT GRAPH API & BẢO MẬT SIDEBAR
+--------------------------------------------------------------------------------
+- Cả nhóm dùng chung ClientID của ứng dụng.
+- Khi người dùng đăng nhập tài khoản Microsoft cá nhân của họ trên App, họ chỉ có
+  quyền gọi API truy cập các thư mục mà tài khoản của họ được chia sẻ (Microsoft tự kiểm soát).
+- Đối với hoạt động trên Sidebar: App tự động ẩn (lọc bỏ) hoạt động liên quan đến
+  hồ sơ mật nếu người dùng hiện tại không phải là Tác giả tạo ra hồ sơ đó hoặc không
+  phải là Bùi Huy Hoàng ("Hoangbh").

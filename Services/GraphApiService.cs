@@ -433,12 +433,17 @@ namespace TaskApp_WinUI3.Services
                                 }
                             }
 
-                            DateTime modTime = DateTime.Now;
-                            if (item.TryGetProperty("lastModifiedDateTime", out var dateProp) && 
-                                DateTime.TryParse(dateProp.GetString(), out var parsedDate))
-                            {
-                                modTime = parsedDate.ToLocalTime();
-                            }
+                             DateTime modTime = DateTime.Now;
+                             if (item.TryGetProperty("lastModifiedDateTime", out var dateProp) && 
+                                 DateTime.TryParse(dateProp.GetString(), out var parsedDate))
+                             {
+                                 modTime = parsedDate.ToLocalTime();
+                                 if (DateTime.Now - modTime > TimeSpan.FromHours(1))
+                                 {
+                                     System.Diagnostics.Debug.WriteLine($"[GraphApiService] OneDrive Time Bug: File '{fileName}' metadata date '{modTime}' is older than 1 hour. Overriding activity timestamp to DateTime.Now.");
+                                     modTime = DateTime.Now;
+                                 }
+                             }
 
                             string folderName = "";
                             if (item.TryGetProperty("parentReference", out var parentEl) && 

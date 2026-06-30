@@ -7,6 +7,7 @@
     xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
     xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
     xmlns:models="using:TaskApp_WinUI3.Models"
+    xmlns:local="using:TaskApp_WinUI3.Views"
     mc:Ignorable="d"
     Background="{ThemeResource ApplicationPageBackgroundThemeBrush}">
 
@@ -173,7 +174,19 @@
                     <Border BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
                             BorderThickness="1,0,0,0"
                             Background="{ThemeResource ApplicationPageBackgroundThemeBrush}">
-                        <Frame x:Name="RecentActivityFrame"/>
+                        <Grid>
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="4"/>
+                                <ColumnDefinition Width="*"/>
+                            </Grid.ColumnDefinitions>
+                            <local:DraggableControl x:Name="PaneResizeHandle" Grid.Column="0"
+                                    Background="Transparent"
+                                    Width="4" HorizontalAlignment="Left"
+                                    PointerPressed="OnPaneResizeHandle_PointerPressed"
+                                    PointerReleased="OnPaneResizeHandle_PointerReleased"
+                                    PointerMoved="OnPaneResizeHandle_PointerMoved"/>
+                            <Frame Grid.Column="1" x:Name="RecentActivityFrame"/>
+                        </Grid>
                     </Border>
                 </SplitView.Pane>
                 <SplitView.Content>

@@ -56,10 +56,20 @@
             </Button>
         </Grid>
 
+        <!-- Empty State Panel -->
+        <StackPanel Grid.Row="1" Spacing="12" HorizontalAlignment="Center" VerticalAlignment="Center"
+                    Visibility="{x:Bind ViewModel.IsEmptyStateVisibility, Mode=OneWay}">
+            <FontIcon Glyph="&#xE946;" FontSize="32" Foreground="{ThemeResource TextFillColorTertiaryBrush}"/>
+            <TextBlock Text="Không có hoạt động nào trong tuần qua" FontSize="14"
+                       Foreground="{ThemeResource TextFillColorSecondaryBrush}"/>
+        </StackPanel>
+
         <!-- Scrollable Feed -->
         <ListView Grid.Row="1"
                   ItemsSource="{x:Bind ViewModel.Activities, Mode=OneWay}"
                   SelectionMode="None"
+                  IsItemClickEnabled="True"
+                  ItemClick="OnActivityItemClick"
                   HorizontalAlignment="Stretch">
             <ListView.ItemContainerStyle>
                 <Style TargetType="ListViewItem">

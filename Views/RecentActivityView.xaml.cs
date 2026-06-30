@@ -2,6 +2,7 @@ using System;
 using Microsoft.UI.Xaml.Controls;
 using TaskApp_WinUI3.ViewModels;
 using TaskApp_WinUI3.Services;
+using TaskApp_WinUI3.Models;
 
 namespace TaskApp_WinUI3.Views
 {
@@ -24,6 +25,14 @@ namespace TaskApp_WinUI3.Views
                 IntPtr hWnd = System.Diagnostics.Process.GetCurrentProcess().MainWindowHandle;
                 _graphApi = new GraphApiService(hWnd);
                 ViewModel.Initialize(mainViewModel.ApiService, _graphApi);
+            }
+        }
+
+        private void OnActivityItemClick(object sender, ItemClickEventArgs e)
+        {
+            if (e.ClickedItem is ActivityModel activity)
+            {
+                ViewModel.OpenActivityFolder(activity);
             }
         }
     }

@@ -35,6 +35,21 @@ namespace TaskApp_WinUI3.ViewModels
 
         public Microsoft.UI.Xaml.Visibility IsOfflineVisibility => IsOffline ? Microsoft.UI.Xaml.Visibility.Visible : Microsoft.UI.Xaml.Visibility.Collapsed;
 
+        private bool _isEmptyState = false;
+        public bool IsEmptyState
+        {
+            get => _isEmptyState;
+            set
+            {
+                if (SetProperty(ref _isEmptyState, value))
+                {
+                    OnPropertyChanged(nameof(IsEmptyStateVisibility));
+                }
+            }
+        }
+
+        public Microsoft.UI.Xaml.Visibility IsEmptyStateVisibility => IsEmptyState ? Microsoft.UI.Xaml.Visibility.Visible : Microsoft.UI.Xaml.Visibility.Collapsed;
+
         public ICommand RefreshCommand { get; }
 
         public RecentActivityViewModel() : this(new ActivityService())
@@ -75,6 +90,7 @@ namespace TaskApp_WinUI3.ViewModels
             if (!IsOffline)
             {
                 string currentUser = ConfigLoader.CurrentUser;
+                var limitDate = DateTime.Now.AddDays(-7);
                 
                 // Get all tasks to enforce privacy filtering
                 var tasks = await _apiService.GetTasksAsync();
@@ -85,6 +101,12 @@ namespace TaskApp_WinUI3.ViewModels
 
                 foreach (var act in sortedList)
                 {
+                    // Filter: Only keep activities within last 7 days
+                    if (act.Timestamp < limitDate)
+                    {
+                        continue;
+                    }
+
                     // Check if this activity belongs to a private/secret task
                     if (!string.IsNullOrEmpty(act.FolderName))
                     {
@@ -111,7 +133,43 @@ namespace TaskApp_WinUI3.ViewModels
                 }
             }
 
-            Debug.WriteLine($"[RecentActivityViewModel] LoadActivitiesAsync hoàn thành. IsOffline={IsOffline}, Count={Activities.Count}");
+            IsEmptyState = !IsOffline && Activities.Count == 0;
+            Debug.WriteLine($"[RecentActivityViewModel] LoadActivitiesAsync hoàn thành. IsOffline={IsOffline}, IsEmptyState={IsEmptyState}, Count={Activities.Count}");
+        }
+
+        public void OpenActivityFolder(ActivityModel activity)
+        {
+            try
+            {
+                if (_apiService == null || string.IsNullOrEmpty(activity.FolderName)) return;
+
+                _ = Task.Run(async () =>
+                {
+                    var tasks = await _apiService.GetTasksAsync();
+                    var task = tasks.FirstOrDefault(t => string.Equals(t.Folder, activity.FolderName, StringComparison.OrdinalIgnoreCase));
+                    if (task != null && !string.IsNullOrEmpty(task.CalculatedLocalPath))
+                    {
+                        string folderPath = task.CalculatedLocalPath;
+                        if (System.IO.Directory.Exists(folderPath))
+                        {
+                            System.Diagnostics.Process.Start("explorer.exe", $"\"{folderPath}\"");
+                            Debug.WriteLine($"[RecentActivity] Opened folder in Explorer: {folderPath}");
+                        }
+                        else
+                        {
+                            Debug.WriteLine($"[RecentActivity] Local folder does not exist: {folderPath}");
+                        }
+                    }
+                    else
+                    {
+                        Debug.WriteLine($"[RecentActivity] Task or CalculatedLocalPath not found for folder: {activity.FolderName}");
+                    }
+                });
+            }
+            catch (Exception ex)
+            {
+                Debug.WriteLine($"[RecentActivity] Error opening activity folder: {ex.Message}");
+            }
         }
     }
 }
