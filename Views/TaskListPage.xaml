@@ -10,6 +10,10 @@
     mc:Ignorable="d"
     Background="{ThemeResource ApplicationPageBackgroundThemeBrush}">
 
+    <Page.Resources>
+        <ThemeShadow x:Name="CardShadow"/>
+    </Page.Resources>
+
     <Grid>
 
         <!-- NavigationView thay thế sidebar + main content -->
@@ -267,8 +271,14 @@
                           ItemsSource="{x:Bind ViewModel.Tasks}"
                           SelectionMode="Single"
                           Background="Transparent"
-                          BorderThickness="0"
-                          ContextRequested="OnListViewContextRequested">
+                          BorderThickness="0">
+
+                        <ListView.ItemContainerTransitions>
+                            <TransitionCollection>
+                                <AddDeleteThemeTransition/>
+                                <ReorderThemeTransition/>
+                            </TransitionCollection>
+                        </ListView.ItemContainerTransitions>
 
                         <ListView.ItemContainerStyle>
                             <Style TargetType="ListViewItem">
@@ -285,7 +295,10 @@
                                                     BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
                                                     BorderThickness="1"
                                                     CornerRadius="10"
-                                                    Padding="12">
+                                                    Padding="12"
+                                                    Shadow="{StaticResource CardShadow}"
+                                                    Translation="0,0,0"
+                                                    RightTapped="OnItemRightTapped">
 
                                                 <VisualStateManager.VisualStateGroups>
                                                     <VisualStateGroup x:Name="CommonStates">
@@ -294,6 +307,7 @@
                                                             <VisualState.Setters>
                                                                 <Setter Target="RootBorder.Background" Value="{ThemeResource CardBackgroundFillColorSecondaryBrush}"/>
                                                                 <Setter Target="RootBorder.BorderBrush" Value="{ThemeResource CardStrokeColorDefaultBrush}"/>
+                                                                <Setter Target="RootBorder.Translation" Value="0,0,8"/>
                                                             </VisualState.Setters>
                                                         </VisualState>
                                                         <VisualState x:Name="Pressed">

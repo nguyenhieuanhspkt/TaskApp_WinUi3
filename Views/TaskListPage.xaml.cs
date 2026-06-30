@@ -619,19 +619,12 @@ namespace TaskApp_WinUI3.Views
             return flyout;
         }
 
-        private void OnBorderContextRequested(UIElement sender, RoutedEventArgs args)
+        private void OnItemRightTapped(object sender, Microsoft.UI.Xaml.Input.RightTappedRoutedEventArgs e)
         {
             if (sender is FrameworkElement element && element.DataContext is TaskItem task)
             {
                 BuildTaskFlyout(task).ShowAt(element);
-            }
-        }
-
-        private void OnListViewContextRequested(object sender, RoutedEventArgs e)
-        {
-            if (e.OriginalSource is FrameworkElement element && element.DataContext is TaskItem task)
-            {
-                BuildTaskFlyout(task).ShowAt(element);
+                e.Handled = true;
             }
         }
 

@@ -18,6 +18,7 @@ namespace TaskApp_WinUI3
         public MainWindow()
         {
             this.InitializeComponent();
+            this.SystemBackdrop = new Microsoft.UI.Xaml.Media.MicaBackdrop();
             this.Closed += MainWindow_Closed;
 
             if (this.Content is FrameworkElement root)
