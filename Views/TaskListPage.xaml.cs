@@ -112,7 +112,7 @@ namespace TaskApp_WinUI3.Views
                 await ViewModel.LoadTasksAsync();
                 RefreshKpiAndFooter();
                 UpdateSystemStatusUI();
-                RecentActivityFrame.Navigate(typeof(RecentActivityView));
+                RecentActivityFrame.Navigate(typeof(RecentActivityView), ViewModel);
             }
             catch (Exception ex)
             {

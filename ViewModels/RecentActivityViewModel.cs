@@ -1,123 +1,117 @@
 using System;
 using System.Collections.ObjectModel;
 using System.Diagnostics;
+using System.Linq;
+using System.Threading.Tasks;
 using System.Windows.Input;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
+using TaskApp_WinUI3.Helpers;
 using TaskApp_WinUI3.Models;
+using TaskApp_WinUI3.Services;
 
 namespace TaskApp_WinUI3.ViewModels
 {
     public class RecentActivityViewModel : ObservableObject
     {
+        private readonly IActivityService _activityService;
+        private ApiService? _apiService;
+        private GraphApiService? _graphApiService;
+
         public ObservableCollection<ActivityModel> Activities { get; } = new();
+
+        private bool _isOffline = false;
+        public bool IsOffline
+        {
+            get => _isOffline;
+            set
+            {
+                if (SetProperty(ref _isOffline, value))
+                {
+                    OnPropertyChanged(nameof(IsOfflineVisibility));
+                }
+            }
+        }
+
+        public Microsoft.UI.Xaml.Visibility IsOfflineVisibility => IsOffline ? Microsoft.UI.Xaml.Visibility.Visible : Microsoft.UI.Xaml.Visibility.Collapsed;
 
         public ICommand RefreshCommand { get; }
 
-        public RecentActivityViewModel()
+        public RecentActivityViewModel() : this(new ActivityService())
         {
-            Debug.WriteLine("[RecentActivityViewModel] Khởi tạo RecentActivityViewModel...");
-            RefreshCommand = new RelayCommand(LoadMockActivities);
-            LoadMockActivities();
         }
 
-        private void LoadMockActivities()
+        public RecentActivityViewModel(IActivityService activityService)
         {
-            Debug.WriteLine("[RecentActivityViewModel] LoadMockActivities bắt đầu chạy...");
+            _activityService = activityService;
+            RefreshCommand = new AsyncRelayCommand(LoadActivitiesAsync);
+        }
+
+        public void Initialize(ApiService apiService, GraphApiService graphApiService)
+        {
+            _apiService = apiService;
+            _graphApiService = graphApiService;
+            _ = LoadActivitiesAsync();
+        }
+
+        private async Task LoadActivitiesAsync()
+        {
+            Debug.WriteLine("[RecentActivityViewModel] LoadActivitiesAsync bắt đầu...");
+            if (_apiService == null)
+            {
+                Debug.WriteLine("[RecentActivityViewModel] ApiService chưa được khởi tạo. Hiển thị offline.");
+                IsOffline = true;
+                return;
+            }
+
+            string hostUrl = _apiService.HostBaseUrl;
+            ApiMode mode = _apiService.CurrentMode;
+
+            // Fetch activities
+            var (list, offline) = await _activityService.GetRecentActivitiesAsync(hostUrl, mode, _graphApiService);
+            IsOffline = offline;
+
             Activities.Clear();
-
-            // Mock activities from 4 users in config.json: Hoangbh, Kietnht, Chinvn, hieuna_3
-            Activities.Add(new ActivityModel
+            if (!IsOffline)
             {
-                Id = "1",
-                UserName = "hieuna_3",
-                UserAvatar = "HN",
-                ActionDescription = "đã tạo hồ sơ thẩm định mới \"Thẩm định trạm biến áp 110kV\"",
-                Timestamp = DateTime.Now.AddMinutes(-5)
-            });
+                string currentUser = ConfigLoader.CurrentUser;
+                
+                // Get all tasks to enforce privacy filtering
+                var tasks = await _apiService.GetTasksAsync();
+                int filteredCount = 0;
 
-            Activities.Add(new ActivityModel
-            {
-                Id = "2",
-                UserName = "Kietnht",
-                UserAvatar = "KN",
-                ActionDescription = "đã phê duyệt hồ sơ \"Báo cáo thẩm tra thiết kế kỹ thuật\"",
-                Timestamp = DateTime.Now.AddMinutes(-15)
-            });
+                // Sort activities by timestamp descending
+                var sortedList = list.OrderByDescending(a => a.Timestamp).ToList();
 
-            Activities.Add(new ActivityModel
-            {
-                Id = "3",
-                UserName = "Chinvn",
-                UserAvatar = "CN",
-                ActionDescription = "đã cập nhật trạng thái hồ sơ sang \"Đang xử lý\"",
-                Timestamp = DateTime.Now.AddMinutes(-45)
-            });
+                foreach (var act in sortedList)
+                {
+                    // Check if this activity belongs to a private/secret task
+                    if (!string.IsNullOrEmpty(act.FolderName))
+                    {
+                        var task = tasks.FirstOrDefault(t => string.Equals(t.Folder, act.FolderName, StringComparison.OrdinalIgnoreCase));
+                        if (task != null && task.IsActuallyPrivate)
+                        {
+                            // Privacy Filtering: Only show to Owner/Author or Hoangbh
+                            bool isAuthorized = string.Equals(currentUser, task.Author, StringComparison.OrdinalIgnoreCase) || 
+                                                string.Equals(currentUser, "Hoangbh", StringComparison.OrdinalIgnoreCase);
+                            if (!isAuthorized)
+                            {
+                                filteredCount++;
+                                continue; // Hide/Redact private activity
+                            }
+                        }
+                    }
 
-            Activities.Add(new ActivityModel
-            {
-                Id = "4",
-                UserName = "Hoangbh",
-                UserAvatar = "HB",
-                ActionDescription = "đã tải lên tài liệu đính kèm mới \"Dự toán chi phí thiết bị.xlsx\"",
-                Timestamp = DateTime.Now.AddHours(-2)
-            });
+                    Activities.Add(act);
+                }
 
-            Activities.Add(new ActivityModel
-            {
-                Id = "5",
-                UserName = "hieuna_3",
-                UserAvatar = "HN",
-                ActionDescription = "đã hoàn thành thẩm định gói thầu \"Vật tư thiết bị đợt 2\"",
-                Timestamp = DateTime.Now.AddHours(-4)
-            });
+                if (filteredCount > 0)
+                {
+                    Debug.WriteLine($"[RecentActivityViewModel] Privacy Filtering: Redacted {filteredCount} private activities from the feed.");
+                }
+            }
 
-            Activities.Add(new ActivityModel
-            {
-                Id = "6",
-                UserName = "Chinvn",
-                UserAvatar = "CN",
-                ActionDescription = "đã gửi yêu cầu cấp quyền truy cập OneDrive cho Tổ Thẩm định",
-                Timestamp = DateTime.Now.AddHours(-6)
-            });
-
-            Activities.Add(new ActivityModel
-            {
-                Id = "7",
-                UserName = "Kietnht",
-                UserAvatar = "KN",
-                ActionDescription = "đã thêm bình luận mới vào hồ sơ \"Trạm cắt 220kV Khánh Hòa\"",
-                Timestamp = DateTime.Now.AddHours(-12)
-            });
-
-            Activities.Add(new ActivityModel
-            {
-                Id = "8",
-                UserName = "Hoangbh",
-                UserAvatar = "HB",
-                ActionDescription = "đã chuyển đổi một hồ sơ sang chế độ \"Riêng tư\"",
-                Timestamp = DateTime.Now.AddDays(-1)
-            });
-
-            Activities.Add(new ActivityModel
-            {
-                Id = "9",
-                UserName = "hieuna_3",
-                UserAvatar = "HN",
-                ActionDescription = "đã thay đổi thời hạn hoàn thành của hồ sơ dự án",
-                Timestamp = DateTime.Now.AddDays(-2)
-            });
-
-            Activities.Add(new ActivityModel
-            {
-                Id = "10",
-                UserName = "Chinvn",
-                UserAvatar = "CN",
-                ActionDescription = "đã đăng xuất khỏi phiên làm việc",
-                Timestamp = DateTime.Now.AddDays(-3)
-            });
-
-            Debug.WriteLine($"[RecentActivityViewModel] LoadMockActivities hoàn thành. Đã tải {Activities.Count} hoạt động.");
+            Debug.WriteLine($"[RecentActivityViewModel] LoadActivitiesAsync hoàn thành. IsOffline={IsOffline}, Count={Activities.Count}");
         }
     }
 }

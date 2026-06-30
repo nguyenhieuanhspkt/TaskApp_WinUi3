@@ -178,6 +178,7 @@
                 </SplitView.Pane>
                 <SplitView.Content>
                     <Grid Padding="28,0,28,28"
+                          MinWidth="550"
                           SizeChanged="OnContentSizeChanged">
 
                 <VisualStateManager.VisualStateGroups>

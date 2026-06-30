@@ -10,6 +10,7 @@ using System.Text.Json;
 using System.Text.RegularExpressions;
 using System.Threading.Tasks;
 using TaskApp_WinUI3.Helpers;
+using TaskApp_WinUI3.Models;
 using Windows.Security.Cryptography.DataProtection;
 using Windows.Storage.Streams;
 using System.Runtime.InteropServices.WindowsRuntime;
@@ -364,6 +365,120 @@ namespace TaskApp_WinUI3.Services
             string permUrl = $"https://graph.microsoft.com/v1.0/drives/{driveId}/items/{itemId}/permissions/{permissionId}";
             var deleteResponse = await client.DeleteAsync(permUrl);
             return deleteResponse.IsSuccessStatusCode;
+        }
+
+        public async Task<(List<ActivityModel> Activities, string NextDeltaLink)> GetRecentDriveItemsAsync(string? deltaLink = null)
+        {
+            var activities = new List<ActivityModel>();
+            string nextDeltaLink = "";
+
+            try
+            {
+                var client = await GetAuthenticatedClientAsync();
+                string requestUrl;
+
+                if (!string.IsNullOrEmpty(deltaLink))
+                {
+                    requestUrl = deltaLink;
+                }
+                else
+                {
+                    var driveInfo = await GetDriveInfoAsync(false);
+                    requestUrl = $"https://graph.microsoft.com/v1.0/drives/{driveInfo.DriveId}/items/{driveInfo.RootFolderId}/delta";
+                }
+
+                System.Diagnostics.Debug.WriteLine($"[GraphApiService] Calling Delta Query: {requestUrl}");
+                var response = await client.GetAsync(requestUrl);
+                
+                if (response.StatusCode == System.Net.HttpStatusCode.Gone)
+                {
+                    System.Diagnostics.Debug.WriteLine("[GraphApiService] Delta link is gone/expired, restarting sync.");
+                    return (activities, "");
+                }
+
+                response.EnsureSuccessStatusCode();
+                string json = await response.Content.ReadAsStringAsync();
+                using var doc = JsonDocument.Parse(json);
+                var root = doc.RootElement;
+
+                if (root.TryGetProperty("value", out var valueList) && valueList.ValueKind == JsonValueKind.Array)
+                {
+                    foreach (var item in valueList.EnumerateArray())
+                    {
+                        if (item.TryGetProperty("file", out _) && item.TryGetProperty("name", out var nameProp))
+                        {
+                            string fileName = nameProp.GetString() ?? "";
+                            if (fileName.EndsWith(".json")) continue;
+
+                            string id = item.TryGetProperty("id", out var idProp) ? idProp.GetString() ?? "" : "";
+                            
+                            string modifierName = "Thành viên LAN";
+                            string initials = "TV";
+                            if (item.TryGetProperty("lastModifiedBy", out var lastMod) && 
+                                lastMod.TryGetProperty("user", out var userEl))
+                            {
+                                string dispName = userEl.TryGetProperty("displayName", out var dispProp) ? dispProp.GetString() ?? "" : "";
+                                if (!string.IsNullOrEmpty(dispName))
+                                {
+                                    modifierName = dispName;
+                                    var parts = dispName.Split(' ', System.StringSplitOptions.RemoveEmptyEntries);
+                                    if (parts.Length >= 2)
+                                    {
+                                        initials = (parts[0][0].ToString() + parts[parts.Length - 1][0].ToString()).ToUpper();
+                                    }
+                                    else if (parts.Length == 1)
+                                    {
+                                        initials = parts[0].Substring(0, Math.Min(2, parts[0].Length)).ToUpper();
+                                    }
+                                }
+                            }
+
+                            DateTime modTime = DateTime.Now;
+                            if (item.TryGetProperty("lastModifiedDateTime", out var dateProp) && 
+                                DateTime.TryParse(dateProp.GetString(), out var parsedDate))
+                            {
+                                modTime = parsedDate.ToLocalTime();
+                            }
+
+                            string folderName = "";
+                            if (item.TryGetProperty("parentReference", out var parentEl) && 
+                                parentEl.TryGetProperty("name", out var pNameProp))
+                            {
+                                folderName = pNameProp.GetString() ?? "";
+                            }
+
+                            string actionDesc = string.IsNullOrEmpty(folderName) 
+                                ? $"đã cập nhật tệp tin \"{fileName}\""
+                                : $"đã cập nhật tệp tin \"{fileName}\" trong thư mục \"{folderName}\"";
+
+                            activities.Add(new ActivityModel
+                            {
+                                Id = id,
+                                UserName = modifierName,
+                                UserAvatar = initials,
+                                ActionDescription = actionDesc,
+                                Timestamp = modTime,
+                                FolderName = folderName
+                            });
+                        }
+                    }
+                }
+
+                if (root.TryGetProperty("@odata.deltaLink", out var deltaLinkProp))
+                {
+                    nextDeltaLink = deltaLinkProp.GetString() ?? "";
+                }
+                else if (root.TryGetProperty("@odata.nextLink", out var nextLinkProp))
+                {
+                    nextDeltaLink = nextLinkProp.GetString() ?? "";
+                }
+            }
+            catch (Exception ex)
+            {
+                System.Diagnostics.Debug.WriteLine($"[GraphApiService] Lỗi delta query: {ex.Message}");
+            }
+
+            return (activities, nextDeltaLink);
         }
 
         private static string BuildPath(string taskFolder, int year, bool isPrivate, string? targetUser)

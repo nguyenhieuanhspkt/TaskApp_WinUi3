@@ -41,6 +41,7 @@ namespace TaskApp_WinUI3.Services
         }
 
         public ApiMode CurrentMode => _mode;
+        public string HostBaseUrl => _hostBaseUrl;
 
         public void SetLeaderElectionService(LeaderElectionService service)
         {
