@@ -159,6 +159,7 @@
                           ItemTemplate="{StaticResource FileListTemplate}"
                           SelectionMode="Single" Background="Transparent" BorderThickness="0"
                           DoubleTapped="FileList_DoubleTapped"
+                          RightTapped="FileList_RightTapped"
                           ItemContainerStyle="{StaticResource ExplorerListViewItem}"/>
 
                 <TextBlock x:Name="EmptyFolderText" Grid.Row="1"

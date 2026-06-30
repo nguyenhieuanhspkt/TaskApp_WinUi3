@@ -3,9 +3,11 @@ using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Input;
 using Microsoft.UI.Xaml.Navigation;
 using System;
+using System.Collections.Generic;
 using System.Collections.ObjectModel;
 using System.Diagnostics;
 using System.IO;
+using System.IO.Compression;
 using System.Linq;
 using System.Threading.Tasks;
 using TaskApp_WinUI3.Helpers;
@@ -392,6 +394,129 @@ namespace TaskApp_WinUI3.Views
                 FullPath = _currentPath,
                 IsFolder = true,
             });
+        }
+
+        private static readonly HashSet<string> ArchiveExtensions = new(StringComparer.OrdinalIgnoreCase)
+            { ".zip", ".rar", ".7z", ".tar", ".gz", ".tgz" };
+
+        private void FileList_RightTapped(object sender, RightTappedRoutedEventArgs e)
+        {
+            var element = e.OriginalSource as FrameworkElement;
+            var file = element?.DataContext as FileTreeNode;
+            if (file == null || file.IsFolder) return;
+
+            string ext = Path.GetExtension(file.Name)?.ToLowerInvariant() ?? "";
+            if (!ArchiveExtensions.Contains(ext)) return;
+
+            var flyout = new MenuFlyout();
+            var extractItem = new MenuFlyoutItem
+            {
+                Text = "Giải nén...",
+                Icon = new FontIcon { Glyph = "\uE9C5", FontSize = 14 },
+            };
+            extractItem.Click += async (_, _) => await ExtractArchiveAsync(file);
+            flyout.Items.Add(extractItem);
+            flyout.ShowAt(element, e.GetPosition(element));
+        }
+
+        private async Task ExtractArchiveAsync(FileTreeNode archive)
+        {
+            string ext = Path.GetExtension(archive.Name)?.ToLowerInvariant() ?? "";
+            string destDir = Path.Combine(
+                Path.GetDirectoryName(archive.FullPath) ?? "",
+                Path.GetFileNameWithoutExtension(archive.Name));
+
+            try
+            {
+                StatusItemCount.Text = $"Đang giải nén {archive.Name}...";
+
+                if (ext == ".zip")
+                {
+                    ZipFile.ExtractToDirectory(archive.FullPath, destDir);
+                }
+                else
+                {
+                    // Use 7-Zip CLI for non-zip archives
+                    string? sevenZipPath = FindSevenZip();
+                    if (sevenZipPath == null)
+                    {
+                        await ShowDialog("Giải nén",
+                            $"Không tìm thấy 7-Zip. Hãy cài đặt 7-Zip (https://7-zip.org) để giải nén file .{ext}.",
+                            "Đóng");
+                        return;
+                    }
+                    Directory.CreateDirectory(destDir);
+                    var psi = new ProcessStartInfo
+                    {
+                        FileName = sevenZipPath,
+                        Arguments = $"x \"{archive.FullPath}\" -o\"{destDir}\" -y",
+                        UseShellExecute = false,
+                        CreateNoWindow = true,
+                        RedirectStandardOutput = true,
+                        RedirectStandardError = true,
+                    };
+                    using var proc = Process.Start(psi);
+                    if (proc != null)
+                    {
+                        await proc.WaitForExitAsync();
+                        if (proc.ExitCode != 0)
+                        {
+                            string err = await proc.StandardError.ReadToEndAsync();
+                            throw new Exception($"7-Zip lỗi (mã {proc.ExitCode}): {err}");
+                        }
+                    }
+                }
+
+                await ShowDialog("Giải nén", $"Giải nén {archive.Name} thành công!", "OK");
+                RefreshCurrentFolder();
+            }
+            catch (Exception ex)
+            {
+                await ShowDialog("Lỗi giải nén", $"{ex.Message}", "Đóng");
+            }
+            finally
+            {
+                StatusItemCount.Text = $"Hoàn tất giải nén {archive.Name}";
+            }
+        }
+
+        private static string? FindSevenZip()
+        {
+            string[] candidates =
+            {
+                Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles), "7-Zip", "7z.exe"),
+                Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFilesX86), "7-Zip", "7z.exe"),
+            };
+            foreach (var path in candidates)
+                if (File.Exists(path)) return path;
+            return null;
+        }
+
+        private static void TryDeleteFile(string path)
+        {
+            try { if (File.Exists(path)) File.Delete(path); } catch { }
+        }
+
+        private async Task ShowDialog(string title, string content, string closeButton)
+        {
+            var dialog = new ContentDialog
+            {
+                Title = title,
+                Content = content,
+                CloseButtonText = closeButton,
+                XamlRoot = this.XamlRoot,
+            };
+            await dialog.ShowAsync();
+        }
+
+        private void RefreshCurrentFolder()
+        {
+            if (!string.IsNullOrEmpty(_currentPath) && Directory.Exists(_currentPath))
+            {
+                var items = ScanFolder(_currentPath);
+                FileListView.ItemsSource = items;
+                EmptyFolderText.Visibility = items.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
+            }
         }
 
         private TreeViewNode? FindTreeNode(System.Collections.Generic.IList<TreeViewNode> nodes, string fullPath)
