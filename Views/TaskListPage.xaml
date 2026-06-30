@@ -309,7 +309,8 @@
                                                     CornerRadius="10"
                                                     Padding="12"
                                                     Translation="0,0,0"
-                                                    RightTapped="OnItemRightTapped">
+                                                    RightTapped="OnItemRightTapped"
+                                                    DoubleTapped="OnItemDoubleTapped">
 
                                                 <VisualStateManager.VisualStateGroups>
                                                     <VisualStateGroup x:Name="CommonStates">

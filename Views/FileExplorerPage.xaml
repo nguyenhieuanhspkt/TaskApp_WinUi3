@@ -1,0 +1,160 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Page
+    x:Class="TaskApp_WinUI3.Views.FileExplorerPage"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+    xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+    xmlns:models="using:TaskApp_WinUI3.Models"
+    xmlns:local="using:TaskApp_WinUI3.Views"
+    mc:Ignorable="d"
+    Background="{ThemeResource ApplicationPageBackgroundThemeBrush}">
+
+    <Page.Resources>
+        <DataTemplate x:Key="FileListTemplate" x:DataType="models:FileTreeNode">
+            <Grid ColumnDefinitions="Auto,*,Auto,Auto" Padding="8,6" ColumnSpacing="12">
+                <FontIcon Glyph="{x:Bind IconGlyph}" FontSize="14"
+                          Foreground="{ThemeResource TextFillColorSecondaryBrush}" VerticalAlignment="Center"/>
+                <TextBlock Grid.Column="1" Text="{x:Bind Name}" FontSize="13"
+                           TextTrimming="CharacterEllipsis" TextWrapping="NoWrap"
+                           VerticalAlignment="Center" ToolTipService.ToolTip="{x:Bind FullPath}"/>
+                <TextBlock Grid.Column="2" Text="{x:Bind models:FileTreeNode.FormatSize(SizeBytes)}"
+                           FontSize="12" Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                           VerticalAlignment="Center"/>
+                <TextBlock Grid.Column="3" Text="{x:Bind LastModified, Converter={StaticResource DateFormatConverter}}"
+                           FontSize="12" Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                           VerticalAlignment="Center"/>
+            </Grid>
+        </DataTemplate>
+
+        <local:DateFormatConverter x:Key="DateFormatConverter"/>
+    </Page.Resources>
+
+    <Grid>
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="*"/>
+        </Grid.RowDefinitions>
+
+        <!-- Top bar -->
+        <Grid Grid.Row="0" Background="{ThemeResource CardBackgroundFillColorDefaultBrush}"
+              Padding="16,12" BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}" BorderThickness="0,0,0,1">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="Auto"/>
+                <ColumnDefinition Width="*"/>
+                <ColumnDefinition Width="Auto"/>
+            </Grid.ColumnDefinitions>
+
+            <Button x:Name="HomeButton" Click="OnHomeClick"
+                    ToolTipService.ToolTip="Quay lại danh sách hồ sơ"
+                    Background="Transparent" BorderThickness="0" Padding="8,4">
+                <FontIcon Glyph="&#xE72B;" FontSize="16" Foreground="{ThemeResource TextFillColorPrimaryBrush}"/>
+            </Button>
+
+            <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center" Margin="12,0,0,0">
+                <TextBlock x:Name="TaskTitleText" FontSize="16" FontWeight="SemiBold"
+                           TextTrimming="CharacterEllipsis" TextWrapping="NoWrap"/>
+                <TextBlock x:Name="TaskYearText" FontSize="13" Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                           VerticalAlignment="Center"/>
+            </StackPanel>
+
+            <Button Grid.Column="2" x:Name="OpenFolderButton" Click="OnOpenFolderClick"
+                    ToolTipService.ToolTip="Mở thư mục trong Explorer"
+                    Background="Transparent" BorderThickness="0" Padding="8,4">
+                <FontIcon Glyph="&#xE8B7;" FontSize="16" Foreground="{ThemeResource TextFillColorSecondaryBrush}"/>
+            </Button>
+        </Grid>
+
+        <!-- Split: TreeView left + File List right -->
+        <Grid Grid.Row="1">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="280"/>
+                <ColumnDefinition Width="Auto"/>
+                <ColumnDefinition Width="*"/>
+            </Grid.ColumnDefinitions>
+
+            <!-- Left: TreeView folder tree -->
+            <Border Grid.Column="0" Background="{ThemeResource LayerFillColorDefaultBrush}"
+                    BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}" BorderThickness="0,0,1,0">
+                <Grid>
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto"/>
+                        <RowDefinition Height="*"/>
+                    </Grid.RowDefinitions>
+
+                    <TextBlock Grid.Row="0" Text="Thư mục" FontSize="12" FontWeight="SemiBold"
+                               Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                               Padding="16,12,16,6"/>
+
+                    <TreeView x:Name="FolderTree" Grid.Row="1"
+                              SelectionMode="Single"
+                              Background="Transparent"
+                              BorderThickness="0"
+                              Expanding="TV_Expanding"
+                              ItemInvoked="TV_ItemInvoked">
+                        <TreeView.ItemTemplate>
+                            <DataTemplate>
+                                <Grid ColumnDefinitions="Auto,*" ColumnSpacing="6" Height="28">
+                                    <FontIcon Glyph="{Binding Content.IconGlyph}" FontSize="14"
+                                              Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                                              VerticalAlignment="Center"/>
+                                    <TextBlock Grid.Column="1" Text="{Binding Content.Name}"
+                                               FontSize="13" VerticalAlignment="Center"
+                                               TextTrimming="CharacterEllipsis"/>
+                                </Grid>
+                            </DataTemplate>
+                        </TreeView.ItemTemplate>
+                    </TreeView>
+                </Grid>
+            </Border>
+
+            <!-- Visual separator (resize not supported in WinUI 3 core) -->
+            <Rectangle Grid.Column="1" Width="3" Fill="{ThemeResource CardStrokeColorDefaultBrush}"/>
+
+            <!-- Right: File list -->
+            <Border Grid.Column="2" Background="{ThemeResource LayerFillColorDefaultBrush}">
+                <Grid>
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto"/>
+                        <RowDefinition Height="*"/>
+                    </Grid.RowDefinitions>
+
+                    <Grid Grid.Row="0" Padding="16,12" ColumnDefinitions="*,Auto,Auto"
+                          BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}" BorderThickness="0,0,0,1">
+                        <TextBlock x:Name="CurrentFolderText" Text="Chọn thư mục để xem file"
+                                   FontSize="12" Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                                   VerticalAlignment="Center"/>
+                        <TextBlock Grid.Column="1" Text="Kích thước" FontSize="11" FontWeight="SemiBold"
+                                   Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                                   VerticalAlignment="Center" Margin="0,0,24,0"/>
+                        <TextBlock Grid.Column="2" Text="Ngày sửa" FontSize="11" FontWeight="SemiBold"
+                                   Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                                   VerticalAlignment="Center"/>
+                    </Grid>
+
+                    <ListView x:Name="FileListView" Grid.Row="1"
+                              ItemTemplate="{StaticResource FileListTemplate}"
+                              SelectionMode="Single"
+                              Background="Transparent" BorderThickness="0"
+                              DoubleTapped="FileList_DoubleTapped">
+                        <ListView.ItemContainerStyle>
+                            <Style TargetType="ListViewItem">
+                                <Setter Property="HorizontalContentAlignment" Value="Stretch"/>
+                                <Setter Property="Padding" Value="0"/>
+                                <Setter Property="Margin" Value="0"/>
+                                <Setter Property="Background" Value="Transparent"/>
+                                <Setter Property="BorderThickness" Value="0"/>
+                            </Style>
+                        </ListView.ItemContainerStyle>
+                    </ListView>
+
+                    <TextBlock x:Name="EmptyFolderText" Grid.Row="1"
+                               Text="Thư mục trống"
+                               FontSize="14" Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                               HorizontalAlignment="Center" VerticalAlignment="Center"
+                               Visibility="Collapsed"/>
+                </Grid>
+            </Border>
+        </Grid>
+    </Grid>
+</Page>

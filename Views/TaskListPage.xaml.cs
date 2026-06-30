@@ -725,6 +725,32 @@ namespace TaskApp_WinUI3.Views
             }
         }
 
+        private void OnItemDoubleTapped(object sender, DoubleTappedRoutedEventArgs e)
+        {
+            if (sender is not FrameworkElement element) return;
+
+            TaskItem? task = element.DataContext as TaskItem;
+            if (task == null)
+            {
+                DependencyObject? current = element;
+                while (current != null)
+                {
+                    if (current is ListViewItem lvi)
+                    {
+                        task = lvi.Content as TaskItem;
+                        break;
+                    }
+                    current = VisualTreeHelper.GetParent(current);
+                }
+            }
+
+            if (task != null)
+            {
+                Frame?.Navigate(typeof(FileExplorerPage), task);
+                e.Handled = true;
+            }
+        }
+
         private void OnMenuMoreClick(object sender, RoutedEventArgs e)
         {
             if (sender is Button button && button.DataContext is TaskItem task)

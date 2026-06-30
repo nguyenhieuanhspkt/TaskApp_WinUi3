@@ -1,0 +1,365 @@
+using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Controls;
+using Microsoft.UI.Xaml.Input;
+using Microsoft.UI.Xaml.Navigation;
+using System;
+using System.Collections.ObjectModel;
+using System.Diagnostics;
+using System.IO;
+using System.Linq;
+using System.Threading.Tasks;
+using TaskApp_WinUI3.Helpers;
+using TaskApp_WinUI3.Models;
+using TaskApp_WinUI3.Services;
+
+namespace TaskApp_WinUI3.Views
+{
+    public sealed partial class FileExplorerPage : Page
+    {
+        private TaskItem? _task;
+        private string _rootPath = string.Empty;
+
+        public FileExplorerPage()
+        {
+            InitializeComponent();
+        }
+
+        protected override void OnNavigatedTo(NavigationEventArgs e)
+        {
+            base.OnNavigatedTo(e);
+            if (e.Parameter is TaskItem task)
+            {
+                _task = task;
+                TaskTitleText.Text = task.Title;
+                TaskYearText.Text = $"Năm {task.Year}";
+                ResolveAndBuildTree();
+            }
+        }
+
+        private void ResolveAndBuildTree()
+        {
+            if (_task == null) return;
+
+            if (!string.IsNullOrEmpty(_task.CalculatedLocalPath) && Directory.Exists(_task.CalculatedLocalPath))
+            {
+                _rootPath = _task.CalculatedLocalPath;
+            }
+            else
+            {
+                _rootPath = SettingsService.GetCalculatedPath(_task.Folder);
+            }
+
+            if (string.IsNullOrEmpty(_rootPath) || !Directory.Exists(_rootPath))
+            {
+                string? oneDriveRoot = ConfigLoader.GetPathForCurrentUser();
+                if (!string.IsNullOrEmpty(oneDriveRoot))
+                {
+                    _rootPath = Path.Combine(oneDriveRoot, $"Năm {_task.Year}", _task.Folder.TrimStart('\\', '/'));
+                }
+            }
+
+            if (string.IsNullOrEmpty(_rootPath) || !Directory.Exists(_rootPath))
+            {
+                CurrentFolderText.Text = "Không tìm thấy thư mục hồ sơ";
+                return;
+            }
+
+            BuildTree();
+        }
+
+        private void BuildTree()
+        {
+            FolderTree.RootNodes.Clear();
+
+            var dirInfo = new DirectoryInfo(_rootPath);
+            var rootNode = new FileTreeNode
+            {
+                Name = dirInfo.Name,
+                FullPath = dirInfo.FullName,
+                IsFolder = true,
+                IsLeaf = !HasSubDirectories(dirInfo.FullName),
+                IconGlyph = "\uE8B7",
+            };
+
+            var tvn = new TreeViewNode
+            {
+                Content = rootNode,
+                HasUnrealizedChildren = !rootNode.IsLeaf,
+            };
+
+            FolderTree.RootNodes.Add(tvn);
+            _ = PreloadChildrenAsync(tvn, rootNode);
+        }
+
+        private bool HasSubDirectories(string path)
+        {
+            try
+            {
+                return Directory.EnumerateDirectories(path).Any();
+            }
+            catch { return false; }
+        }
+
+        private async Task PreloadChildrenAsync(TreeViewNode tvn, FileTreeNode data)
+        {
+            try
+            {
+                var children = await Task.Run(() => ScanFolder(data.FullPath));
+                foreach (var child in children)
+                {
+                    var childTvn = new TreeViewNode
+                    {
+                        Content = child,
+                        HasUnrealizedChildren = child.IsFolder && !child.IsLeaf,
+                    };
+                    tvn.Children.Add(childTvn);
+                }
+
+                foreach (var childTvn in tvn.Children)
+                {
+                    if (childTvn.Content is FileTreeNode childData && childData.IsFolder && !childData.IsLeaf)
+                    {
+                        await Task.Run(() => PreScanChildren(childData));
+                    }
+                }
+            }
+            catch { }
+        }
+
+        private void PreScanChildren(FileTreeNode parent)
+        {
+            try
+            {
+                var children = ScanFolder(parent.FullPath);
+                foreach (var child in children)
+                {
+                    parent.Children.Add(child);
+                    if (child.IsFolder && !child.IsLeaf)
+                    {
+                        PreScanChildren(child);
+                    }
+                }
+            }
+            catch { }
+        }
+
+        private ObservableCollection<FileTreeNode> ScanFolder(string folderPath)
+        {
+            var result = new ObservableCollection<FileTreeNode>();
+
+            try
+            {
+                foreach (string dir in Directory.GetDirectories(folderPath))
+                {
+                    string name = Path.GetFileName(dir);
+                    if (name.EndsWith("_đã xóa")) continue;
+
+                    var attr = File.GetAttributes(dir);
+                    if (attr.HasFlag(FileAttributes.Hidden) || attr.HasFlag(FileAttributes.System)) continue;
+
+                    result.Add(new FileTreeNode
+                    {
+                        Name = name,
+                        FullPath = dir,
+                        IsFolder = true,
+                        IsLeaf = !Directory.EnumerateDirectories(dir).Any(),
+                        IconGlyph = "\uE8B7",
+                        LastModified = Directory.GetLastWriteTime(dir),
+                    });
+                }
+
+                foreach (string file in Directory.GetFiles(folderPath))
+                {
+                    string name = Path.GetFileName(file);
+                    if (name.StartsWith('.')) continue;
+
+                    var fi = new FileInfo(file);
+                    result.Add(new FileTreeNode
+                    {
+                        Name = name,
+                        FullPath = file,
+                        IsFolder = false,
+                        IsLeaf = true,
+                        Extension = fi.Extension,
+                        SizeBytes = fi.Length,
+                        LastModified = fi.LastWriteTime,
+                        IconGlyph = FileTreeNode.GetIconGlyph(name, false),
+                    });
+                }
+            }
+            catch { }
+
+            var sorted = new ObservableCollection<FileTreeNode>(
+                result.OrderByDescending(n => n.IsFolder)
+                      .ThenBy(n => n.Name, StringComparer.OrdinalIgnoreCase)
+            );
+            return sorted;
+        }
+
+        private async void TV_Expanding(TreeView sender, TreeViewExpandingEventArgs args)
+        {
+            if (args.Node.Content is FileTreeNode data && data.IsFolder)
+            {
+                if (args.Node.Children.Count > 0)
+                {
+                    // Children already loaded as TreeViewNodes; just ensure cache is populated for deeper nodes
+                    foreach (var childTvn in args.Node.Children)
+                    {
+                        if (childTvn.Content is FileTreeNode childData && childData.IsFolder && childData.Children.Count == 0 && !childData.IsLeaf)
+                        {
+                            childData.Children = await Task.Run(() => ScanFolder(childData.FullPath));
+                        }
+                    }
+                    return;
+                }
+
+                // Reuse cached data.Children if available, otherwise scan disk
+                ObservableCollection<FileTreeNode> children;
+                if (data.Children.Count > 0)
+                    children = data.Children;
+                else
+                    children = await Task.Run(() => ScanFolder(data.FullPath));
+
+                foreach (var child in children)
+                {
+                    var childTvn = new TreeViewNode
+                    {
+                        Content = child,
+                        HasUnrealizedChildren = child.IsFolder && !child.IsLeaf,
+                    };
+                    args.Node.Children.Add(childTvn);
+                }
+            }
+        }
+
+        private void TV_ItemInvoked(TreeView sender, TreeViewItemInvokedEventArgs args)
+        {
+            if (args.InvokedItem is TreeViewNode tvn && tvn.Content is FileTreeNode data)
+            {
+                if (data.IsFolder)
+                {
+                    ShowFolderContents(data);
+                }
+                else
+                {
+                    OpenFile(data);
+                }
+            }
+        }
+
+        private void ShowFolderContents(FileTreeNode folder)
+        {
+            CurrentFolderText.Text = folder.Name;
+            try
+            {
+                var items = folder.Children.Count > 0
+                    ? folder.Children
+                    : ScanFolder(folder.FullPath);
+                FileListView.ItemsSource = items;
+                EmptyFolderText.Visibility = items.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
+            }
+            catch
+            {
+                FileListView.ItemsSource = null;
+                EmptyFolderText.Visibility = Visibility.Visible;
+            }
+        }
+
+        private void FileList_DoubleTapped(object sender, DoubleTappedRoutedEventArgs e)
+        {
+            if (e.OriginalSource is FrameworkElement fe && fe.DataContext is FileTreeNode file)
+            {
+                if (file.IsFolder)
+                {
+                    var node = FindTreeNode(FolderTree.RootNodes, file.FullPath);
+                    if (node != null)
+                    {
+                        FolderTree.Expand(node);
+                        ShowFolderContents(file);
+                    }
+                }
+                else
+                {
+                    OpenFile(file);
+                }
+            }
+        }
+
+        private TreeViewNode? FindTreeNode(System.Collections.Generic.IList<TreeViewNode> nodes, string fullPath)
+        {
+            foreach (var node in nodes)
+            {
+                if (node.Content is FileTreeNode data && data.FullPath == fullPath)
+                    return node;
+                if (node.Children.Count > 0)
+                {
+                    var found = FindTreeNode(node.Children, fullPath);
+                    if (found != null) return found;
+                }
+            }
+            return null;
+        }
+
+        private static void OpenFile(FileTreeNode file)
+        {
+            try
+            {
+                if (File.Exists(file.FullPath))
+                {
+                    Process.Start(new ProcessStartInfo
+                    {
+                        FileName = file.FullPath,
+                        UseShellExecute = true,
+                    });
+                }
+            }
+            catch (Exception ex)
+            {
+                Debug.WriteLine($"[FileExplorer] Lỗi mở file: {ex.Message}");
+            }
+        }
+
+        private void OnHomeClick(object sender, RoutedEventArgs e)
+        {
+            if (Frame.CanGoBack)
+                Frame.GoBack();
+            else
+                Frame.Navigate(typeof(TaskListPage));
+        }
+
+        private void OnOpenFolderClick(object sender, RoutedEventArgs e)
+        {
+            if (!string.IsNullOrEmpty(_rootPath) && Directory.Exists(_rootPath))
+            {
+                try
+                {
+                    Process.Start(new ProcessStartInfo
+                    {
+                        FileName = "explorer.exe",
+                        Arguments = $"\"{_rootPath}\"",
+                        UseShellExecute = true,
+                    });
+                }
+                catch (Exception ex)
+                {
+                    Debug.WriteLine($"[FileExplorer] Lỗi mở Explorer: {ex.Message}");
+                }
+            }
+        }
+    }
+
+    public class DateFormatConverter : Microsoft.UI.Xaml.Data.IValueConverter
+    {
+        public object Convert(object value, Type targetType, object parameter, string language)
+        {
+            if (value is DateTime dt)
+                return dt.ToString("dd/MM/yyyy");
+            return "";
+        }
+
+        public object ConvertBack(object value, Type targetType, object parameter, string language)
+        {
+            throw new NotImplementedException();
+        }
+    }
+}
