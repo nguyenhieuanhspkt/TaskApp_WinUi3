@@ -18,24 +18,33 @@
                     <ColumnDefinition Width="*"/>
                 </Grid.ColumnDefinitions>
 
-                <Border Grid.Column="0" CornerRadius="12" Background="{ThemeResource SystemAccentColor}" Opacity="0.15" Padding="16">
+                <Border Grid.Column="0" CornerRadius="12" Padding="16">
+                    <Border.Background>
+                        <SolidColorBrush Color="{ThemeResource SystemAccentColor}" Opacity="0.15"/>
+                    </Border.Background>
                     <StackPanel>
                         <TextBlock x:Name="DoingCountText" Text="0" FontSize="32" FontWeight="Bold" Foreground="{ThemeResource SystemAccentColor}"/>
                         <TextBlock Text="Đang xử lý" FontSize="13" Foreground="{ThemeResource SystemAccentColor}"/>
                     </StackPanel>
                 </Border>
 
-                <Border Grid.Column="1" CornerRadius="12" Background="{ThemeResource SystemAccentColor}" Opacity="0.15" Padding="16">
+                <Border Grid.Column="1" CornerRadius="12" Padding="16">
+                    <Border.Background>
+                        <SolidColorBrush Color="#F59E0B" Opacity="0.15"/>
+                    </Border.Background>
                     <StackPanel>
-                        <TextBlock x:Name="SentCountText" Text="0" FontSize="32" FontWeight="Bold" Foreground="{ThemeResource SystemAccentColor}"/>
-                        <TextBlock Text="Đã gửi" FontSize="13" Foreground="{ThemeResource SystemAccentColor}"/>
+                        <TextBlock x:Name="SentCountText" Text="0" FontSize="32" FontWeight="Bold" Foreground="#F59E0B"/>
+                        <TextBlock Text="Đã gửi" FontSize="13" Foreground="#F59E0B"/>
                     </StackPanel>
                 </Border>
 
-                <Border Grid.Column="2" CornerRadius="12" Background="{ThemeResource SystemAccentColor}" Opacity="0.15" Padding="16">
+                <Border Grid.Column="2" CornerRadius="12" Padding="16">
+                    <Border.Background>
+                        <SolidColorBrush Color="#22C55E" Opacity="0.15"/>
+                    </Border.Background>
                     <StackPanel>
-                        <TextBlock x:Name="DoneCountText" Text="0" FontSize="32" FontWeight="Bold" Foreground="{ThemeResource SystemAccentColor}"/>
-                        <TextBlock Text="Hoàn thành" FontSize="13" Foreground="{ThemeResource SystemAccentColor}"/>
+                        <TextBlock x:Name="DoneCountText" Text="0" FontSize="32" FontWeight="Bold" Foreground="#22C55E"/>
+                        <TextBlock Text="Hoàn thành" FontSize="13" Foreground="#22C55E"/>
                     </StackPanel>
                 </Border>
             </Grid>

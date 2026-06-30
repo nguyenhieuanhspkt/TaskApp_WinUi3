@@ -21,7 +21,7 @@
 
         <!-- Folder info -->
         <StackPanel Grid.Row="0" Spacing="4" Margin="0,0,0,8">
-            <TextBlock x:Name="FolderInfoText" FontSize="13" Foreground="#666666" TextWrapping="Wrap"/>
+            <TextBlock x:Name="FolderInfoText" FontSize="13" Foreground="{ThemeResource TextFillColorSecondaryBrush}" TextWrapping="Wrap"/>
         </StackPanel>
 
         <!-- InfoBar -->
@@ -33,7 +33,7 @@
                   SelectionMode="None">
             <ListView.HeaderTemplate>
                 <DataTemplate>
-                    <Border Background="#F3F3F3" Padding="8,6" CornerRadius="4">
+                    <Border Background="{ThemeResource LayerFillColorDefaultBrush}" Padding="8,6" CornerRadius="4">
                         <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="8">
                             <TextBlock Text="Người dùng" FontWeight="SemiBold" FontSize="12" VerticalAlignment="Center"/>
                             <TextBlock Grid.Column="1" Text="Quyền" FontWeight="SemiBold" FontSize="12" HorizontalAlignment="Center"/>
@@ -43,7 +43,7 @@
             </ListView.HeaderTemplate>
             <ListView.ItemTemplate>
                 <DataTemplate>
-                    <Border Padding="6,4" BorderThickness="0,0,0,1" BorderBrush="#EEE">
+                    <Border Padding="6,4" BorderThickness="0,0,0,1" BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}">
                         <Grid ColumnDefinitions="Auto,*,Auto,Auto" ColumnSpacing="10" VerticalAlignment="Center">
                             <!-- Avatar circle -->
                             <Border Width="32" Height="32" CornerRadius="16"
@@ -59,7 +59,7 @@
                             <!-- Name + Email -->
                             <StackPanel Grid.Column="1" VerticalAlignment="Center">
                                 <TextBlock Text="{Binding DisplayName}" FontSize="13" FontWeight="Medium"/>
-                                <TextBlock Text="{Binding Email}" FontSize="11" Foreground="#888"/>
+                                <TextBlock Text="{Binding Email}" FontSize="11" Foreground="{ThemeResource TextFillColorTertiaryBrush}"/>
                             </StackPanel>
 
                             <!-- Role badge -->
@@ -76,7 +76,7 @@
                                     Background="Transparent"
                                     Command="{Binding RevokeCommand}"
                                     ToolTipService.ToolTip="Thu hồi quyền">
-                                <FontIcon Glyph="&#xE711;" FontSize="12" Foreground="#999"/>
+                                <FontIcon Glyph="&#xE711;" FontSize="12" Foreground="{ThemeResource TextFillColorTertiaryBrush}"/>
                             </Button>
                         </Grid>
                     </Border>
@@ -85,7 +85,7 @@
         </ListView>
 
         <!-- Invite section -->
-        <Border Grid.Row="3" Background="#F9FAFB" CornerRadius="8" Padding="12">
+        <Border Grid.Row="3" Background="{ThemeResource CardBackgroundFillColorSecondaryBrush}" CornerRadius="8" Padding="12">
             <StackPanel Spacing="8">
                 <TextBlock Text="Mời người dùng" FontWeight="SemiBold" FontSize="13"/>
                 <Grid ColumnDefinitions="2*,1*,Auto" ColumnSpacing="8">
@@ -110,7 +110,7 @@
 
         <!-- Confirmation Overlay -->
         <Grid x:Name="ConfirmOverlay" Grid.RowSpan="4" Background="#80000000" Visibility="Collapsed">
-            <Border Background="White" CornerRadius="8" Padding="20" HorizontalAlignment="Center" VerticalAlignment="Center" Width="360" BorderThickness="1" BorderBrush="#EAEAEA">
+            <Border Background="{ThemeResource CardBackgroundFillColorDefaultBrush}" CornerRadius="8" Padding="20" HorizontalAlignment="Center" VerticalAlignment="Center" Width="360" BorderThickness="1" BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}">
                 <StackPanel Spacing="16">
                     <TextBlock Text="Xác nhận thu hồi quyền" FontSize="16" FontWeight="SemiBold"/>
                     <TextBlock x:Name="ConfirmMessageText" Text="Bạn chắc chắn muốn thu hồi quyền?" FontSize="13" TextWrapping="Wrap"/>

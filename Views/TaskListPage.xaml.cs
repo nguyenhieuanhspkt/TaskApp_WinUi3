@@ -198,6 +198,7 @@ namespace TaskApp_WinUI3.Views
             {
                 "Dự toán" => "du_toan",
                 "Đấu thầu" => "dau_thau",
+                "Thẩm tra" => "tham_tra",
                 _ => "khac"
             };
         }
@@ -562,12 +563,13 @@ namespace TaskApp_WinUI3.Views
             RefreshKpiAndFooter();
         }
 
-        private bool _isSidebarOpen = true;
-
-        private void OnToggleSidebarClick(object sender, RoutedEventArgs e)
+        private void OnNavSelectionChanged(NavigationView sender, NavigationViewSelectionChangedEventArgs args)
         {
-            _isSidebarOpen = !_isSidebarOpen;
-            SidebarPanel.Visibility = _isSidebarOpen ? Visibility.Visible : Visibility.Collapsed;
+            if (args.SelectedItem is NavigationViewItem item && item.Tag is string filter)
+            {
+                ViewModel.ApplyFilter(filter);
+                RefreshKpiAndFooter();
+            }
         }
 
         private void OnPrevPageClick(object sender, RoutedEventArgs e)
@@ -588,59 +590,6 @@ namespace TaskApp_WinUI3.Views
             if (sender is MenuFlyoutItem { Tag: string filterType })
             {
                 ViewModel.ApplyFilter(filterType);
-            }
-        }
-
-        private void OnNavFilterClick(object sender, RoutedEventArgs e)
-        {
-            if (sender is Button btn && btn.Tag is string filter)
-            {
-                ViewModel.ApplyFilter(filter);
-                UpdateNavActiveState(btn);
-                RefreshKpiAndFooter();
-            }
-        }
-
-        private void UpdateNavActiveState(Button? active)
-        {
-            var navButtons = new[] { NavDashboard, NavAll, NavDoing, NavSent, NavOverdue, NavDone };
-            foreach (var btn in navButtons)
-            {
-                if (btn == null) continue;
-                if (btn == active)
-                {
-                    btn.Background = new Microsoft.UI.Xaml.Media.SolidColorBrush(Windows.UI.Color.FromArgb(255, 232, 232, 232));
-                    SetButtonTextWeight(btn, Microsoft.UI.Text.FontWeights.SemiBold);
-                }
-                else
-                {
-                    btn.Background = new Microsoft.UI.Xaml.Media.SolidColorBrush(Windows.UI.Color.FromArgb(0, 0, 0, 0));
-                    SetButtonTextWeight(btn, Microsoft.UI.Text.FontWeights.Normal);
-                }
-            }
-        }
-
-        private static void SetButtonTextWeight(Button btn, FontWeight weight)
-        {
-            if (btn.Content is Grid grid && grid.Children[0] is StackPanel sp)
-            {
-                if (sp.Children.Count > 1 && sp.Children[1] is TextBlock tb)
-                    tb.FontWeight = weight;
-            }
-            else if (btn.Content is StackPanel directSp && directSp.Children.Count > 1 && directSp.Children[1] is TextBlock tb2)
-            {
-                tb2.FontWeight = weight;
-            }
-        }
-
-        private void ResetNavActiveState()
-        {
-            var navButtons = new[] { NavDashboard, NavAll, NavDoing, NavSent, NavOverdue, NavDone };
-            foreach (var btn in navButtons)
-            {
-                if (btn == null) continue;
-                btn.Background = new Microsoft.UI.Xaml.Media.SolidColorBrush(Windows.UI.Color.FromArgb(0, 0, 0, 0));
-                SetButtonTextWeight(btn, Microsoft.UI.Text.FontWeights.Normal);
             }
         }
 
@@ -673,6 +622,14 @@ namespace TaskApp_WinUI3.Views
         private void OnBorderContextRequested(UIElement sender, RoutedEventArgs args)
         {
             if (sender is FrameworkElement element && element.DataContext is TaskItem task)
+            {
+                BuildTaskFlyout(task).ShowAt(element);
+            }
+        }
+
+        private void OnListViewContextRequested(object sender, RoutedEventArgs e)
+        {
+            if (e.OriginalSource is FrameworkElement element && element.DataContext is TaskItem task)
             {
                 BuildTaskFlyout(task).ShowAt(element);
             }

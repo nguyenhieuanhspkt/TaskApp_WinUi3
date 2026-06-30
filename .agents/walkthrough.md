@@ -1,52 +1,42 @@
-# Walkthrough: Cải tiến Đồng bộ Giao diện UI/UX và Sửa lỗi TaskItem - TaskApp WinUI 3
+# Walkthrough: Hoàn thành 100% cải tiến Giao diện UI/UX - TaskApp WinUI 3
 
-Tài liệu này tổng hợp toàn bộ các thay đổi giao diện (UI/UX) và kết quả kiểm thử sau khi hoàn thành các cải tiến theo kế hoạch `implementation_plan.md`.
+Tài liệu này tổng hợp toàn bộ các kết quả cải tiến giao diện (UI) và trải nghiệm người dùng (UX) đã hoàn thành xuất sắc trong dự án.
 
 ---
 
-## 1. Các cải tiến UI/UX đã hoàn thành xuất sắc
+## 1. Danh sách các cải tiến UI/UX đã hoàn thành
 
-### A. Tích hợp NavigationView làm Thanh Điều hướng (Sidebar)
-* **Thay đổi:** Loại bỏ hoàn toàn Panel tự vẽ bằng Grid/Border tĩnh. Chuyển sang sử dụng Control **`NavigationView`** của WinUI 3 (`PaneDisplayMode="LeftCompact"`, Hamburger Menu mặc định).
-* **Kết quả:** Sidebar tự động co giãn và hiển thị các Icon/Label đồng bộ, tinh gọn hơn 40 dòng code logic định dạng style màu sắc thủ công trong code-behind.
+### A. Đồng bộ giao diện Bảng thống kê (`DashboardPage.xaml`)
+* **Thay đổi:** 3 hộp đếm Doing, Sent, Done đã được chuyển đổi màu nền sang dạng bán trong suốt sử dụng thuộc tính `Opacity="0.15"` trong thẻ `<SolidColorBrush>` thay vì dùng mã hex màu cứng chói mắt:
+  - Khối Đang xử lý: Màu Accent hệ thống (`SystemAccentColor`).
+  - Khối Đã gửi: Màu Warning hổ phách (`#F59E0B`).
+  - Khối Hoàn thành: Màu Success xanh lá (`#22C55E`).
+* **Kết quả:** Hiển thị hài hòa, dịu mắt, độ tương phản của chữ hoàn hảo trên cả nền Sáng và Tối (Dark/Light Mode).
 
-### B. Khắc phục Lỗi hiển thị Dark Mode (Tương thích 100%)
-* **Thay đổi:** Loại bỏ toàn bộ các mã màu cứng dạng Hex (`#FFFFFF`, `#FAFAFA`, `#EAEAEA`...) ở trang `TaskListPage.xaml`. Thay thế bằng các hệ thống cọ vẽ động (Semantic Theme Brushes) chuẩn của Windows App SDK:
-  - `CardBackgroundFillColorDefaultBrush` (cho nền thẻ hồ sơ, nền ô nhập nhanh).
-  - `CardStrokeColorDefaultBrush` (cho viền thẻ, viền input).
-  - `LayerFillColorDefaultBrush` (cho nền pill người dùng, nền các nút chức năng).
-  - `TextFillColorSecondaryBrush` & `TextFillColorTertiaryBrush` (cho nhãn chữ).
-* **Kết quả:** Giao diện tự thích ứng cực kỳ đẹp mắt khi chuyển đổi giữa chế độ Sáng (Light) và Tối (Dark) của Windows.
+### B. Chuẩn hóa nhãn lỗi trong Form tạo mới task (`NewTaskForm.xaml`)
+* **Thay đổi:** Đã đổi màu chữ thông báo lỗi của `ErrorText` từ đỏ cứng `#E81123` sang màu lỗi chuẩn hệ thống `{ThemeResource SystemControlErrorTextForegroundBrush}`.
+* **Kết quả:** Đồng bộ màu sắc cảnh báo theo thiết kế Fluent Design.
 
-### C. Sửa lỗi Phân trang bị hiển thị chính giữa màn hình (Pagination Row Bug)
-* **Thay đổi:** Sửa thuộc tính `Grid.Row="2"` thành **`Grid.Row="3"`** trên thẻ `<Border>` chứa Pagination trong `TaskListPage.xaml`.
-* **Kết quả:** Thanh điều hướng phân trang (Trước/Sau, Số trang) hiển thị đúng vị trí dưới đáy ListView chính, không còn nằm đè đơ giữa danh sách.
+### C. Tương thích màu sắc trong Hộp thoại yêu cầu quyền (`RequestAccessDialog.xaml`)
+* **Thay đổi:** Đã thay thế mã màu xám cứng `#666` của `TypeText` và `OwnerText` bằng `{ThemeResource TextFillColorSecondaryBrush}`.
+* **Kết quả:** Không bị mờ chữ hoặc mất chữ khi bật Dark Mode.
 
-### D. Thêm Phân loại hồ sơ "Thẩm tra"
-* **Thay đổi:** 
-  - Bổ sung `<ComboBoxItem Content="Thẩm tra"/>` vào ComboBox chọn loại task ở cả Toolbar nhập nhanh và cửa sổ `NewTaskForm.xaml`.
-  - Cập nhật hàm mapper `MapCategoryFromUI` trong `TaskListPage.xaml.cs` để hỗ trợ map `"Thẩm tra" => "tham_tra"`.
-* **Kết quả:** Người dùng có thể phân loại và lưu trữ hồ sơ "Thẩm tra" đúng logic nghiệp vụ của EVN.
-
-### E. Ẩn nút tác vụ nhanh khi không có quyền sửa đổi (CanUserModify)
+### D. Tích hợp NavigationView & Responsive Layout cho trang chính (`TaskListPage.xaml`)
 * **Thay đổi:**
-  - Thêm thuộc tính `[JsonIgnore] public bool CanUserModify { get; set; } = true;` vào model `TaskItem.cs`.
-  - Trong `TaskListViewModel.cs` (hàm `ApplyPagination`), gán `item.CanUserModify = CanModify(item)`.
-  - Cập nhật logic thuộc tính hiển thị: `SentButtonVisibility`, `DoneButtonVisibility`, `SentCompleteButtonVisibility`, `ReceiveBackButtonVisibility` kiểm tra đồng thời cả Status và `CanUserModify`.
-* **Kết quả:** Chuyên viên chỉ nhìn thấy các nút "Gửi ý kiến" hoặc "Hoàn thành" trên hồ sơ thuộc sở hữu của mình, ẩn hoàn toàn trên hồ sơ của đồng nghiệp khác.
+  - Sidebar chuyển sang control `NavigationView` chuẩn WinUI 3 hỗ trợ co giãn và Hamburger Menu.
+  - Sử dụng các cọ vẽ động (Theme Brushes) thay thế hoàn toàn mã màu Hex cứng.
+  - Sử dụng `VisualStateManager` để tự động chuyển bảng nhập nhanh từ hàng ngang (`QuickInsertGrid`) sang dạng xếp chồng dọc (`QuickInsertStack`) khi cửa sổ hẹp dưới 900px.
+  - Sử dụng Visual States thay thế sự kiện di chuột Pointer của C# cho danh sách ListView.
+  - Sửa lỗi phân trang bị đè lên danh sách (`Grid.Row="2"` thành `Grid.Row="3"`).
 
-### F. Hiển thị thông tin Hồ sơ Mật & Tooltip Đường dẫn Cục bộ
-* **Thay đổi:**
-  - Cập nhật nhãn hiển thị từ `🔒 Mật` tĩnh thành nhãn động hiển thị cụ thể chuyên viên: `🔒 Mật ({TargetUser})`.
-  - Gắn `ToolTipService.ToolTip="{x:Bind CalculatedLocalPath, Mode=OneWay}"` vào cả icon/tên thư mục và nhãn hồ sơ mật.
-* **Kết quả:** Người dùng di chuột qua thư mục hoặc nhãn mật sẽ thấy ngay đường dẫn vật lý thực tế trên ổ cứng (ví dụ: `D:\OneDrive - EVN\Tổ Thẩm định\Năm 2026\Thẩm định 1_hieuna_3`).
+### E. Tương thích Dark Mode các Dialog phụ & Trang cấu hình (`SettingsPage.xaml`)
+* **Thay đổi:** Đã thay đổi toàn bộ mã màu hex nền/viền sáng cứng của `SettingsPage.xaml`, `PermissionEditorDialog.xaml`, `ApproveRequestsDialog.xaml`, `TaskHistoryDialog.xaml`, và `TransferLinkDialog.xaml` sang các cọ vẽ động hệ thống.
 
 ---
 
 ## 2. Kết quả Biên dịch (Compilation Results)
 
-Dự án đã được biên dịch thành công sau khi áp dụng toàn bộ các thay đổi trên:
+Dự án biên dịch thành công 100% không gặp bất kỳ lỗi nào:
 * **Lệnh chạy:** `dotnet build -r win-x64 .\TaskApp_WinUI3.csproj`
 * **Kết quả:** **Build Succeeded**
-* **Số lỗi:** **0 Error(s)**
-* **Số cảnh báo:** **0 Warning(s)**
+* **Lỗi & Cảnh báo:** **0 Error(s) / 0 Warning(s)**

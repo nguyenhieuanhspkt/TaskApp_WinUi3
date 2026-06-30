@@ -50,7 +50,7 @@
                                 <StackPanel Spacing="6">
                                     <TextBlock FontSize="12" Foreground="{ThemeResource TextFillColorSecondaryBrush}">
                                         <Run Text="URL OneDrive chia sẻ (của Hiếu - task thường)"/>
-                                        <Run Text="💡 chỉ cần nhập 1 lần, app tự ghi nhớ" FontSize="10" Foreground="#0078D4"/>
+                                        <Run Text="💡 chỉ cần nhập 1 lần, app tự ghi nhớ" FontSize="10" Foreground="{ThemeResource SystemAccentColor}"/>
                                     </TextBlock>
                                     <TextBox x:Name="FolderUrlTextBox" PlaceholderText="Dán URL OneDrive của Hiếu..."/>
                                 </StackPanel>
@@ -58,10 +58,10 @@
                                 <StackPanel Spacing="6">
                                     <TextBlock FontSize="12" Foreground="{ThemeResource TextFillColorSecondaryBrush}">
                                         <Run Text="URL OneDrive chia sẻ (của Hoàng - task mật)"/>
-                                        <Run Text="💡 chỉ cần nhập 1 lần, app tự ghi nhớ" FontSize="10" Foreground="#0078D4"/>
+                                        <Run Text="💡 chỉ cần nhập 1 lần, app tự ghi nhớ" FontSize="10" Foreground="{ThemeResource SystemAccentColor}"/>
                                     </TextBlock>
                                     <TextBox x:Name="PrivateFolderUrlTextBox" PlaceholderText="Dán URL OneDrive của Hoàng..."/>
-                                    <TextBlock FontSize="11" Foreground="#888888" TextWrapping="Wrap"
+                                    <TextBlock FontSize="11" Foreground="{ThemeResource TextFillColorTertiaryBrush}" TextWrapping="Wrap"
                                                Text="Đây là URL folder chung của Hoàng. Mỗi user sẽ có 1 folder riêng trong folder này (VD: .../Năm 2026/kietnht, .../Năm 2026/Chinvn)"/>
                                 </StackPanel>
 
@@ -69,12 +69,12 @@
                                 <Expander Header="Cấu hình nâng cao (Tự động điền khi đăng nhập)" HorizontalAlignment="Stretch">
                                     <StackPanel Spacing="12" Margin="0,8,0,0">
                                         <StackPanel Spacing="6">
-                                            <TextBlock Text="Client ID (Mã ứng dụng)" FontSize="12" Foreground="#666666"/>
+                                            <TextBlock Text="Client ID (Mã ứng dụng)" FontSize="12" Foreground="{ThemeResource TextFillColorSecondaryBrush}"/>
                                             <TextBox x:Name="ClientIdTextBox" PlaceholderText="Nhập Client ID (Application ID)..."/>
                                         </StackPanel>
 
                                         <StackPanel Spacing="6">
-                                            <TextBlock Text="Tenant ID (Mã định danh hệ thống)" FontSize="12" Foreground="#666666"/>
+                                            <TextBlock Text="Tenant ID (Mã định danh hệ thống)" FontSize="12" Foreground="{ThemeResource TextFillColorSecondaryBrush}"/>
                                             <TextBox x:Name="TenantIdTextBox" PlaceholderText="Bỏ trống nếu dùng mặc định/Biến môi trường..."/>
                                         </StackPanel>
 
@@ -112,15 +112,15 @@
                         <Border Background="{ThemeResource CardBackgroundFillColorDefaultBrush}" BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}" BorderThickness="1" CornerRadius="8" Padding="20">
                             <StackPanel Spacing="16">
                                 <TextBlock Text="Cấu hình tài khoản &amp; thư mục làm việc cục bộ" FontSize="16" FontWeight="SemiBold" Foreground="{ThemeResource TextFillColorPrimaryBrush}"/>
-                                <TextBlock Text="💡 Các thông số này được tự động thiết lập từ config.json khi bác đăng nhập. Bạn chỉ cần sửa đường dẫn cục bộ nếu muốn lưu OneDrive ở ổ đĩa khác." FontSize="12" Foreground="#0078D4" TextWrapping="Wrap"/>
+                                <TextBlock Text="💡 Các thông số này được tự động thiết lập từ config.json khi bác đăng nhập. Bạn chỉ cần sửa đường dẫn cục bộ nếu muốn lưu OneDrive ở ổ đĩa khác." FontSize="12" Foreground="{ThemeResource SystemAccentColor}" TextWrapping="Wrap"/>
 
                                 <StackPanel Spacing="6">
-                                    <TextBlock Text="User Email" FontSize="12" Foreground="#666666"/>
+                                    <TextBlock Text="User Email" FontSize="12" Foreground="{ThemeResource TextFillColorSecondaryBrush}"/>
                                     <TextBox x:Name="UserEmailTextBox" PlaceholderText="Nhập Email OneDrive của User (ví dụ: hieuna@evn.com.vn)..."/>
                                 </StackPanel>
 
                                 <StackPanel Spacing="6">
-                                    <TextBlock Text="Đường dẫn OneDrive hồ sơ không mật" FontSize="12" Foreground="#666666"/>
+                                    <TextBlock Text="Đường dẫn OneDrive hồ sơ không mật" FontSize="12" Foreground="{ThemeResource TextFillColorSecondaryBrush}"/>
                                     <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
                                         <TextBox x:Name="LocalPathTextBox" PlaceholderText="D:\OneDrive - EVN\Tổ Thẩm định..."
                                                  ToolTipService.ToolTip="Ví dụ: D:\OneDrive - EVN\Tổ Thẩm định&#x0a;Đây là thư mục Tổ Thẩm định trên OneDrive của Hiếu, chứa các hồ sơ không mật (task thường)."/>
@@ -134,7 +134,7 @@
                                 </StackPanel>
 
                                 <StackPanel Spacing="6">
-                                    <TextBlock Text="Đường dẫn hồ sơ mật" FontSize="12" Foreground="#666666"/>
+                                    <TextBlock Text="Đường dẫn hồ sơ mật" FontSize="12" Foreground="{ThemeResource TextFillColorSecondaryBrush}"/>
                                     <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
                                         <TextBox x:Name="PrivatePathTextBox" PlaceholderText="D:\onedrive_bh\OneDrive - EVN\Tổ thẩm định..."
                                                  ToolTipService.ToolTip="Ví dụ: D:\OneDrive - Hoàng\Tổ Thẩm định&#x0a;Đây là thư mục Tổ Thẩm định trên OneDrive của Hoàng, chứa các hồ sơ mật (private task). Chỉ bạn và anh Hoàng nhìn thấy."/>
@@ -157,7 +157,7 @@
             <!-- ROW 3: ACTIONS BUTTONS -->
             <StackPanel Grid.Row="3" Orientation="Horizontal" HorizontalAlignment="Right" Spacing="12">
                 <Button x:Name="CancelButton" Click="OnCancelClick" Content="Hủy" Width="100"/>
-                <Button x:Name="SaveButton" Click="OnSaveClick" Content="Lưu &amp; Đồng bộ" Width="150" Background="#0078D4" Foreground="White" FontWeight="SemiBold"/>
+                <Button x:Name="SaveButton" Click="OnSaveClick" Content="Lưu &amp; Đồng bộ" Width="150" Background="{ThemeResource SystemAccentColor}" Foreground="White" FontWeight="SemiBold"/>
             </StackPanel>
         </Grid>
 

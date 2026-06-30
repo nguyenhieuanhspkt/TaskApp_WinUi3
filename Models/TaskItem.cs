@@ -97,11 +97,20 @@ namespace TaskApp_WinUI3.Models
         public string CalculatedLocalPath { get; set; } = string.Empty;
 
         [JsonIgnore]
+        public bool CanUserModify { get; set; } = true;
+
+        [JsonIgnore]
         public string SharePointItemId { get; set; } = string.Empty;
 
         [JsonIgnore]
         public Microsoft.UI.Xaml.Visibility PrivateBadgeVisibility =>
             IsPrivate && !string.IsNullOrEmpty(TargetUser) ? Microsoft.UI.Xaml.Visibility.Visible : Microsoft.UI.Xaml.Visibility.Collapsed;
+
+        [JsonIgnore]
+        public string PrivateBadgeLabel =>
+            IsPrivate && !string.IsNullOrEmpty(TargetUser)
+                ? $"🔒 Mật ({TargetUser})"
+                : string.Empty;
 
         [JsonIgnore]
         public bool IsOverdue
@@ -165,19 +174,19 @@ namespace TaskApp_WinUI3.Models
 
         [JsonIgnore]
         public Microsoft.UI.Xaml.Visibility SentButtonVisibility =>
-            Status == "doing" ? Microsoft.UI.Xaml.Visibility.Visible : Microsoft.UI.Xaml.Visibility.Collapsed;
+            (Status == "doing" && CanUserModify) ? Microsoft.UI.Xaml.Visibility.Visible : Microsoft.UI.Xaml.Visibility.Collapsed;
 
         [JsonIgnore]
         public Microsoft.UI.Xaml.Visibility DoneButtonVisibility =>
-            Status == "doing" ? Microsoft.UI.Xaml.Visibility.Visible : Microsoft.UI.Xaml.Visibility.Collapsed;
+            (Status == "doing" && CanUserModify) ? Microsoft.UI.Xaml.Visibility.Visible : Microsoft.UI.Xaml.Visibility.Collapsed;
 
         [JsonIgnore]
         public Microsoft.UI.Xaml.Visibility SentCompleteButtonVisibility =>
-            Status == "sent" ? Microsoft.UI.Xaml.Visibility.Visible : Microsoft.UI.Xaml.Visibility.Collapsed;
+            (Status == "sent" && CanUserModify) ? Microsoft.UI.Xaml.Visibility.Visible : Microsoft.UI.Xaml.Visibility.Collapsed;
 
         [JsonIgnore]
         public Microsoft.UI.Xaml.Visibility ReceiveBackButtonVisibility =>
-            Status == "sent" ? Microsoft.UI.Xaml.Visibility.Visible : Microsoft.UI.Xaml.Visibility.Collapsed;
+            (Status == "sent" && CanUserModify) ? Microsoft.UI.Xaml.Visibility.Visible : Microsoft.UI.Xaml.Visibility.Collapsed;
 
         [JsonIgnore]
         public SolidColorBrush CategoryBgBrush => Category switch

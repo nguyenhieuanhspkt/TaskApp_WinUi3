@@ -299,6 +299,7 @@ namespace TaskApp_WinUI3.ViewModels
                 .ToList();
             foreach (var item in page)
             {
+                item.CanUserModify = CanModify(item);
                 Tasks.Add(item);
             }
         }

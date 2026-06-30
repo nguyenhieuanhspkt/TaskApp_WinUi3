@@ -16,6 +16,7 @@
         <ComboBox x:Name="CategoryInput" x:FieldModifier="public" Header="Loại Task" HorizontalAlignment="Stretch" SelectedIndex="0">
             <ComboBoxItem Content="Dự toán"/>
             <ComboBoxItem Content="Đấu thầu"/>
+            <ComboBoxItem Content="Thẩm tra"/>
             <ComboBoxItem Content="Khác"/>
         </ComboBox>
 
@@ -36,7 +37,7 @@
                     DateFormat="{}{day.integer}/{month.integer}/{year.full}"/>
 
         <TextBlock x:Name="ErrorText" x:FieldModifier="public"
-                   Foreground="#E81123" FontSize="12" FontWeight="SemiBold"
+                   Foreground="{ThemeResource SystemControlErrorTextForegroundBrush}" FontSize="12" FontWeight="SemiBold"
                    Visibility="Collapsed" TextWrapping="Wrap"/>
     </StackPanel>
 </UserControl>

@@ -23,7 +23,7 @@
                 HorizontalAlignment="Stretch" Height="40"
                 CornerRadius="8" Click="CopyButton_Click"/>
 
-        <Border Background="#FFF3E0" CornerRadius="8" Padding="12" BorderThickness="1">
+        <Border Background="{ThemeResource LayerFillColorDefaultBrush}" CornerRadius="8" Padding="12" BorderThickness="1">
             <StackPanel Spacing="4">
                 <TextBlock Text="Hướng dẫn:" FontWeight="SemiBold" FontSize="13"/>
                 <TextBlock TextWrapping="Wrap" FontSize="12"
@@ -31,7 +31,7 @@
             </StackPanel>
         </Border>
 
-        <TextBlock x:Name="StatusText" FontSize="12" Foreground="Gray"
+        <TextBlock x:Name="StatusText" FontSize="12" Foreground="{ThemeResource TextFillColorSecondaryBrush}"
                    TextWrapping="Wrap"/>
     </StackPanel>
 </ContentDialog>

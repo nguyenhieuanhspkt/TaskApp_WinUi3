@@ -10,8 +10,8 @@
 
     <StackPanel Spacing="12" MinWidth="380">
         <TextBlock x:Name="FolderText" FontWeight="SemiBold" FontSize="14"/>
-        <TextBlock x:Name="TypeText" FontSize="12" Foreground="#666"/>
-        <TextBlock x:Name="OwnerText" FontSize="12" Foreground="#666"/>
+        <TextBlock x:Name="TypeText" FontSize="12" Foreground="{ThemeResource TextFillColorSecondaryBrush}"/>
+        <TextBlock x:Name="OwnerText" FontSize="12" Foreground="{ThemeResource TextFillColorSecondaryBrush}"/>
         <TextBlock x:Name="ResultText" FontSize="13" Visibility="Collapsed"/>
     </StackPanel>
 </ContentDialog>
