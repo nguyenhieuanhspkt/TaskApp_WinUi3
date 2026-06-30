@@ -11,25 +11,29 @@ Tài liệu này chỉ tập trung vào các hạng mục cải tiến giao di�
 * **Chi tiết cần sửa:**
   - Chuyển màu nền và màu chữ của các khối thống kê thành màu bán trong suốt (Semi-transparent) để tự động thích ứng với cả 2 chế độ (Sáng/Tối):
     - **Khối Đang xử lý:**
-      - Đổi `Background="#E0F2FE"` thành `Background="{ThemeResource SystemAccentColor}"` kết hợp thêm thuộc tính `Opacity="0.15"` cho Border, hoặc dùng `{ThemeResource SystemControlHighlightAccent2Brush}`.
-      - Đổi `Foreground="#0369A1"` của chữ và số thành `{ThemeResource SystemAccentColor}` hoặc `{ThemeResource TextFillColorPrimaryBrush}`.
+      - Đổi màu nền của Border `Background="#E0F2FE"` thành `Background="{ThemeResource SystemAccentColor}"` kết hợp thêm thuộc tính `Opacity="0.15"` cho Border, hoặc sử dụng `{ThemeResource SystemControlHighlightAccent2Brush}`.
+      - Đổi màu chữ `Foreground="#0369A1"` thành `{ThemeResource SystemAccentColor}` hoặc `{ThemeResource TextFillColorPrimaryBrush}`.
     - **Khối Đã gửi:**
-      - Đổi `Background="#FEF3C7"` thành màu Warning của hệ thống hoặc màu Accent kết hợp Opacity thấp.
+      - Đổi màu nền của Border `Background="#FEF3C7"` thành màu Warning của hệ thống hoặc màu Accent kết hợp Opacity thấp (`Opacity="0.15"`).
       - Đổi màu chữ `Foreground="#B45309"` thành `{ThemeResource TextFillColorPrimaryBrush}` hoặc màu cam/vàng tối ưu cho chế độ tối.
     - **Khối Hoàn thành:**
-      - Đổi `Background="#D1FAE5"` thành màu Success hệ thống hoặc màu Accent kết hợp Opacity thấp.
+      - Đổi màu nền của Border `Background="#D1FAE5"` thành màu Success hệ thống hoặc màu Accent kết hợp Opacity thấp (`Opacity="0.15"`).
       - Đổi màu chữ `Foreground="#047857"` thành `{ThemeResource TextFillColorPrimaryBrush}` hoặc màu xanh lá tối ưu cho chế độ tối.
+    - **Khối Tổng quan:**
+      - Đổi nền Border `Background="#F8FAFC"` thành `{ThemeResource CardBackgroundFillColorDefaultBrush}`.
 
-### Hạng mục 2: Cập nhật màu sắc cho các Hộp thoại phụ còn lại (Dialogs)
-* **Hiện trạng:** Các dialog (`ApproveRequestsDialog.xaml`, `TaskHistoryDialog.xaml`, `TransferLinkDialog.xaml`) vẫn chứa nhiều nền và viền màu hex tĩnh sáng, gây lệch tông khi hiển thị ở chế độ Tối.
+### Hạng mục 2: Tương thích màu sắc trong Hộp thoại yêu cầu quyền (`RequestAccessDialog.xaml`)
+* **Hiện trạng:** Các TextBlock `TypeText` và `OwnerText` đang dùng màu chữ xám cứng `Foreground="#666"`, gây khó đọc và thiếu tương phản khi hiển thị ở chế độ Tối.
 * **Chi tiết cần sửa:**
-  - Trong `ApproveRequestsDialog.xaml`:
-    - Viền item: Thay `BorderBrush="#E5E7EB"` bằng `BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"`.
-    - Màu chữ phụ: Thay màu cứng bằng `{ThemeResource TextFillColorTertiaryBrush}`.
-  - Trong `TaskHistoryDialog.xaml`:
-    - Khối thông tin: Thay `Background="#F0F4F8"` thành `Background="{ThemeResource LayerFillColorDefaultBrush}"` hoặc `{ThemeResource CardBackgroundFillColorSecondaryBrush}`.
-  - Trong `TransferLinkDialog.xaml`:
-    - Khối Hướng dẫn: Thay `Background="#FFF3E0"` thành `Background="{ThemeResource LayerFillColorDefaultBrush}"` hoặc sử dụng màu Accent hệ thống kết hợp độ đục thấp.
+  - Đổi thuộc tính `Foreground="#666"` thành `Foreground="{ThemeResource TextFillColorSecondaryBrush}"` ở dòng 13 và 14.
+
+### Hạng mục 3: Chuẩn hóa nhãn lỗi trong Form tạo mới task (`NewTaskForm.xaml`)
+* **Hiện trạng:** Nhãn lỗi `ErrorText` ở cuối form đang sử dụng mã màu đỏ cứng `Foreground="#E81123"`.
+* **Chi tiết cần sửa:**
+  - Đổi màu chữ thông báo lỗi thành tài nguyên chuẩn hệ thống:
+    ```xaml
+    Foreground="{ThemeResource SystemControlErrorTextForegroundBrush}"
+    ```
 
 ---
 
@@ -38,5 +42,6 @@ Tài liệu này chỉ tập trung vào các hạng mục cải tiến giao di�
 ### Kiểm thử trực quan sau khi sửa
 1. Bật chế độ Tối (Dark Mode) trên Windows Settings.
 2. Khởi chạy ứng dụng và kiểm tra lần lượt:
-   - Giao diện Bảng thống kê (3 ô số lượng hiển thị dịu mắt, tương phản tốt).
-   - Mở thử các Dialog: Duyệt yêu cầu, Lịch sử tác vụ, Chuyển file LAN (Tất cả phải chuyển sang nền sẫm đồng bộ).
+   - Giao diện Bảng thống kê Dashboard (3 ô số lượng hiển thị dịu mắt, tương phản tốt).
+   - Thử mở Dialog yêu cầu quyền truy cập (khi kích hoạt từ danh sách hồ sơ).
+   - Thử tạo mới task, bỏ trống tên và nhấn Lưu để kích hoạt lỗi (nhãn báo lỗi màu đỏ dịu tương thích Dark Mode).
