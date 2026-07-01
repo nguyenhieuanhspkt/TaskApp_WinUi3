@@ -590,6 +590,59 @@ namespace TaskApp_WinUI3.Services
             }
         }
 
+        /// <summary>
+        /// Xóa vĩnh viễn thư mục. Hỗ trợ cả public và private task.
+        /// </summary>
+        public bool DeleteFolderPermanently(TaskItem task)
+        {
+            System.Diagnostics.Debug.WriteLine($"[ApiService] DeleteFolderPermanently: task.Id={task.Id}, Folder='{task.Folder}', IsPrivate={task.IsPrivate}, TargetUser='{task.TargetUser}'");
+
+            string? root = GetOneDriveRootPath();
+            if (string.IsNullOrEmpty(root))
+            {
+                System.Diagnostics.Debug.WriteLine($"[ApiService] DeleteFolderPermanently FAIL: root null/empty");
+                return false;
+            }
+
+            string oldPath;
+            if (task.IsPrivate && !string.IsNullOrEmpty(task.TargetUser))
+            {
+                var (_, userSettings) = SettingsService.LoadSettings();
+                string? privateRoot = userSettings.PrivateRootPath;
+                string? privateName = ConfigLoader.GetPrivateNameForUser(task.TargetUser);
+                if (string.IsNullOrEmpty(privateRoot) || string.IsNullOrEmpty(privateName))
+                {
+                    System.Diagnostics.Debug.WriteLine($"[ApiService] DeleteFolderPermanently FAIL: privateRoot or privateName empty");
+                    return false;
+                }
+                oldPath = Path.Combine(privateRoot, $"Năm {task.Year}", privateName, task.Folder);
+            }
+            else
+            {
+                oldPath = Path.Combine(root, $"Năm {task.Year}", task.Folder);
+            }
+
+            System.Diagnostics.Debug.WriteLine($"[ApiService] DeleteFolderPermanently: path='{oldPath}'");
+
+            if (!Directory.Exists(oldPath))
+            {
+                System.Diagnostics.Debug.WriteLine($"[ApiService] DeleteFolderPermanently: Directory NOT FOUND on disk");
+                return true;
+            }
+
+            try
+            {
+                Directory.Delete(oldPath, true);
+                System.Diagnostics.Debug.WriteLine($"[ApiService] Đã xóa vĩnh viễn folder: {oldPath}");
+                return true;
+            }
+            catch (Exception ex)
+            {
+                System.Diagnostics.Debug.WriteLine($"[ApiService] Lỗi xóa vĩnh viễn folder {oldPath}: {ex.Message}");
+                return false;
+            }
+        }
+
         private static bool IsFolderReallyEmpty(string folderPath)
         {
             if (!Directory.Exists(folderPath)) return true;

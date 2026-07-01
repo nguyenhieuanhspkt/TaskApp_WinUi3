@@ -248,9 +248,12 @@ namespace TaskApp_WinUI3.Services
         {
             string? url = isPrivate ? ConfigLoader.PrivateFolderUrl : ConfigLoader.SharedFolderUrl;
             if (string.IsNullOrEmpty(url))
+            {
+                // Ném lỗi với thông báo cụ thể để UI bắt lấy
                 throw new InvalidOperationException(isPrivate
-                    ? "Chưa cấu hình Private Folder URL cho task mật. Vào Settings → Admin để thiết lập."
-                    : "Chưa cấu hình Shared Folder URL cho task thường. Vào Settings → Admin để thiết lập.");
+                    ? "Chưa cấu hình Private Folder URL. Hãy thiết lập trong Settings."
+                    : "Chưa cấu hình Shared Folder URL. Hãy thiết lập trong Settings.");
+            }
             return await ResolveDriveInfoFromUrlAsync(url);
         }
 

@@ -72,7 +72,7 @@ namespace TaskApp_WinUI3.Views
             }
             catch (Exception ex)
             {
-                ShowStatus($"Lỗi: {ex.Message}", InfoBarSeverity.Error);
+                HandleException(ex);
             }
             finally
             {
@@ -111,6 +111,16 @@ namespace TaskApp_WinUI3.Views
             StatusBar.Message = message;
             StatusBar.Severity = severity;
             StatusBar.IsOpen = true;
+        }
+
+        private void HandleException(Exception ex)
+        {
+            ShowStatus($"Lỗi: {ex.Message}", InfoBarSeverity.Error);
+            if (ex is InvalidOperationException && ex.Message.Contains("Chưa cấu hình"))
+            {
+                this.Hide();
+                MainWindow.Current?.NavigateTo(typeof(SettingsPage));
+            }
         }
     }
 }

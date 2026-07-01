@@ -8,7 +8,7 @@ using System.Text.RegularExpressions;
 using System.Threading.Tasks;
 using TaskApp_WinUI3.Helpers;
 using TaskApp_WinUI3.Models;
-
+using System.Diagnostics;
 namespace TaskApp_WinUI3.Services
 {
     public class TaskService
@@ -103,14 +103,22 @@ namespace TaskApp_WinUI3.Services
 
         public bool CanManagePermissions(TaskItem task)
         {
-            bool isActuallyPrivate = task.IsPrivate && !string.IsNullOrEmpty(task.TargetUser);
+            Debug.WriteLine($"[DEBUG] Kiểm tra quyền: User='{CurrentUser}', Author='{task.Author}', Private={task.IsPrivate}");
 
-            if (!isActuallyPrivate &&
-                string.Equals(CurrentUser, "hieuna", StringComparison.OrdinalIgnoreCase))
+            // 1. Nếu chính là người tạo ra hồ sơ (Author), mặc định có quyền
+            bool isAuthor = string.Equals(CurrentUser, task.Author, StringComparison.OrdinalIgnoreCase);
+
+            // 2. Nếu là Admin cố định
+            bool isAdmin = string.Equals(CurrentUser, "hieuna", StringComparison.OrdinalIgnoreCase) || 
+                        string.Equals(CurrentUser, "hoangbh", StringComparison.OrdinalIgnoreCase);
+
+            if (isAuthor || isAdmin)
+            {
+                Debug.WriteLine("[DEBUG] Quyền được cấp: TRUE");
                 return true;
-            if (isActuallyPrivate &&
-                string.Equals(CurrentUser, "hoangbh", StringComparison.OrdinalIgnoreCase))
-                return true;
+            }
+
+            Debug.WriteLine("[DEBUG] Quyền bị từ chối: FALSE");
             return false;
         }
 
@@ -283,21 +291,51 @@ namespace TaskApp_WinUI3.Services
                            : (false, "Lỗi cập nhật.");
         }
 
-        public async Task<(bool Success, string Message)> DeleteTaskAsync(TaskItem task)
+        public async Task<(bool Success, string Message)> DeleteTaskAsync(TaskItem task, bool deleteFolderPermanently = false)
         {
             if (!CanModify(task))
                 return (false, "Bạn không có quyền xóa hồ sơ này.");
 
-            // 1. Local: đổi tên folder → _đã xóa
-            bool renamed = _apiService.MarkFolderDeleted(task);
-            if (!renamed)
-                System.Diagnostics.Debug.WriteLine($"[TaskService] MarkFolderDeleted FAILED for task {task.Id} (Folder='{task.Folder}'), vẫn tiếp tục xoá JSON");
+            // Chỉ cho phép xóa vĩnh viễn nếu folder thực sự trống và UI yêu cầu
+            bool isFolderEmpty = IsFolderEmpty(task);
+            bool shouldDeletePermanently = isFolderEmpty && deleteFolderPermanently;
+
+            // 1. Local: xóa vĩnh viễn hoặc đổi tên folder → _đã xóa
+            bool folderOk = shouldDeletePermanently
+                ? _apiService.DeleteFolderPermanently(task)
+                : _apiService.MarkFolderDeleted(task);
+
+            if (!folderOk)
+                System.Diagnostics.Debug.WriteLine($"[TaskService] Folder operation FAILED for task {task.Id} (Folder='{task.Folder}'), vẫn tiếp tục xoá JSON");
 
             // 2. JSON: xóa khỏi danh sách
             bool deleted = await _apiService.DeleteTaskAsync(task);
             _apiService.InvalidateCache();
             return deleted ? (true, $"Đã xóa hồ sơ {task.Id} ({task.Year}).")
                            : (false, "Lỗi xóa hồ sơ.");
+        }
+
+        /// <summary>
+        /// Kiểm tra xem thư mục của hồ sơ có trống hay không (bỏ qua các file hệ thống ẩn)
+        /// </summary>
+        public bool IsFolderEmpty(TaskItem task)
+        {
+            string path = GetTaskFolderPath(task);
+            if (string.IsNullOrEmpty(path) || !Directory.Exists(path)) return true;
+
+            try
+            {
+                var files = Directory.GetFiles(path)
+                    .Select(Path.GetFileName)
+                    .Where(f => f != ".DS_Store" && f != "Thumbs.db" && f != "desktop.ini");
+                var dirs = Directory.GetDirectories(path);
+
+                return !files.Any() && !dirs.Any();
+            }
+            catch
+            {
+                return false;
+            }
         }
 
         public async Task<(bool Success, string Message)> FinalizeTaskAsync(TaskItem task, Dictionary<string, string> finalReport)

@@ -843,6 +843,24 @@ namespace TaskApp_WinUI3.Views
         {
             if (task == null) return;
 
+            string? url = task.IsActuallyPrivate ? ConfigLoader.PrivateFolderUrl : ConfigLoader.SharedFolderUrl;
+            if (string.IsNullOrEmpty(url))
+            {
+                ContentDialog errDialog = new()
+                {
+                    Title = "Chưa cấu hình OneDrive URL",
+                    Content = task.IsActuallyPrivate
+                        ? "Chưa cấu hình Private Folder URL cho hồ sơ mật. Hệ thống sẽ chuyển hướng bạn đến trang Cấu hình để thiết lập."
+                        : "Chưa cấu hình Shared Folder URL cho hồ sơ thường. Hệ thống sẽ chuyển hướng bạn đến trang Cấu hình để thiết lập.",
+                    CloseButtonText = "Đóng",
+                    XamlRoot = this.XamlRoot
+                };
+                await errDialog.ShowAsync();
+
+                this.Frame?.Navigate(typeof(SettingsPage));
+                return;
+            }
+
             IntPtr hWnd = IntPtr.Zero;
             if (this.XamlRoot?.ContentIslandEnvironment != null)
             {
@@ -984,27 +1002,54 @@ namespace TaskApp_WinUI3.Views
         private async void OnMenuDeleteTaskClick(TaskItem task)
         {
             if (task == null) return;
-
-            ContentDialog deleteDialog = new()
+            
+            // 1. Kiểm tra trạng thái folder thông qua Service
+            bool isFolderEmpty = ViewModel.TaskService?.IsFolderEmpty(task) ?? true;
+            
+            ContentDialog deleteDialog;
+            if (isFolderEmpty)
             {
-                Title = "Xác nhận xóa",
-                Content = $"Bạn có chắc muốn xóa hồ sơ: {task.Title}?",
-                PrimaryButtonText = "Xóa",
-                CloseButtonText = "Hủy",
-                XamlRoot = this.XamlRoot
-            };
-
-            if (await deleteDialog.ShowAsync() == ContentDialogResult.Primary)
+                deleteDialog = new()
+                {
+                    Title = "Xác nhận xóa hồ sơ",
+                    Content = $"Bạn có chắc chắn muốn xóa hồ sơ: {task.Title}?\n\nThư mục của hồ sơ này hiện đang trống. Bạn có muốn xóa vĩnh viễn thư mục trống này trên OneDrive không?",
+                    PrimaryButtonText = "Xóa & Xóa luôn Folder",
+                    SecondaryButtonText = "Xóa (Giữ lại Folder)",
+                    CloseButtonText = "Hủy",
+                    DefaultButton = ContentDialogButton.Secondary,
+                    XamlRoot = this.XamlRoot
+                };
+            }
+            else
             {
-                bool success = await ViewModel.DeleteTaskAsync(task);
-                if (success)
+                deleteDialog = new()
                 {
-                    RefreshKpiAndFooter();
-                }
-                else
-                {
-                    await ShowErrorDialog("Lỗi xóa hồ sơ", "Không thể xóa hồ sơ trên Cloud. Vui lòng kiểm tra lại kết nối.");
-                }
+                    Title = "Xác nhận xóa hồ sơ",
+                    Content = $"Bạn có chắc chắn muốn xóa hồ sơ: {task.Title}?\n\nThư mục chứa tài liệu có dữ liệu nên sẽ được đổi tên thành '_đã xóa' để bảo vệ tài liệu (xóa mềm).",
+                    PrimaryButtonText = "Xóa",
+                    CloseButtonText = "Hủy",
+                    DefaultButton = ContentDialogButton.Primary,
+                    XamlRoot = this.XamlRoot
+                };
+            }
+
+            var result = await deleteDialog.ShowAsync();
+            if (result == ContentDialogResult.None)
+            {
+                return; // Dừng lại, không làm gì cả
+            }
+
+            // Chỉ xóa vĩnh viễn nếu folder trống và người dùng chọn "Xóa & Xóa luôn Folder" (Primary)
+            bool deleteFolderPermanently = isFolderEmpty && (result == ContentDialogResult.Primary);
+            
+            bool success = await ViewModel.DeleteTaskAsync(task, deleteFolderPermanently);
+            if (success)
+            {
+                RefreshKpiAndFooter();
+            }
+            else
+            {
+                await ShowErrorDialog("Lỗi xóa hồ sơ", "Không thể xóa hồ sơ trên Cloud hoặc Local. Vui lòng kiểm tra lại kết nối.");
             }
         }
 

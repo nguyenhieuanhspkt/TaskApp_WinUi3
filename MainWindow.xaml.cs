@@ -9,6 +9,13 @@ namespace TaskApp_WinUI3
     {
         private static Microsoft.UI.Windowing.AppWindow? _appWindow;
 
+        public static new MainWindow? Current { get; private set; }
+
+        public void NavigateTo(Type pageType)
+        {
+            RootFrame?.Navigate(pageType);
+        }
+
         public static void Maximize()
         {
             if (_appWindow?.Presenter is Microsoft.UI.Windowing.OverlappedPresenter presenter)
@@ -17,6 +24,7 @@ namespace TaskApp_WinUI3
 
         public MainWindow()
         {
+            Current = this;
             this.InitializeComponent();
             this.SystemBackdrop = new Microsoft.UI.Xaml.Media.MicaBackdrop();
             this.Closed += MainWindow_Closed;

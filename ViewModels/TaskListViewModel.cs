@@ -224,11 +224,11 @@ namespace TaskApp_WinUI3.ViewModels
             return success;
         }
 
-        public async Task<bool> DeleteTaskAsync(TaskItem task)
+        public async Task<bool> DeleteTaskAsync(TaskItem task, bool deleteFolderPermanently = false)
         {
             if (_taskService == null) return false;
 
-            var (success, _) = await _taskService.DeleteTaskAsync(task);
+            var (success, _) = await _taskService.DeleteTaskAsync(task, deleteFolderPermanently);
             if (success)
             {
                 _apiService.InvalidateCache();

@@ -42,7 +42,7 @@ namespace TaskApp_WinUI3.Views
 
             PermissionsListView.ItemsSource = _permissions;
             LoadUsers();
-            _ = LoadPermissionsAsync();
+            this.Loaded += (sender, args) => { _ = LoadPermissionsAsync(); };
         }
 
         private void LoadUsers()
@@ -83,11 +83,21 @@ namespace TaskApp_WinUI3.Views
             }
             catch (Exception ex)
             {
-                ShowInfoBar(InfoBarSeverity.Error, $"Lỗi tải danh sách: {ex.Message}");
+                HandleException(ex, "Lỗi tải danh sách");
             }
             finally
             {
                 SetBusy(false);
+            }
+        }
+
+        private void HandleException(Exception ex, string customMsgPrefix)
+        {
+            ShowInfoBar(InfoBarSeverity.Error, $"{customMsgPrefix}: {ex.Message}");
+            if (ex is InvalidOperationException && ex.Message.Contains("Chưa cấu hình"))
+            {
+                this.Hide();
+                MainWindow.Current?.NavigateTo(typeof(SettingsPage));
             }
         }
 
@@ -131,7 +141,7 @@ namespace TaskApp_WinUI3.Views
             }
             catch (Exception ex)
             {
-                ShowInfoBar(InfoBarSeverity.Error, $"Lỗi: {ex.Message}");
+                HandleException(ex, "Lỗi");
                 return false;
             }
             finally
@@ -190,7 +200,7 @@ namespace TaskApp_WinUI3.Views
             }
             catch (Exception ex)
             {
-                ShowInfoBar(InfoBarSeverity.Error, $"Lỗi: {ex.Message}");
+                HandleException(ex, "Lỗi");
             }
             finally
             {

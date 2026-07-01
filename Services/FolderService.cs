@@ -28,8 +28,9 @@ namespace TaskApp_WinUI3.Services
 
             // 2. Lấy cấu hình và kết hợp đường dẫn
             string fullPath = string.Empty;
+            string source = "NONE"; // Biến này sẽ lưu tên ưu tiên đã chọn
 
-            // Ưu tiên 1: Nếu là private task, resolve từ PrivateRootPath
+            // 1. Private Task
             if (selectedTask.IsPrivate && !string.IsNullOrEmpty(selectedTask.TargetUser))
             {
                 var (_, userSettings) = SettingsService.LoadSettings();
@@ -37,37 +38,39 @@ namespace TaskApp_WinUI3.Services
                 string? privateName = ConfigLoader.GetPrivateNameForUser(selectedTask.TargetUser);
                 if (!string.IsNullOrEmpty(privateRoot) && !string.IsNullOrEmpty(privateName))
                 {
-                    fullPath = Path.Combine(privateRoot,
-                        "Năm " + selectedTask.Year.ToString(),
-                        privateName,
-                        selectedTask.Folder.TrimStart('\\', '/'));
+                    fullPath = Path.Combine(privateRoot, "Năm " + selectedTask.Year, privateName, selectedTask.Folder.TrimStart('\\', '/'));
+                    source = "Priority 1 (Private)";
                 }
             }
 
-            // Ưu tiên 2: Lấy trực tiếp từ thuộc tính CalculatedLocalPath của TaskItem
+            // 2. CalculatedLocalPath
             if (string.IsNullOrEmpty(fullPath) && !string.IsNullOrEmpty(selectedTask.CalculatedLocalPath))
             {
                 fullPath = selectedTask.CalculatedLocalPath;
+                source = "Priority 2 (CalculatedLocalPath)";
             }
-            // Ưu tiên 3: Truy vấn từ SettingsService theo tên Folder
+
+            // 3. SettingsService
             if (string.IsNullOrEmpty(fullPath))
             {
                 fullPath = SettingsService.GetCalculatedPath(selectedTask.Folder);
+                if (!string.IsNullOrEmpty(fullPath)) source = "Priority 3 (SettingsService)";
             }
 
-            // Ưu tiên 4 (Dự phòng): Nếu cả hai đều trống thì fallback về cơ chế cũ dùng ConfigLoader
+            // 4. Fallback (ConfigLoader)
             if (string.IsNullOrEmpty(fullPath))
             {
                 string? oneDriveRoot = ConfigLoader.GetPathForCurrentUser();
-                if (string.IsNullOrEmpty(oneDriveRoot))
+                if (!string.IsNullOrEmpty(oneDriveRoot))
                 {
-                    Debug.WriteLine($"[ERROR] Không tìm thấy cấu hình đường dẫn cho user: {ConfigLoader.CurrentUser}");
-                    return;
+                    fullPath = Path.Combine(oneDriveRoot, "Năm " + selectedTask.Year, selectedTask.Folder.TrimStart('\\', '/'));
+                    source = "Priority 4 (Fallback/ConfigLoader)";
                 }
-
-                string yearStr = "Năm " + selectedTask.Year.ToString();
-                fullPath = Path.Combine(oneDriveRoot, yearStr, selectedTask.Folder.TrimStart('\\', '/'));
             }
+
+            // Debug kết quả chọn ưu tiên
+            Debug.WriteLine($"[LOG] Đã quyết định chọn path theo: {source}");
+            Debug.WriteLine($"[LOG] Path cuối cùng: {fullPath}");
 
             // 3. Thực thi mở thư mục
             ExecuteOpenFolder(fullPath);
@@ -80,28 +83,35 @@ namespace TaskApp_WinUI3.Services
         {
             try
             {
-                Debug.WriteLine($"[LOG] Đang cố gắng mở: {fullPath}");
+                // 1. Chuẩn hóa đường dẫn: Path.GetFullPath giúp xử lý '..' hoặc các dấu phân cách thừa
+                // và tự động chuyển đổi sang định dạng chuẩn của Windows
+                string cleanPath = Path.GetFullPath(fullPath);
 
-                if (Directory.Exists(fullPath))
+                Debug.WriteLine($"[LOG] Đang chuẩn hóa và mở: {cleanPath}");
+
+                if (Directory.Exists(cleanPath))
                 {
-                    // Thêm dấu ngoặc kép để Windows xử lý chính xác đường dẫn có khoảng trắng
-                    string argument = $"\"{fullPath}\"";
-
-                    Process.Start(new ProcessStartInfo
+                    // 2. Sử dụng ProcessStartInfo với FileExplorer
+                    // Việc truyền argument trong ngoặc kép là bắt buộc để tránh lỗi với thư mục có khoảng trắng
+                    ProcessStartInfo startInfo = new ProcessStartInfo
                     {
-                        FileName = "explorer.exe", // Gọi thẳng explorer.exe cho ổn định
-                        Arguments = argument,
+                        FileName = "explorer.exe",
+                        Arguments = $"\"{cleanPath}\"", // Sử dụng chuỗi nội suy để bao ngoặc kép
                         UseShellExecute = true
-                    });
+                    };
+
+                    Process.Start(startInfo);
                 }
                 else
                 {
-                    Debug.WriteLine($"[ERROR] Thư mục không tồn tại: {fullPath}");
+                    // Debug lỗi chi tiết hơn nếu không tồn tại
+                    Debug.WriteLine($"[ERROR] Thư mục không tồn tại (đã chuẩn hóa): {cleanPath}");
                 }
             }
             catch (Exception ex)
             {
-                Debug.WriteLine($"[EXCEPTION] Lỗi khi mở thư mục: {ex.Message}");
+                // Ghi log chi tiết lỗi để dễ debug trên máy cơ quan/máy nhà
+                Debug.WriteLine($"[EXCEPTION] Lỗi không mong muốn khi mở thư mục '{fullPath}': {ex.Message}");
             }
         }
     }
