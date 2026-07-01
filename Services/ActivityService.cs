@@ -101,7 +101,12 @@ namespace TaskApp_WinUI3.Services
                             if (fi.LastWriteTime >= limitDate)
                             {
                                 string fileName = fi.Name;
-                                if (fileName.EndsWith(".json") || fileName.StartsWith("~$")) continue; // Bỏ qua file cấu hình và file tạm ẩn của Word
+                                if (fileName.EndsWith(".json") || 
+                                    fileName.StartsWith("~$") || 
+                                    string.Equals(fileName, "desktop.ini", StringComparison.OrdinalIgnoreCase) ||
+                                    (fi.Attributes & System.IO.FileAttributes.Hidden) != 0 ||
+                                    (fi.Attributes & System.IO.FileAttributes.System) != 0) 
+                                    continue; // Bỏ qua file cấu hình, file ẩn, file hệ thống và file tạm ẩn của Word
 
                                 string folderName = task.Folder;
                                 string relativePath = "";
