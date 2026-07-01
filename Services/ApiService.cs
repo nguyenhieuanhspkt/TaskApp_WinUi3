@@ -83,7 +83,7 @@ namespace TaskApp_WinUI3.Services
                 return _tasksCache;
             }
 
-            _tasksCache = LoadTasksFromLocalJson();
+            _tasksCache = LoadTasksFromSQLite();
             _cacheTimestamp = DateTime.Now;
             return _tasksCache;
         }
@@ -277,6 +277,67 @@ namespace TaskApp_WinUI3.Services
                 System.Diagnostics.Debug.WriteLine($"[ApiService] Lỗi gọi API xóa task: {ex.Message}");
                 return false;
             }
+        }
+
+        private List<TaskItem> LoadTasksFromSQLite()
+        {
+            var allTasks = new List<TaskItem>();
+            try
+            {
+                string? oneDriveRoot = GetOneDriveRootPath();
+                if (string.IsNullOrEmpty(oneDriveRoot) || !Directory.Exists(oneDriveRoot))
+                {
+                    System.Diagnostics.Debug.WriteLine("[Sqlite Mode] Không tìm thấy đường dẫn OneDrive cục bộ hợp lệ để load SQLite.");
+                    return LoadTasksFromLocalJson(); // Fallback sang JSON nếu mất đường dẫn
+                }
+
+                // Quét qua các năm
+                foreach (int year in GetAvailableYears())
+                {
+                    string dbPath = Path.Combine(oneDriveRoot, $"Năm {year}", "TaskApp", "tasks.db");
+                    string jsonPath = Path.Combine(oneDriveRoot, $"Năm {year}", "TaskApp", "tasks.json");
+
+                    // Tự động di trú dữ liệu cũ nếu SQLite chưa có
+                    if (!File.Exists(dbPath) || new FileInfo(dbPath).Length == 0)
+                    {
+                        if (File.Exists(jsonPath))
+                        {
+                            var jsonTasks = new List<TaskItem>();
+                            LoadTasksFromFile(jsonPath, year, jsonTasks); // Gọi hàm đọc tự kích hoạt BulkSave sang SQLite
+                        }
+                    }
+
+                    if (File.Exists(dbPath))
+                    {
+                        var sqliteTasks = SqliteDbHelper.LoadTasks(dbPath);
+                        foreach (var t in sqliteTasks)
+                        {
+                            if (t.Year == 0) t.Year = year;
+                            if (!allTasks.Any(existing => existing.Id == t.Id && existing.Year == t.Year))
+                            {
+                                allTasks.Add(t);
+                            }
+                        }
+                    }
+                }
+
+                // Sắp xếp danh sách giống cơ chế cũ (Năm giảm dần, ID giảm dần)
+                allTasks.Sort((a, b) =>
+                {
+                    int yearCompare = b.Year.CompareTo(a.Year);
+                    if (yearCompare != 0) return yearCompare;
+                    return b.Id.CompareTo(a.Id);
+                });
+
+                System.Diagnostics.Debug.WriteLine($"[Sqlite Mode] Đã nạp thành công {allTasks.Count} hồ sơ từ SQLite cục bộ.");
+            }
+            catch (Exception ex)
+            {
+                System.Diagnostics.Debug.WriteLine($"[Sqlite Mode] Lỗi load SQLite, tự động fallback sang JSON: {ex.Message}");
+                return LoadTasksFromLocalJson();
+            }
+
+            return allTasks;
         }
 
         /// <summary>
