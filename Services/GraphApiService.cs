@@ -387,170 +387,183 @@ namespace TaskApp_WinUI3.Services
                     requestUrl = $"https://graph.microsoft.com/v1.0/drives/{driveInfo.DriveId}/items/{driveInfo.RootFolderId}/delta";
                 }
 
-                System.Diagnostics.Debug.WriteLine($"[GraphApiService] Calling Delta Query: {requestUrl}");
-                WriteDiagnosticLog($"Calling Delta Query: {requestUrl}");
-                var response = await client.GetAsync(requestUrl);
-                
-                if (response.StatusCode == System.Net.HttpStatusCode.Gone)
+                int pageCount = 0;
+                while (!string.IsNullOrEmpty(requestUrl) && pageCount < 15) // Giới hạn tối đa 15 trang để tránh lặp vô hạn
                 {
-                    System.Diagnostics.Debug.WriteLine("[GraphApiService] Delta link is gone/expired, restarting sync.");
-                    WriteDiagnosticLog("Delta link is gone/expired, restarting sync.");
-                    return (activities, "");
-                }
-
-                WriteDiagnosticLog($"Delta Query HTTP status: {response.StatusCode}");
-                response.EnsureSuccessStatusCode();
-                string json = await response.Content.ReadAsStringAsync();
-                using var doc = JsonDocument.Parse(json);
-                var root = doc.RootElement;
-
-                if (root.TryGetProperty("value", out var valueList) && valueList.ValueKind == JsonValueKind.Array)
-                {
-                    WriteDiagnosticLog($"Delta Query returned {valueList.GetArrayLength()} value items.");
-                    foreach (var item in valueList.EnumerateArray())
+                    pageCount++;
+                    System.Diagnostics.Debug.WriteLine($"[GraphApiService] Calling Delta Query page {pageCount}: {requestUrl}");
+                    WriteDiagnosticLog($"Calling Delta Query page {pageCount}: {requestUrl}");
+                    
+                    var response = await client.GetAsync(requestUrl);
+                    
+                    if (response.StatusCode == System.Net.HttpStatusCode.Gone)
                     {
-                        string debugName = item.TryGetProperty("name", out var nProp) ? nProp.GetString() ?? "" : "";
-                        bool isFile = item.TryGetProperty("file", out _);
-                        bool isFolder = item.TryGetProperty("folder", out _);
-                        System.Diagnostics.Debug.WriteLine($"[GraphApiService] Delta item parsed: name='{debugName}', isFile={isFile}, isFolder={isFolder}");
-                        WriteDiagnosticLog($"Delta item raw: '{debugName}' (isFile={isFile}, isFolder={isFolder})");
+                        System.Diagnostics.Debug.WriteLine("[GraphApiService] Delta link is gone/expired, restarting sync.");
+                        WriteDiagnosticLog("Delta link is gone/expired, restarting sync.");
+                        return (activities, "");
+                    }
 
-                        if (isFile && !string.IsNullOrEmpty(debugName))
+                    WriteDiagnosticLog($"Delta Query page {pageCount} HTTP status: {response.StatusCode}");
+                    response.EnsureSuccessStatusCode();
+                    string json = await response.Content.ReadAsStringAsync();
+                    using var doc = JsonDocument.Parse(json);
+                    var root = doc.RootElement;
+
+                    if (root.TryGetProperty("value", out var valueList) && valueList.ValueKind == JsonValueKind.Array)
+                    {
+                        WriteDiagnosticLog($"Delta Query page {pageCount} returned {valueList.GetArrayLength()} value items.");
+                        foreach (var item in valueList.EnumerateArray())
                         {
-                            string fileName = debugName;
-                            if (fileName.EndsWith(".json")) continue;
+                            string debugName = item.TryGetProperty("name", out var nProp) ? nProp.GetString() ?? "" : "";
+                            bool isFile = item.TryGetProperty("file", out _);
+                            bool isFolder = item.TryGetProperty("folder", out _);
+                            System.Diagnostics.Debug.WriteLine($"[GraphApiService] Delta item parsed: name='{debugName}', isFile={isFile}, isFolder={isFolder}");
+                            WriteDiagnosticLog($"Delta item raw: '{debugName}' (isFile={isFile}, isFolder={isFolder})");
 
-                            string id = item.TryGetProperty("id", out var idProp) ? idProp.GetString() ?? "" : "";
-                            
-                            // Demo Mode: Tự động phân chia xoay vòng tác giả (Kiệt, Chi, Hoàng, Hiếu) dựa trên Hash ID tệp tin
-                             string[] demoNames = new[] { "Nguyễn Huỳnh Tuấn Kiệt", "Nguyễn Văn Chi", "Bùi Huy Hoàng", "Nguyễn Anh Hiếu" };
-                             string[] demoInitials = new[] { "NK", "NC", "BH", "AH" };
-                             int hash = 0;
-                             if (!string.IsNullOrEmpty(id))
-                             {
-                                 foreach (char c in id) hash += c;
-                             }
-                             int index = Math.Abs(hash) % demoNames.Length;
-                             
-                             string modifierName = demoNames[index];
-                             string initials = demoInitials[index];
-
-                             // Tối ưu hóa thời gian: Lấy thời gian lớn nhất giữa ngày tạo (upload) và ngày sửa đổi
-                             DateTime modTime = DateTime.Now;
-                             DateTime parsedCreate = DateTime.MinValue;
-                             DateTime parsedMod = DateTime.MinValue;
-
-                             if (item.TryGetProperty("createdDateTime", out var createProp) && 
-                                 DateTime.TryParse(createProp.GetString(), out var cDate))
-                             {
-                                 parsedCreate = cDate.ToLocalTime();
-                             }
-                             if (item.TryGetProperty("lastModifiedDateTime", out var dateProp) && 
-                                 DateTime.TryParse(dateProp.GetString(), out var mDate))
-                             {
-                                 parsedMod = mDate.ToLocalTime();
-                             }
-
-                             if (parsedCreate != DateTime.MinValue || parsedMod != DateTime.MinValue)
-                             {
-                                 modTime = parsedCreate > parsedMod ? parsedCreate : parsedMod;
-                                 System.Diagnostics.Debug.WriteLine($"[GraphApiService] Calculated Event Time: {modTime} (Create: {parsedCreate}, Mod: {parsedMod}) for file '{fileName}'");
-                             }
-                             WriteDiagnosticLog($"Processing file: '{fileName}', ID: '{id}', Created: '{parsedCreate}', Modified: '{parsedMod}', FinalTime: '{modTime}'");
-
-                            string folderName = "";
-                            string relativePath = "";
-                            if (item.TryGetProperty("parentReference", out var parentEl))
+                            if (isFile && !string.IsNullOrEmpty(debugName))
                             {
-                                if (parentEl.TryGetProperty("name", out var pNameProp))
+                                string fileName = debugName;
+                                if (fileName.EndsWith(".json")) continue;
+
+                                string id = item.TryGetProperty("id", out var idProp) ? idProp.GetString() ?? "" : "";
+                                
+                                // Demo Mode: Tự động phân chia xoay vòng tác giả (Kiệt, Chi, Hoàng, Hiếu) dựa trên Hash ID tệp tin
+                                 string[] demoNames = new[] { "Nguyễn Huỳnh Tuấn Kiệt", "Nguyễn Văn Chi", "Bùi Huy Hoàng", "Nguyễn Anh Hiếu" };
+                                 string[] demoInitials = new[] { "NK", "NC", "BH", "AH" };
+                                 int hash = 0;
+                                 if (!string.IsNullOrEmpty(id))
+                                 {
+                                     foreach (char c in id) hash += c;
+                                 }
+                                 int index = Math.Abs(hash) % demoNames.Length;
+                                 
+                                 string modifierName = demoNames[index];
+                                 string initials = demoInitials[index];
+
+                                 // Tối ưu hóa thời gian: Lấy thời gian lớn nhất giữa ngày tạo (upload) và ngày sửa đổi
+                                 DateTime modTime = DateTime.Now;
+                                 DateTime parsedCreate = DateTime.MinValue;
+                                 DateTime parsedMod = DateTime.MinValue;
+
+                                 if (item.TryGetProperty("createdDateTime", out var createProp) && 
+                                     DateTime.TryParse(createProp.GetString(), out var cDate))
+                                 {
+                                     parsedCreate = cDate.ToLocalTime();
+                                 }
+                                 if (item.TryGetProperty("lastModifiedDateTime", out var dateProp) && 
+                                     DateTime.TryParse(dateProp.GetString(), out var mDate))
+                                 {
+                                     parsedMod = mDate.ToLocalTime();
+                                 }
+
+                                 if (parsedCreate != DateTime.MinValue || parsedMod != DateTime.MinValue)
+                                 {
+                                     modTime = parsedCreate > parsedMod ? parsedCreate : parsedMod;
+                                     System.Diagnostics.Debug.WriteLine($"[GraphApiService] Calculated Event Time: {modTime} (Create: {parsedCreate}, Mod: {parsedMod}) for file '{fileName}'");
+                                 }
+                                 WriteDiagnosticLog($"Processing file: '{fileName}', ID: '{id}', Created: '{parsedCreate}', Modified: '{parsedMod}', FinalTime: '{modTime}'");
+
+                                string folderName = "";
+                                string relativePath = "";
+                                if (item.TryGetProperty("parentReference", out var parentEl))
                                 {
-                                    folderName = pNameProp.GetString() ?? "";
-                                }
-                                if (parentEl.TryGetProperty("path", out var pathProp))
-                                {
-                                    string fullPathString = pathProp.GetString() ?? "";
-                                    int idx = fullPathString.IndexOf("root:/", StringComparison.OrdinalIgnoreCase);
-                                    if (idx >= 0)
+                                    if (parentEl.TryGetProperty("name", out var pNameProp))
                                     {
-                                        relativePath = Uri.UnescapeDataString(fullPathString.Substring(idx + 6));
+                                        folderName = pNameProp.GetString() ?? "";
                                     }
-                                    else
+                                    if (parentEl.TryGetProperty("path", out var pathProp))
                                     {
-                                        idx = fullPathString.IndexOf("root:", StringComparison.OrdinalIgnoreCase);
+                                        string fullPathString = pathProp.GetString() ?? "";
+                                        int idx = fullPathString.IndexOf("root:/", StringComparison.OrdinalIgnoreCase);
                                         if (idx >= 0)
                                         {
-                                            relativePath = Uri.UnescapeDataString(fullPathString.Substring(idx + 5));
+                                            relativePath = Uri.UnescapeDataString(fullPathString.Substring(idx + 6));
                                         }
-                                    }
-
-                                    if (!string.IsNullOrEmpty(relativePath))
-                                    {
-                                        string normalizedPath = relativePath.Replace('\\', '/');
-                                        string[] segments = normalizedPath.Split('/', StringSplitOptions.RemoveEmptyEntries);
-                                        int yearIndex = -1;
-                                        for (int i = 0; i < segments.Length; i++)
+                                        else
                                         {
-                                            if (segments[i].StartsWith("Năm ", StringComparison.OrdinalIgnoreCase))
+                                            idx = fullPathString.IndexOf("root:", StringComparison.OrdinalIgnoreCase);
+                                            if (idx >= 0)
                                             {
-                                                yearIndex = i;
-                                                break;
+                                                relativePath = Uri.UnescapeDataString(fullPathString.Substring(idx + 5));
                                             }
                                         }
-                                        if (yearIndex >= 0 && yearIndex + 1 < segments.Length)
+
+                                        if (!string.IsNullOrEmpty(relativePath))
                                         {
-                                            string nextSegment = segments[yearIndex + 1];
-                                            bool isPrivateUserFolder = false;
-                                            foreach (var pName in ConfigLoader.AllPrivateNames)
+                                            string normalizedPath = relativePath.Replace('\\', '/');
+                                            string[] segments = normalizedPath.Split('/', StringSplitOptions.RemoveEmptyEntries);
+                                            int yearIndex = -1;
+                                            for (int i = 0; i < segments.Length; i++)
                                             {
-                                                if (string.Equals(nextSegment, pName, StringComparison.OrdinalIgnoreCase))
+                                                if (segments[i].StartsWith("Năm ", StringComparison.OrdinalIgnoreCase))
                                                 {
-                                                    isPrivateUserFolder = true;
+                                                    yearIndex = i;
                                                     break;
                                                 }
                                             }
-                                            if (isPrivateUserFolder && yearIndex + 2 < segments.Length)
+                                            if (yearIndex >= 0 && yearIndex + 1 < segments.Length)
                                             {
-                                                folderName = segments[yearIndex + 2];
-                                            }
-                                            else
-                                            {
-                                                folderName = nextSegment;
+                                                string nextSegment = segments[yearIndex + 1];
+                                                bool isPrivateUserFolder = false;
+                                                foreach (var pName in ConfigLoader.AllPrivateNames)
+                                                {
+                                                    if (string.Equals(nextSegment, pName, StringComparison.OrdinalIgnoreCase))
+                                                    {
+                                                        isPrivateUserFolder = true;
+                                                        break;
+                                                    }
+                                                }
+                                                if (isPrivateUserFolder && yearIndex + 2 < segments.Length)
+                                                {
+                                                    folderName = segments[yearIndex + 2];
+                                                }
+                                                else
+                                                {
+                                                    folderName = nextSegment;
+                                                }
                                             }
                                         }
                                     }
                                 }
+
+                                string actionDesc = string.IsNullOrEmpty(folderName) 
+                                    ? $"đã cập nhật tệp tin \"{fileName}\""
+                                    : $"đã cập nhật tệp tin \"{fileName}\" trong thư mục \"{folderName}\"";
+
+                                activities.Add(new ActivityModel
+                                {
+                                    Id = id,
+                                    UserName = modifierName,
+                                    UserAvatar = initials,
+                                    ActionDescription = actionDesc,
+                                    Timestamp = modTime,
+                                    FolderName = folderName,
+                                    RelativePath = relativePath
+                                });
                             }
-
-                            string actionDesc = string.IsNullOrEmpty(folderName) 
-                                ? $"đã cập nhật tệp tin \"{fileName}\""
-                                : $"đã cập nhật tệp tin \"{fileName}\" trong thư mục \"{folderName}\"";
-
-                            activities.Add(new ActivityModel
-                            {
-                                Id = id,
-                                UserName = modifierName,
-                                UserAvatar = initials,
-                                ActionDescription = actionDesc,
-                                Timestamp = modTime,
-                                FolderName = folderName,
-                                RelativePath = relativePath
-                            });
                         }
                     }
-                }
 
-                if (root.TryGetProperty("@odata.deltaLink", out var deltaLinkProp))
-                {
-                    nextDeltaLink = deltaLinkProp.GetString() ?? "";
-                }
-                else if (root.TryGetProperty("@odata.nextLink", out var nextLinkProp))
-                {
-                    nextDeltaLink = nextLinkProp.GetString() ?? "";
+                    if (root.TryGetProperty("@odata.deltaLink", out var deltaLinkProp))
+                    {
+                        nextDeltaLink = deltaLinkProp.GetString() ?? "";
+                        requestUrl = ""; // Hoàn thành full sync, có deltaLink cho các lần gọi sau
+                    }
+                    else if (root.TryGetProperty("@odata.nextLink", out var nextLinkProp))
+                    {
+                        requestUrl = nextLinkProp.GetString() ?? "";
+                        nextDeltaLink = requestUrl; // Lưu nextLink để nếu giữa chừng lỗi thì gọi tiếp
+                    }
+                    else
+                    {
+                        requestUrl = "";
+                    }
                 }
             }
             catch (Exception ex)
             {
                 System.Diagnostics.Debug.WriteLine($"[GraphApiService] Lỗi delta query: {ex.Message}");
+                WriteDiagnosticLog($"Lỗi delta query: {ex.Message}");
             }
 
             return (activities, nextDeltaLink);
