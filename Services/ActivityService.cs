@@ -120,18 +120,16 @@ namespace TaskApp_WinUI3.Services
 
                                 string actionDesc = $"đã cập nhật tệp tin \"{fileName}\" trong thư mục \"{folderName}\"";
 
-                                // Demo Mode: Phân bổ xoay vòng tác giả dựa trên mã băm của tên file
-                                string[] demoNames = new[] { "Nguyễn Huỳnh Tuấn Kiệt", "Nguyễn Văn Chi", "Bùi Huy Hoàng", "Nguyễn Anh Hiếu" };
-                                string[] demoInitials = new[] { "NK", "NC", "BH", "AH" };
-                                int hash = 0;
-                                foreach (char c in fileName) hash += c;
-                                int index = Math.Abs(hash) % demoNames.Length;
+                                // Gán về user hiện tại (người đang chạy app)
+                                string currentUser = Helpers.ConfigLoader.CurrentUser;
+                                string displayName = Helpers.ConfigLoader.GetDisplayNameForUser(currentUser) ?? currentUser;
+                                string initials = Helpers.ConfigLoader.GetInitialsForUser(currentUser) ?? currentUser[..2].ToUpperInvariant();
 
                                 activities.Add(new ActivityModel
                                 {
                                     Id = fi.FullName, // ID là đường dẫn đầy đủ cục bộ
-                                    UserName = demoNames[index],
-                                    UserAvatar = demoInitials[index],
+                                    UserName = displayName,
+                                    UserAvatar = initials,
                                     ActionDescription = actionDesc,
                                     Timestamp = fi.LastWriteTime,
                                     FolderName = folderName,

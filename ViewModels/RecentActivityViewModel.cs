@@ -125,48 +125,41 @@ namespace TaskApp_WinUI3.ViewModels
             if (!IsOffline)
             {
                 string currentUser = ConfigLoader.CurrentUser;
-                var limitDate = DateTime.Now.AddDays(-7);
-                int filteredCount = 0;
 
-                // Sort activities by timestamp descending
-                var sortedList = list.OrderByDescending(a => a.Timestamp).ToList();
-
-                foreach (var act in sortedList)
+                // Bước 1: Lọc ownership + tác giả
+                var filtered = new List<ActivityModel>();
+                foreach (var act in list)
                 {
-                    Debug.WriteLine($"[RecentActivity] Processing fetched activity: '{act.ActionDescription}', folder: '{act.FolderName}', relativePath: '{act.RelativePath}', time: {act.Timestamp}");
-                    GraphApiService.WriteDiagnosticLog($"[ViewModel] Processing fetched activity: '{act.ActionDescription}', folder: '{act.FolderName}', relativePath: '{act.RelativePath}', time: {act.Timestamp}");
-                    
-                    // Filter: Only keep activities within last 7 days
-                    if (act.Timestamp < limitDate)
-                    {
-                        Debug.WriteLine($"[RecentActivity] SKIPPED: Activity '{act.ActionDescription}' is older than 7 days ({act.Timestamp} < {limitDate})");
-                        GraphApiService.WriteDiagnosticLog($"[ViewModel] SKIPPED: Activity '{act.ActionDescription}' is older than 7 days ({act.Timestamp} < {limitDate})");
+                    if (string.IsNullOrEmpty(act.FolderName)) continue;
+
+                    var task = tasks.FirstOrDefault(t =>
+                        string.Equals(t.Folder, act.FolderName, StringComparison.OrdinalIgnoreCase));
+                    if (task == null) continue;
+
+                    // Chỉ hiển thị nếu task do currentUser tạo
+                    if (!string.Equals(task.Author, currentUser, StringComparison.OrdinalIgnoreCase))
                         continue;
-                    }
 
-                    // Check if this activity belongs to a private/secret task
-                    if (!string.IsNullOrEmpty(act.FolderName))
-                    {
-                        var task = tasks.FirstOrDefault(t => string.Equals(t.Folder, act.FolderName, StringComparison.OrdinalIgnoreCase));
-                        if (task != null && task.IsActuallyPrivate)
-                        {
-                            // Privacy Filtering: Only show to Owner/Author or Hoangbh
-                            bool isAuthorized = string.Equals(currentUser, task.Author, StringComparison.OrdinalIgnoreCase) || 
-                                                string.Equals(currentUser, "Hoangbh", StringComparison.OrdinalIgnoreCase);
-                            if (!isAuthorized)
-                            {
-                                filteredCount++;
-                                continue; // Hide/Redact private activity
-                            }
-                        }
-                    }
+                    // Chỉ hiển thị nếu hoạt động do chính tác giả task thực hiện
+                    string authorDisplayName = ConfigLoader.GetDisplayNameForUser(task.Author) ?? task.Author;
+                    bool isAuthorAction = string.Equals(act.UserName, authorDisplayName, StringComparison.OrdinalIgnoreCase)
+                                       || string.Equals(act.UserName, task.Author, StringComparison.OrdinalIgnoreCase);
+                    if (!isAuthorAction) continue;
 
-                    Activities.Add(act);
+                    filtered.Add(act);
                 }
 
-                if (filteredCount > 0)
+                // Bước 2: Nhóm theo user, mỗi user tối đa 2 hoạt động mới nhất
+                var finalList = filtered
+                    .OrderByDescending(a => a.Timestamp)
+                    .GroupBy(a => a.UserName)
+                    .SelectMany(g => g.Take(2))
+                    .OrderByDescending(a => a.Timestamp)
+                    .ToList();
+
+                foreach (var act in finalList)
                 {
-                    Debug.WriteLine($"[RecentActivityViewModel] Privacy Filtering: Redacted {filteredCount} private activities from the feed.");
+                    Activities.Add(act);
                 }
             }
 

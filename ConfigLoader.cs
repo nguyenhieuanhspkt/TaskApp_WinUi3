@@ -23,6 +23,8 @@ namespace TaskApp_WinUI3.Helpers
         public Dictionary<string, string> UserEmails { get; set; } = new(StringComparer.OrdinalIgnoreCase);
         public Dictionary<string, string> UserPrivateNames { get; set; } = new(StringComparer.OrdinalIgnoreCase);
         public Dictionary<string, string> UserPrivatePaths { get; set; } = new(StringComparer.OrdinalIgnoreCase);
+        public Dictionary<string, string> UserDisplayNames { get; set; } = new(StringComparer.OrdinalIgnoreCase);
+        public Dictionary<string, string> UserInitials { get; set; } = new(StringComparer.OrdinalIgnoreCase);
     }
 
     public static class ConfigLoader
@@ -45,6 +47,8 @@ namespace TaskApp_WinUI3.Helpers
         private static Dictionary<string, string> _cachedEmails = new(StringComparer.OrdinalIgnoreCase);
         private static Dictionary<string, string> _cachedPrivateNames = new(StringComparer.OrdinalIgnoreCase);
         private static Dictionary<string, string> _cachedPrivatePaths = new(StringComparer.OrdinalIgnoreCase);
+        private static Dictionary<string, string> _cachedDisplayNames = new(StringComparer.OrdinalIgnoreCase);
+        private static Dictionary<string, string> _cachedInitials = new(StringComparer.OrdinalIgnoreCase);
 
         private const int APPMODEL_ERROR_NO_PACKAGE = 15700;
 
@@ -139,6 +143,10 @@ namespace TaskApp_WinUI3.Helpers
                     _cachedPrivateNames = config.UserPrivateNames;
                 if (config.UserPrivatePaths != null)
                     _cachedPrivatePaths = config.UserPrivatePaths;
+                if (config.UserDisplayNames != null)
+                    _cachedDisplayNames = config.UserDisplayNames;
+                if (config.UserInitials != null)
+                    _cachedInitials = config.UserInitials;
             }
             Debug.WriteLine($"[INFO] Load cấu hình thành công với {_cachedPaths.Count} user. Folder URL: {SharedFolderUrl}");
         }
@@ -197,7 +205,23 @@ namespace TaskApp_WinUI3.Helpers
             return string.IsNullOrEmpty(path) ? null : path;
         }
 
-        // 10. Lấy danh sách tất cả username
+        // 10. Lấy tên hiển thị đầy đủ cho user (VD: "Kietnht" → "Nguyễn Huỳnh Tuấn Kiệt")
+        public static string? GetDisplayNameForUser(string username)
+        {
+            if (string.IsNullOrEmpty(username)) return null;
+            _cachedDisplayNames.TryGetValue(username, out string? name);
+            return name;
+        }
+
+        // 11. Lấy chữ cái đầu cho user (VD: "Kietnht" → "NK")
+        public static string? GetInitialsForUser(string username)
+        {
+            if (string.IsNullOrEmpty(username)) return null;
+            _cachedInitials.TryGetValue(username, out string? initials);
+            return initials;
+        }
+
+        // 12. Lấy danh sách tất cả username
         public static IEnumerable<string> GetAllUsernames()
         {
             return _cachedEmails.Keys;
@@ -242,6 +266,8 @@ namespace TaskApp_WinUI3.Helpers
                     UserEmails = new Dictionary<string, string>(_cachedEmails, StringComparer.OrdinalIgnoreCase),
                     UserPrivateNames = new Dictionary<string, string>(_cachedPrivateNames, StringComparer.OrdinalIgnoreCase),
                     UserPrivatePaths = new Dictionary<string, string>(_cachedPrivatePaths, StringComparer.OrdinalIgnoreCase),
+                    UserDisplayNames = new Dictionary<string, string>(_cachedDisplayNames, StringComparer.OrdinalIgnoreCase),
+                    UserInitials = new Dictionary<string, string>(_cachedInitials, StringComparer.OrdinalIgnoreCase),
                 };
 
                 var options = new JsonSerializerOptions { WriteIndented = true };

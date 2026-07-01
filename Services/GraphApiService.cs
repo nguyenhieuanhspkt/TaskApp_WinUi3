@@ -427,18 +427,9 @@ namespace TaskApp_WinUI3.Services
 
                                 string id = item.TryGetProperty("id", out var idProp) ? idProp.GetString() ?? "" : "";
                                 
-                                // Demo Mode: Tự động phân chia xoay vòng tác giả (Kiệt, Chi, Hoàng, Hiếu) dựa trên Hash ID tệp tin
-                                 string[] demoNames = new[] { "Nguyễn Huỳnh Tuấn Kiệt", "Nguyễn Văn Chi", "Bùi Huy Hoàng", "Nguyễn Anh Hiếu" };
-                                 string[] demoInitials = new[] { "NK", "NC", "BH", "AH" };
-                                 int hash = 0;
-                                 if (!string.IsNullOrEmpty(id))
-                                 {
-                                     foreach (char c in id) hash += c;
-                                 }
-                                 int index = Math.Abs(hash) % demoNames.Length;
-                                 
-                                 string modifierName = demoNames[index];
-                                 string initials = demoInitials[index];
+                                // Gán về user hiện tại (người đang chạy app)
+                                 string modifierName = ConfigLoader.GetDisplayNameForUser(ConfigLoader.CurrentUser) ?? ConfigLoader.CurrentUser;
+                                 string initials = ConfigLoader.GetInitialsForUser(ConfigLoader.CurrentUser) ?? ConfigLoader.CurrentUser[..2].ToUpperInvariant();
 
                                  // Tối ưu hóa thời gian: Lấy thời gian lớn nhất giữa ngày tạo (upload) và ngày sửa đổi
                                  DateTime modTime = DateTime.Now;

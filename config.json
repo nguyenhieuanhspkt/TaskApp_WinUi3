@@ -26,6 +26,18 @@
     "Chinvn": "Tệp của Bùi Huy Hoàng - Tổ Thẩm định",
     "hieuna_3": "Tệp của Bùi Huy Hoàng - Tổ Thẩm định"
   },
+  "UserDisplayNames": {
+    "Hoangbh": "Bùi Huy Hoàng",
+    "Kietnht": "Nguyễn Huỳnh Tuấn Kiệt",
+    "Chinvn": "Nguyễn Văn Chi",
+    "hieuna_3": "Nguyễn Anh Hiếu"
+  },
+  "UserInitials": {
+    "Hoangbh": "BH",
+    "Kietnht": "NK",
+    "Chinvn": "NC",
+    "hieuna_3": "AH"
+  },
   "PrivateFolderUrl": "",
   "AnchorIp": "10.156.42.201",
   "ApiPort": 9877
