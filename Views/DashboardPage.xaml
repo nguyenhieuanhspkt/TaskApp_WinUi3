@@ -5,12 +5,14 @@
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
     xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
     xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+    xmlns:local="using:TaskApp_WinUI3.Views"
     mc:Ignorable="d">
 
     <ScrollViewer Padding="24">
         <StackPanel Spacing="16">
             <TextBlock Text="Bảng điều khiển" FontSize="24" FontWeight="Bold"/>
 
+            <!-- KPI Cards -->
             <Grid ColumnSpacing="12" RowSpacing="12">
                 <Grid.ColumnDefinitions>
                     <ColumnDefinition Width="*"/>
@@ -49,6 +51,40 @@
                 </Border>
             </Grid>
 
+            <!-- User Performance Table -->
+            <Border CornerRadius="12" Background="{ThemeResource CardBackgroundFillColorDefaultBrush}" Padding="16" Margin="0,8,0,0">
+                <StackPanel Spacing="12">
+                    <TextBlock Text="Hiệu suất xử lý của Chuyên viên" FontSize="16" FontWeight="SemiBold"/>
+                    
+                    <!-- Table Header -->
+                    <Grid ColumnDefinitions="*,80,80,120,120,120" Padding="8,8" Background="{ThemeResource SystemControlBackgroundChromeMediumBrush}" CornerRadius="6">
+                        <TextBlock Grid.Column="0" Text="Chuyên viên" FontWeight="SemiBold" FontSize="12" VerticalAlignment="Center"/>
+                        <TextBlock Grid.Column="1" Text="Xong" FontWeight="SemiBold" FontSize="12" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                        <TextBlock Grid.Column="2" Text="Tồn" FontWeight="SemiBold" FontSize="12" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                        <TextBlock Grid.Column="3" Text="⏱ Tổ làm (AVG)" FontWeight="SemiBold" FontSize="12" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                        <TextBlock Grid.Column="4" Text="⏳ Chờ ĐV (AVG)" FontWeight="SemiBold" FontSize="12" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                        <TextBlock Grid.Column="5" Text="🔄 Lần sửa (AVG)" FontWeight="SemiBold" FontSize="12" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                    </Grid>
+
+                    <!-- Table Body -->
+                    <ListView x:Name="PerformanceListView" SelectionMode="None" Padding="0">
+                        <ListView.ItemTemplate>
+                            <DataTemplate x:DataType="local:UserPerformanceItem">
+                                <Grid ColumnDefinitions="*,80,80,120,120,120" Padding="8,10" BorderBrush="{ThemeResource DividerStrokeColorDefaultBrush}" BorderThickness="0,0,0,1">
+                                    <TextBlock Grid.Column="0" Text="{x:Bind Username}" VerticalAlignment="Center" FontWeight="SemiBold" FontSize="13"/>
+                                    <TextBlock Grid.Column="1" Text="{x:Bind DoneCount}" HorizontalAlignment="Center" VerticalAlignment="Center" Foreground="#22C55E" FontWeight="SemiBold" FontSize="13"/>
+                                    <TextBlock Grid.Column="2" Text="{x:Bind PendingCount}" HorizontalAlignment="Center" VerticalAlignment="Center" Foreground="#EF4444" FontWeight="SemiBold" FontSize="13"/>
+                                    <TextBlock Grid.Column="3" Text="{x:Bind AvgInternalDaysDisplay}" HorizontalAlignment="Center" VerticalAlignment="Center" FontSize="13"/>
+                                    <TextBlock Grid.Column="4" Text="{x:Bind AvgExternalDaysDisplay}" HorizontalAlignment="Center" VerticalAlignment="Center" FontSize="13"/>
+                                    <TextBlock Grid.Column="5" Text="{x:Bind AvgSentCountDisplay}" HorizontalAlignment="Center" VerticalAlignment="Center" FontSize="13"/>
+                                </Grid>
+                            </DataTemplate>
+                        </ListView.ItemTemplate>
+                    </ListView>
+                </StackPanel>
+            </Border>
+
+            <!-- Summary Card -->
             <Border CornerRadius="12" Background="{ThemeResource CardBackgroundFillColorDefaultBrush}" Padding="16">
                 <StackPanel Spacing="8">
                     <TextBlock Text="Tổng quan" FontSize="16" FontWeight="SemiBold"/>
@@ -58,9 +94,15 @@
                 </StackPanel>
             </Border>
 
-            <Button Content="Làm mới" CornerRadius="8" 
-                    HorizontalAlignment="Stretch" Height="40"
-                    Click="RefreshButton_Click"/>
+            <!-- Action Buttons -->
+            <Grid ColumnDefinitions="*,*" ColumnSpacing="12">
+                <Button Grid.Column="0" Content="Làm mới" CornerRadius="8" 
+                        HorizontalAlignment="Stretch" Height="40"
+                        Click="RefreshButton_Click"/>
+                <Button Grid.Column="1" Content="Xuất báo cáo tuần" CornerRadius="8" 
+                        HorizontalAlignment="Stretch" Height="40" Style="{StaticResource AccentButtonStyle}"
+                        Click="ExportWeeklyReportButton_Click"/>
+            </Grid>
         </StackPanel>
     </ScrollViewer>
 </Page>

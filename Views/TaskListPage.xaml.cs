@@ -584,12 +584,33 @@ namespace TaskApp_WinUI3.Views
             RefreshKpiAndFooter();
         }
 
-        private void OnNavSelectionChanged(NavigationView sender, NavigationViewSelectionChangedEventArgs args)
+        private async void OnNavSelectionChanged(NavigationView sender, NavigationViewSelectionChangedEventArgs args)
         {
             if (args.SelectedItem is NavigationViewItem item && item.Tag is string filter)
             {
-                ViewModel.ApplyFilter(filter);
-                RefreshKpiAndFooter();
+                if (filter == "dashboard")
+                {
+                    var dashboardPage = new DashboardPage(ViewModel);
+                    var dialog = new ContentDialog
+                    {
+                        Title = "Phân tích hiệu suất",
+                        Content = dashboardPage,
+                        CloseButtonText = "Đóng",
+                        XamlRoot = this.XamlRoot,
+                        MinWidth = 800,
+                        MaxWidth = 1100
+                    };
+                    
+                    await dialog.ShowAsync();
+                    
+                    // Reset lại lựa chọn trên menu về bộ lọc cũ để tránh bị kẹt ở item Bảng điều khiển
+                    sender.SelectedItem = sender.MenuItems.OfType<NavigationViewItem>().FirstOrDefault(i => i.Tag as string == ViewModel.CurrentFilter) ?? NavDoing;
+                }
+                else
+                {
+                    ViewModel.ApplyFilter(filter);
+                    RefreshKpiAndFooter();
+                }
             }
         }
 
