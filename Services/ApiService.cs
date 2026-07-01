@@ -354,6 +354,21 @@ namespace TaskApp_WinUI3.Services
                                 allTasks.Add(t);
                             }
                         }
+
+                        // TỰ ĐỘNG DI TRÚ SANG SQLITE (Giai đoạn chạy song song)
+                        try
+                        {
+                            string dbPath = Path.Combine(Path.GetDirectoryName(jsonPath) ?? string.Empty, "tasks.db");
+                            if (!File.Exists(dbPath) || new FileInfo(dbPath).Length == 0)
+                            {
+                                System.Diagnostics.Debug.WriteLine($"[Sqlite Migration] Đang tự động di trú {tasks.Count} hồ sơ năm {year} sang SQLite: {dbPath}");
+                                SqliteDbHelper.BulkSaveTasks(dbPath, tasks);
+                            }
+                        }
+                        catch (Exception migrationEx)
+                        {
+                            System.Diagnostics.Debug.WriteLine($"[Sqlite Migration] Lỗi di trú tự động: {migrationEx.Message}");
+                        }
                     }
                 }
                 catch (Exception fileEx)
@@ -404,6 +419,19 @@ namespace TaskApp_WinUI3.Services
                 };
                 string jsonString = JsonSerializer.Serialize(tasksOfYear, options);
                 await File.WriteAllTextAsync(jsonPath, jsonString, new System.Text.UTF8Encoding(encoderShouldEmitUTF8Identifier: false));
+
+                // GHI KÉP SONG SONG SANG SQLITE (Dual Write - Bước 1)
+                try
+                {
+                    string dbPath = Path.Combine(taskAppDir, "tasks.db");
+                    SqliteDbHelper.BulkSaveTasks(dbPath, tasksOfYear);
+                    System.Diagnostics.Debug.WriteLine($"[Sqlite Sync] Ghi kép thành công {tasksOfYear.Count} hồ sơ năm {year} sang SQLite.");
+                }
+                catch (Exception sqlEx)
+                {
+                    System.Diagnostics.Debug.WriteLine($"[Sqlite Sync] Lỗi ghi kép SQLite: {sqlEx.Message}");
+                }
+
                 return true;
             }
             catch (Exception ex)
