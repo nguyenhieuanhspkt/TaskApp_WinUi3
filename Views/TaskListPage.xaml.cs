@@ -486,6 +486,7 @@ namespace TaskApp_WinUI3.Views
                         await ViewModel.LoadTasksAsync();
                         ViewModel.ApplyFilter("all");
                         RefreshKpiAndFooter();
+                        await AskAndExportWordReportAsync(task);
                     }
                     else
                     {
@@ -629,9 +630,10 @@ namespace TaskApp_WinUI3.Views
                 Icon = new FontIcon { Glyph = "\uE736" },
                 Tag = task
             });
+            bool isCompleted = string.Equals(task.Status, "done", StringComparison.OrdinalIgnoreCase);
             flyout.Items.Add(new MenuFlyoutItem
             {
-                Text = "Hoàn thành",
+                Text = isCompleted ? "Rà soát lại tiến độ" : "Hoàn thành",
                 Icon = new FontIcon { Glyph = "\uE73E" },
                 Tag = task
             });
@@ -767,7 +769,7 @@ namespace TaskApp_WinUI3.Views
                 string text = item.Text;
                 if (text.Contains("OneDrive", StringComparison.OrdinalIgnoreCase)) OnMenuOpenFolderClick(task);
                 else if (text.Contains("ý kiến", StringComparison.OrdinalIgnoreCase)) OnMenuStatusGuiYkienClick(task);
-                else if (text.Contains("Hoàn thành", StringComparison.OrdinalIgnoreCase)) OnMenuStatusXongClick(task);
+                else if (text.Contains("Hoàn thành", StringComparison.OrdinalIgnoreCase) || text.Contains("Rà soát", StringComparison.OrdinalIgnoreCase)) OnMenuStatusXongClick(task);
                 else if (text.Contains("Chỉnh sửa", StringComparison.OrdinalIgnoreCase)) OnMenuEditTaskClick(task);
                 else if (text.Contains("Lịch sử", StringComparison.OrdinalIgnoreCase)) OnHistoryClick(task);
                 else if (text.Contains("yêu cầu", StringComparison.OrdinalIgnoreCase)) OnRequestAccessClick(task);
@@ -938,6 +940,7 @@ namespace TaskApp_WinUI3.Views
                     await ViewModel.LoadTasksAsync();
                     ViewModel.ApplyFilter("all");
                     RefreshKpiAndFooter();
+                    await AskAndExportWordReportAsync(task);
                 }
                 else
                 {
@@ -1120,6 +1123,178 @@ namespace TaskApp_WinUI3.Views
                     ActivitySplitView.OpenPaneLength = newLength;
                 }
                 e.Handled = true;
+            }
+        }
+
+        private async Task AskAndExportWordReportAsync(TaskItem task)
+        {
+            ContentDialog askDialog = new()
+            {
+                Title = "Xuất báo cáo",
+                Content = "Bạn có muốn xuất báo cáo Mẫu 01D không?",
+                PrimaryButtonText = "Có",
+                CloseButtonText = "Không",
+                DefaultButton = ContentDialogButton.Primary,
+                XamlRoot = this.XamlRoot
+            };
+
+            if (await askDialog.ShowAsync() == ContentDialogResult.Primary)
+            {
+                var (success, msg, path) = await ExportWordReportAsync(task);
+                if (success)
+                {
+                    ContentDialog successDialog = new()
+                    {
+                        Title = "Xuất thành công",
+                        Content = $"Đã xuất báo cáo thành công tại:\n{path}\nBạn có muốn mở file này không?",
+                        PrimaryButtonText = "Mở file",
+                        CloseButtonText = "Đóng",
+                        XamlRoot = this.XamlRoot
+                    };
+                    if (await successDialog.ShowAsync() == ContentDialogResult.Primary)
+                    {
+                        try
+                        {
+                            System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo
+                            {
+                                FileName = path,
+                                UseShellExecute = true
+                            });
+                        }
+                        catch (Exception ex)
+                        {
+                            await ShowErrorDialog("Lỗi mở file", ex.Message);
+                        }
+                    }
+                }
+                else
+                {
+                    await ShowErrorDialog("Lỗi xuất báo cáo", msg);
+                }
+            }
+        }
+
+        private async Task<(bool Success, string Message, string FilePath)> ExportWordReportAsync(TaskItem task)
+        {
+            try
+            {
+                var (_, userSettings) = Services.SettingsService.LoadSettings();
+                string rootFolder = userSettings.LocalRootPath;
+                if (string.IsNullOrEmpty(rootFolder))
+                    return (false, "Chưa cấu hình đường dẫn thư mục gốc OneDrive cục bộ.", "");
+
+                // Tìm file python exe
+                string pythonExe = "python";
+                string[] fallbackPythons = new[] { "python", "python3", "py" };
+                bool pythonFound = false;
+
+                foreach (var py in fallbackPythons)
+                {
+                    try
+                    {
+                        var psi = new System.Diagnostics.ProcessStartInfo
+                        {
+                            FileName = py,
+                            Arguments = "--version",
+                            RedirectStandardOutput = true,
+                            UseShellExecute = false,
+                            CreateNoWindow = true
+                        };
+                        using var proc = System.Diagnostics.Process.Start(psi);
+                        if (proc != null)
+                        {
+                            await proc.WaitForExitAsync();
+                            if (proc.ExitCode == 0)
+                            {
+                                pythonExe = py;
+                                pythonFound = true;
+                                break;
+                            }
+                        }
+                    }
+                    catch {}
+                }
+
+                // Đường dẫn export_report.py
+                string currentDir = AppDomain.CurrentDomain.BaseDirectory;
+                string scriptPath = System.IO.Path.Combine(currentDir, "Tools", "export_report.py");
+                
+                // Nếu chạy trong VS ở chế độ Debug, script có thể ở thư mục gốc của project
+                if (!System.IO.File.Exists(scriptPath))
+                {
+                    string projectDir = System.IO.Path.GetFullPath(System.IO.Path.Combine(currentDir, "..", "..", "..", ".."));
+                    scriptPath = System.IO.Path.Combine(projectDir, "Tools", "export_report.py");
+                }
+
+                if (!System.IO.File.Exists(scriptPath))
+                {
+                    return (false, $"Không tìm thấy script xuất báo cáo tại:\n{scriptPath}", "");
+                }
+
+                // Trích xuất các tham số
+                string start = "";
+                task.FinalReport.TryGetValue("start_date", out start);
+                start ??= "";
+
+                string first = "";
+                task.FinalReport.TryGetValue("first_sent_date", out first);
+                first ??= "";
+
+                string count = "";
+                if (!task.FinalReport.TryGetValue("sent_count", out count) || count == null)
+                    count = "0";
+
+                string comp = "";
+                task.FinalReport.TryGetValue("completion_date", out comp);
+                comp ??= "";
+
+                string report = "";
+                task.FinalReport.TryGetValue("final_report_date", out report);
+                report ??= "";
+
+                // Lắp đối số
+                string args = $"\"{scriptPath}\" \"{rootFolder}\" \"{task.Year}\" \"{task.Folder}\" \"{task.Title}\" \"{start}\" \"{first}\" \"{comp}\" \"{report}\"";
+
+                System.Diagnostics.Debug.WriteLine($"[ExportReport] Running: {pythonExe} {args}");
+
+                var runPsi = new System.Diagnostics.ProcessStartInfo
+                {
+                    FileName = pythonExe,
+                    Arguments = args,
+                    RedirectStandardOutput = true,
+                    RedirectStandardError = true,
+                    UseShellExecute = false,
+                    CreateNoWindow = true,
+                    StandardOutputEncoding = System.Text.Encoding.UTF8,
+                    StandardErrorEncoding = System.Text.Encoding.UTF8
+                };
+
+                using var runProc = System.Diagnostics.Process.Start(runPsi);
+                if (runProc == null)
+                    return (false, "Không thể khởi chạy tiến trình Python.", "");
+
+                string stdout = await runProc.StandardOutput.ReadToEndAsync();
+                string stderr = await runProc.StandardError.ReadToEndAsync();
+                await runProc.WaitForExitAsync();
+
+                System.Diagnostics.Debug.WriteLine($"[ExportReport] Stdout: {stdout}");
+                System.Diagnostics.Debug.WriteLine($"[ExportReport] Stderr: {stderr}");
+
+                if (runProc.ExitCode == 0 && stdout.Contains("SUCCESS:"))
+                {
+                    int idx = stdout.IndexOf("SUCCESS:");
+                    string filePath = stdout.Substring(idx + 8).Trim();
+                    return (true, "Xuất thành công", filePath);
+                }
+                else
+                {
+                    string errorMsg = string.IsNullOrWhiteSpace(stderr) ? stdout : stderr;
+                    return (false, $"Lỗi xuất báo cáo từ Python:\n{errorMsg}", "");
+                }
+            }
+            catch (Exception ex)
+            {
+                return (false, $"Ngoại lệ xảy ra: {ex.Message}", "");
             }
         }
 
