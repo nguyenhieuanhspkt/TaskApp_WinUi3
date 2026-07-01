@@ -6,28 +6,23 @@
     xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
     xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
     mc:Ignorable="d"
-    Title="Rà soát cuối"
+    Title="Rà soát lập bảng thống kê tiến độ thẩm định"
     PrimaryButtonText="Lưu"
     CloseButtonText="Hủy"
     DefaultButton="Primary"
     Style="{StaticResource DefaultContentDialogStyle}">
 
-    <StackPanel Spacing="12" MinWidth="400">
-        <TextBlock x:Name="TaskInfoText" FontSize="14" FontWeight="SemiBold" TextWrapping="Wrap"/>
+    <StackPanel Spacing="14" MinWidth="440">
+        <TextBlock x:Name="TaskInfoText" FontSize="14" FontWeight="SemiBold" TextWrapping="Wrap" Foreground="{ThemeResource SystemControlPageTextBaseHighBrush}"/>
 
-        <TextBox x:Name="KetQuaTextBox" PlaceholderText="Kết quả rà soát..." 
-                 Height="100" TextWrapping="Wrap" AcceptsReturn="True"
-                 CornerRadius="8" BorderThickness="1"/>
+        <DatePicker x:Name="StartDatePicker" Header="1. Ngày đề nghị thẩm định:" HorizontalAlignment="Stretch"/>
 
-        <TextBox x:Name="GhiChuTextBox" PlaceholderText="Ghi chú..." 
-                 Height="80" TextWrapping="Wrap" AcceptsReturn="True"
-                 CornerRadius="8" BorderThickness="1"/>
+        <DatePicker x:Name="FirstSentDatePicker" Header="2. Ngày gửi yêu cầu bổ sung làm rõ:" HorizontalAlignment="Stretch"/>
 
-        <ComboBox x:Name="DanhGiaCombo" PlaceholderText="Đánh giá" 
-                  HorizontalAlignment="Stretch" CornerRadius="8">
-            <x:String>Đạt</x:String>
-            <x:String>Đạt có điều kiện</x:String>
-            <x:String>Không đạt</x:String>
-        </ComboBox>
+        <TextBox x:Name="SentCountTextBox" Header="3. Số lần chỉnh sửa:" HorizontalAlignment="Stretch" PlaceholderText="Nhập số lần..."/>
+
+        <DatePicker x:Name="CompletionDatePicker" Header="4. Ngày đầy đủ nội dung yêu cầu làm rõ:" HorizontalAlignment="Stretch"/>
+
+        <DatePicker x:Name="FinalReportDatePicker" Header="5. Ngày phát hành báo cáo thẩm định:" HorizontalAlignment="Stretch"/>
     </StackPanel>
 </ContentDialog>
