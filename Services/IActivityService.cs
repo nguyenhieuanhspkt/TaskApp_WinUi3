@@ -10,5 +10,7 @@ namespace TaskApp_WinUI3.Services
             string hostBaseUrl, 
             ApiMode mode, 
             GraphApiService? graphApiService = null);
+
+        Task<List<ActivityModel>> GetLocalActivitiesAsync(List<TaskItem> tasks);
     }
 }

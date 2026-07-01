@@ -77,5 +77,72 @@ namespace TaskApp_WinUI3.Services
                 return (new List<ActivityModel>(), true);
             }
         }
+
+        public async Task<List<ActivityModel>> GetLocalActivitiesAsync(List<TaskItem> tasks)
+        {
+            var activities = new List<ActivityModel>();
+            if (tasks == null || tasks.Count == 0) return activities;
+
+            var limitDate = DateTime.Now.AddDays(-7);
+
+            await Task.Run(() =>
+            {
+                foreach (var task in tasks)
+                {
+                    if (string.IsNullOrEmpty(task.CalculatedLocalPath) || !System.IO.Directory.Exists(task.CalculatedLocalPath))
+                        continue;
+
+                    try
+                    {
+                        string[] files = System.IO.Directory.GetFiles(task.CalculatedLocalPath, "*.*", System.IO.SearchOption.AllDirectories);
+                        foreach (string file in files)
+                        {
+                            var fi = new System.IO.FileInfo(file);
+                            if (fi.LastWriteTime >= limitDate)
+                            {
+                                string fileName = fi.Name;
+                                if (fileName.EndsWith(".json") || fileName.StartsWith("~$")) continue; // Bỏ qua file cấu hình và file tạm ẩn của Word
+
+                                string folderName = task.Folder;
+                                string relativePath = "";
+                                try
+                                {
+                                    // relativePath tương đối so với thư mục Năm {year} để đồng nhất với định dạng mây
+                                    string taskParentDir = System.IO.Path.GetDirectoryName(task.CalculatedLocalPath) ?? "";
+                                    relativePath = System.IO.Path.GetRelativePath(taskParentDir, file);
+                                }
+                                catch {}
+
+                                string actionDesc = $"đã cập nhật tệp tin \"{fileName}\" trong thư mục \"{folderName}\"";
+
+                                // Demo Mode: Phân bổ xoay vòng tác giả dựa trên mã băm của tên file
+                                string[] demoNames = new[] { "Nguyễn Huỳnh Tuấn Kiệt", "Nguyễn Văn Chi", "Bùi Huy Hoàng", "Nguyễn Anh Hiếu" };
+                                string[] demoInitials = new[] { "NK", "NC", "BH", "AH" };
+                                int hash = 0;
+                                foreach (char c in fileName) hash += c;
+                                int index = Math.Abs(hash) % demoNames.Length;
+
+                                activities.Add(new ActivityModel
+                                {
+                                    Id = fi.FullName, // ID là đường dẫn đầy đủ cục bộ
+                                    UserName = demoNames[index],
+                                    UserAvatar = demoInitials[index],
+                                    ActionDescription = actionDesc,
+                                    Timestamp = fi.LastWriteTime,
+                                    FolderName = folderName,
+                                    RelativePath = relativePath
+                                });
+                            }
+                        }
+                    }
+                    catch (Exception ex)
+                    {
+                        System.Diagnostics.Debug.WriteLine($"[ActivityService] Lỗi quét thư mục local {task.CalculatedLocalPath}: {ex.Message}");
+                    }
+                }
+            });
+
+            return activities;
+        }
     }
 }

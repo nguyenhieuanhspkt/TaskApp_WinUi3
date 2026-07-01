@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Collections.ObjectModel;
 using System.Diagnostics;
 using System.Linq;
@@ -82,18 +83,49 @@ namespace TaskApp_WinUI3.ViewModels
             string hostUrl = _apiService.HostBaseUrl;
             ApiMode mode = _apiService.CurrentMode;
 
-            // Fetch activities
+            // Get all tasks to enforce privacy filtering and local scanning
+            var tasks = await _apiService.GetTasksAsync();
+
+            // Fetch activities from cloud/LAN
             var (list, offline) = await _activityService.GetRecentActivitiesAsync(hostUrl, mode, _graphApiService);
             IsOffline = offline;
+
+            // Trong chế độ Standalone, quét thêm thư mục cục bộ (Local disk) để có hoạt động tức thời không trễ
+            if (mode == ApiMode.Standalone)
+            {
+                try
+                {
+                    var localActivities = await _activityService.GetLocalActivitiesAsync(tasks);
+                    
+                    var existingKeys = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+                    foreach (var act in list)
+                    {
+                        string key = $"{act.FolderName}_{act.ActionDescription}";
+                        existingKeys.Add(key);
+                    }
+                    
+                    foreach (var localAct in localActivities)
+                    {
+                        string key = $"{localAct.FolderName}_{localAct.ActionDescription}";
+                        if (!existingKeys.Contains(key))
+                        {
+                            list.Add(localAct);
+                            existingKeys.Add(key);
+                        }
+                    }
+                    IsOffline = false; // Luôn hiển thị vì đã có hoạt động local
+                }
+                catch (Exception ex)
+                {
+                    Debug.WriteLine($"[RecentActivityViewModel] Lỗi gộp hoạt động local: {ex.Message}");
+                }
+            }
 
             Activities.Clear();
             if (!IsOffline)
             {
                 string currentUser = ConfigLoader.CurrentUser;
                 var limitDate = DateTime.Now.AddDays(-7);
-                
-                // Get all tasks to enforce privacy filtering
-                var tasks = await _apiService.GetTasksAsync();
                 int filteredCount = 0;
 
                 // Sort activities by timestamp descending
