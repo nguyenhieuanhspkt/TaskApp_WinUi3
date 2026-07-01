@@ -20,7 +20,7 @@ namespace TaskApp_WinUI3.Services
 
         private static readonly HashSet<string> DefaultAdminUsers = new(StringComparer.OrdinalIgnoreCase)
         {
-            "Hoangbh", "vt4"
+            "hoangbh", "vt4"
         };
 
         private static readonly string ConfigPath = Path.Combine(
@@ -87,14 +87,18 @@ namespace TaskApp_WinUI3.Services
         {
             if (task.Status == "done")
                 return IsAdmin;
-            return IsAdmin || string.Equals(task.Author, CurrentUser, StringComparison.OrdinalIgnoreCase);
+            return IsAdmin ||
+                   string.Equals(task.Author, CurrentUser, StringComparison.OrdinalIgnoreCase) ||
+                   string.Equals(task.Author, ConfigLoader.GetFolderSuffix(CurrentUser), StringComparison.OrdinalIgnoreCase);
         }
 
         public bool CanAccessFolder(TaskItem task)
         {
             if (task.Status == "done")
                 return IsAdmin;
-            return IsAdmin || string.Equals(task.Author, CurrentUser, StringComparison.OrdinalIgnoreCase);
+            return IsAdmin ||
+                   string.Equals(task.Author, CurrentUser, StringComparison.OrdinalIgnoreCase) ||
+                   string.Equals(task.Author, ConfigLoader.GetFolderSuffix(CurrentUser), StringComparison.OrdinalIgnoreCase);
         }
 
         public bool CanManagePermissions(TaskItem task)
@@ -102,10 +106,10 @@ namespace TaskApp_WinUI3.Services
             bool isActuallyPrivate = task.IsPrivate && !string.IsNullOrEmpty(task.TargetUser);
 
             if (!isActuallyPrivate &&
-                string.Equals(CurrentUser, "hieuna_3", StringComparison.OrdinalIgnoreCase))
+                string.Equals(CurrentUser, "hieuna", StringComparison.OrdinalIgnoreCase))
                 return true;
             if (isActuallyPrivate &&
-                string.Equals(CurrentUser, "Hoangbh", StringComparison.OrdinalIgnoreCase))
+                string.Equals(CurrentUser, "hoangbh", StringComparison.OrdinalIgnoreCase))
                 return true;
             return false;
         }
@@ -196,7 +200,7 @@ namespace TaskApp_WinUI3.Services
             else
             {
                 taskId = _apiService.GetMaxPhysicalIdAsync(CurrentYear) + 1;
-                folderName = $"Thẩm định {taskId}_{CurrentUser}";
+                folderName = $"Thẩm định {taskId}_{ConfigLoader.GetFolderSuffix(CurrentUser)}";
             }
 
             if (isPrivate)
@@ -225,7 +229,7 @@ namespace TaskApp_WinUI3.Services
                 GroupId = groupId,
                 Category = category,
                 Status = "doing",
-                Author = CurrentUser,
+                Author = ConfigLoader.GetFolderSuffix(CurrentUser),
                 StartDate = startDate,
                 DueDate = dueDate,
                 Deadline = deadline,
@@ -285,7 +289,9 @@ namespace TaskApp_WinUI3.Services
                 return (false, "Bạn không có quyền xóa hồ sơ này.");
 
             // 1. Local: đổi tên folder → _đã xóa
-            _apiService.MarkFolderDeleted(task.Folder, task.Year);
+            bool renamed = _apiService.MarkFolderDeleted(task);
+            if (!renamed)
+                System.Diagnostics.Debug.WriteLine($"[TaskService] MarkFolderDeleted FAILED for task {task.Id} (Folder='{task.Folder}'), vẫn tiếp tục xoá JSON");
 
             // 2. JSON: xóa khỏi danh sách
             bool deleted = await _apiService.DeleteTaskAsync(task);

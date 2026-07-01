@@ -166,7 +166,7 @@ namespace TaskApp_WinUI3.ViewModels
             _dispatcherQueue = dispatcherQueue;
             _frame = frame;
 
-            if (string.Equals(currentUser, "Hoangbh", StringComparison.OrdinalIgnoreCase))
+            if (string.Equals(currentUser, "hoangbh", StringComparison.OrdinalIgnoreCase))
                 ShowAllTasks = true;
         }
 
@@ -437,32 +437,14 @@ namespace TaskApp_WinUI3.ViewModels
 
             if (string.Equals(taskAuthor, currentUser, StringComparison.OrdinalIgnoreCase)) return true;
 
-            if (!string.IsNullOrEmpty(userEmail) && 
-                (userEmail.StartsWith(taskAuthor, StringComparison.OrdinalIgnoreCase) || 
-                 userEmail.Contains(taskAuthor, StringComparison.OrdinalIgnoreCase)))
-            {
+            string suffix = ConfigLoader.GetFolderSuffix(currentUser);
+            if (!string.IsNullOrEmpty(suffix) && string.Equals(taskAuthor, suffix, StringComparison.OrdinalIgnoreCase))
                 return true;
-            }
 
-            if (string.Equals(currentUser, "Chinvn", StringComparison.OrdinalIgnoreCase))
-            {
-                if (string.Equals(taskAuthor, "Admins", StringComparison.OrdinalIgnoreCase) ||
-                    string.Equals(taskAuthor, "admins", StringComparison.OrdinalIgnoreCase))
-                    return true;
-            }
-
-            if (string.Equals(currentUser, "Kietnht", StringComparison.OrdinalIgnoreCase))
-            {
-                if (string.Equals(taskAuthor, "tuank", StringComparison.OrdinalIgnoreCase))
-                    return true;
-            }
-
-            if (string.Equals(currentUser, "hieuna_3", StringComparison.OrdinalIgnoreCase))
-            {
-                if (string.Equals(taskAuthor, "ADMIN", StringComparison.OrdinalIgnoreCase) ||
-                    string.Equals(taskAuthor, "admin", StringComparison.OrdinalIgnoreCase))
-                    return true;
-            }
+            if (!string.IsNullOrEmpty(userEmail) &&
+                (userEmail.StartsWith(taskAuthor, StringComparison.OrdinalIgnoreCase) ||
+                 userEmail.Contains(taskAuthor, StringComparison.OrdinalIgnoreCase)))
+                return true;
 
             return false;
         }
@@ -473,20 +455,6 @@ namespace TaskApp_WinUI3.ViewModels
             return title.Replace('\n', ' ').Replace('\r', ' ').Trim();
         }
 
-        public static string GetDatabaseAuthorForUser(string username)
-        {
-            if (string.IsNullOrEmpty(username)) return string.Empty;
 
-            if (string.Equals(username, "Chinvn", StringComparison.OrdinalIgnoreCase))
-                return "admins";
-            if (string.Equals(username, "Kietnht", StringComparison.OrdinalIgnoreCase))
-                return "tuank";
-            if (string.Equals(username, "hieuna_3", StringComparison.OrdinalIgnoreCase))
-                return "hieuna_3";
-            if (string.Equals(username, "tuank", StringComparison.OrdinalIgnoreCase))
-                return "tuank";
-
-            return username;
-        }
     }
 }

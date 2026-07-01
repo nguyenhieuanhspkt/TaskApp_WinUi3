@@ -529,24 +529,58 @@ namespace TaskApp_WinUI3.Services
         }
 
         /// <summary>
-        /// Đổi tên thư mục thành {name}_đã xóa (xóa mềm).
+        /// Đổi tên thư mục thành {name}_đã xóa (xóa mềm). Hỗ trợ cả public và private task.
         /// </summary>
-        public bool MarkFolderDeleted(string folderName, int year)
+        public bool MarkFolderDeleted(TaskItem task)
         {
+            System.Diagnostics.Debug.WriteLine($"[ApiService] MarkFolderDeleted: task.Id={task.Id}, Folder='{task.Folder}', IsPrivate={task.IsPrivate}, TargetUser='{task.TargetUser}'");
+
             string? root = GetOneDriveRootPath();
-            if (string.IsNullOrEmpty(root)) return false;
+            System.Diagnostics.Debug.WriteLine($"[ApiService] MarkFolderDeleted: root='{root}'");
+            if (string.IsNullOrEmpty(root))
+            {
+                System.Diagnostics.Debug.WriteLine($"[ApiService] MarkFolderDeleted FAIL: root null/empty");
+                return false;
+            }
 
-            string oldPath = Path.Combine(root, $"Năm {year}", folderName);
+            string oldPath;
+            if (task.IsPrivate && !string.IsNullOrEmpty(task.TargetUser))
+            {
+                var (_, userSettings) = SettingsService.LoadSettings();
+                string? privateRoot = userSettings.PrivateRootPath;
+                string? privateName = ConfigLoader.GetPrivateNameForUser(task.TargetUser);
+                System.Diagnostics.Debug.WriteLine($"[ApiService] MarkFolderDeleted private: privateRoot='{privateRoot}', privateName='{privateName}'");
+                if (string.IsNullOrEmpty(privateRoot) || string.IsNullOrEmpty(privateName))
+                {
+                    System.Diagnostics.Debug.WriteLine($"[ApiService] MarkFolderDeleted FAIL: privateRoot or privateName empty");
+                    return false;
+                }
+                oldPath = Path.Combine(privateRoot, $"Năm {task.Year}", privateName, task.Folder);
+            }
+            else
+            {
+                oldPath = Path.Combine(root, $"Năm {task.Year}", task.Folder);
+            }
+
             string deletedPath = oldPath + "_đã xóa";
+            System.Diagnostics.Debug.WriteLine($"[ApiService] MarkFolderDeleted: oldPath='{oldPath}'");
+            System.Diagnostics.Debug.WriteLine($"[ApiService] MarkFolderDeleted: Directory.Exists(oldPath)={Directory.Exists(oldPath)}, Directory.Exists(deletedPath)={Directory.Exists(deletedPath)}");
 
-            if (Directory.Exists(deletedPath)) return true;
-
-            if (!Directory.Exists(oldPath)) return false;
+            if (Directory.Exists(deletedPath))
+            {
+                System.Diagnostics.Debug.WriteLine($"[ApiService] MarkFolderDeleted: already deleted at {deletedPath}");
+                return true;
+            }
+            if (!Directory.Exists(oldPath))
+            {
+                System.Diagnostics.Debug.WriteLine($"[ApiService] MarkFolderDeleted FAIL: oldPath NOT FOUND on disk");
+                return false;
+            }
 
             try
             {
                 Directory.Move(oldPath, deletedPath);
-                System.Diagnostics.Debug.WriteLine($"[ApiService] Đã đánh dấu xóa folder: {oldPath}");
+                System.Diagnostics.Debug.WriteLine($"[ApiService] Đã đánh dấu xóa folder: {oldPath} -> {deletedPath}");
                 return true;
             }
             catch (Exception ex)

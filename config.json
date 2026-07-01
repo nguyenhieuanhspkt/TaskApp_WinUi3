@@ -3,40 +3,53 @@
   "TenantId": "ef04341b-43f5-4419-b8e5-e2fb0723fbc2",
   "ClientId": "6fd72685-9d0c-4d00-8795-6fab9210f094",
   "UserPaths": {
-    "Hoangbh": "D:\\onedrive_bh\\OneDrive - EVN\\Nguyễn Anh Hiếu's files - Tổ Thẩm định",
-    "Kietnht": "E:\\OneDrive - EVN\\Tệp của Nguyễn Anh Hiếu - Tổ Thẩm định",
-    "Chinvn": "D:\\OneDrive - EVN\\Tệp của Nguyễn Anh Hiếu - Tổ Thẩm định",
-    "hieuna_3": "D:\\onedrive_hieuna\\OneDrive - EVN\\Tổ Thẩm định"
-  }
-,
+    "hoangbh": "D:\\onedrive_bh\\OneDrive - EVN\\Nguyễn Anh Hiếu's files - Tổ Thẩm định",
+    "kietnht": "E:\\OneDrive - EVN\\Tệp của Nguyễn Anh Hiếu - Tổ Thẩm định",
+    "chinvn": "D:\\OneDrive - EVN\\Tệp của Nguyễn Anh Hiếu - Tổ Thẩm định",
+    "hieuna": "D:\\onedrive_hieuna\\OneDrive - EVN\\Tổ Thẩm định"
+  },
   "UserEmails": {
-    "Hoangbh": "hoangbh.vinhtan4tpp@evn.com.vn",
-    "Kietnht": "kietnht.vinhtan4tpp@evn.com.vn",
-    "Chinvn": "chinvn.vinhtan4tpp@evn.com.vn",
-    "hieuna_3": "hieuna.vinhtan4tpp@evn.com.vn"
+    "hoangbh": "hoangbh.vinhtan4tpp@evn.com.vn",
+    "kietnht": "kietnht.vinhtan4tpp@evn.com.vn",
+    "chinvn": "chinvn.vinhtan4tpp@evn.com.vn",
+    "hieuna": "hieuna.vinhtan4tpp@evn.com.vn"
   },
   "UserPrivateNames": {
-    "Kietnht": "Kiệt",
-    "Chinvn": "Chi",
-    "hieuna_3": "Hiếu"
+    "kietnht": "Kiệt",
+    "chinvn": "Chi",
+    "hieuna": "Hiếu"
   },
   "UserPrivatePaths": {
-    "Hoangbh": "",
-    "Kietnht": "Tệp của Bùi Huy Hoàng - Tổ Thẩm định",
-    "Chinvn": "Tệp của Bùi Huy Hoàng - Tổ Thẩm định",
-    "hieuna_3": "Tệp của Bùi Huy Hoàng - Tổ Thẩm định"
+    "hoangbh": "",
+    "kietnht": "Tệp của Bùi Huy Hoàng - Tổ Thẩm định",
+    "chinvn": "Tệp của Bùi Huy Hoàng - Tổ Thẩm định",
+    "hieuna": "Tệp của Bùi Huy Hoàng - Tổ Thẩm định"
   },
   "UserDisplayNames": {
-    "Hoangbh": "Bùi Huy Hoàng",
-    "Kietnht": "Nguyễn Huỳnh Tuấn Kiệt",
-    "Chinvn": "Nguyễn Văn Chi",
-    "hieuna_3": "Nguyễn Anh Hiếu"
+    "hoangbh": "Bùi Huy Hoàng",
+    "kietnht": "Nguyễn Huỳnh Tuấn Kiệt",
+    "chinvn": "Nguyễn Văn Chi",
+    "hieuna": "Nguyễn Anh Hiếu"
   },
   "UserInitials": {
-    "Hoangbh": "BH",
-    "Kietnht": "NK",
-    "Chinvn": "NC",
-    "hieuna_3": "AH"
+    "hoangbh": "BH",
+    "kietnht": "NK",
+    "chinvn": "NC",
+    "hieuna": "AH"
+  },
+  "FolderSuffixes": {
+    "hieuna": "hieuna_3",
+    "kietnht": "tuank",
+    "chinvn": "admins",
+    "hoangbh": "vt4"
+  },
+  "UserColors": {
+    "hoangbh": "#2563EB",
+    "kietnht": "#D97706",
+    "chinvn": "#059669",
+    "hieuna": "#7C3AED",
+    "tuank": "#DC2626",
+    "vt4": "#0891B2"
   },
   "PrivateFolderUrl": "",
   "AnchorIp": "10.156.42.201",

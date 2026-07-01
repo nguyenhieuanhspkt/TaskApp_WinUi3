@@ -7,6 +7,8 @@ using System.Text.Json;
 using System.Diagnostics;
 using System.Linq;
 using Windows.ApplicationModel;
+using Microsoft.UI.Xaml.Media;
+using Windows.UI;
 
 namespace TaskApp_WinUI3.Helpers
 {
@@ -25,6 +27,8 @@ namespace TaskApp_WinUI3.Helpers
         public Dictionary<string, string> UserPrivatePaths { get; set; } = new(StringComparer.OrdinalIgnoreCase);
         public Dictionary<string, string> UserDisplayNames { get; set; } = new(StringComparer.OrdinalIgnoreCase);
         public Dictionary<string, string> UserInitials { get; set; } = new(StringComparer.OrdinalIgnoreCase);
+        public Dictionary<string, string> FolderSuffixes { get; set; } = new(StringComparer.OrdinalIgnoreCase);
+        public Dictionary<string, string> UserColors { get; set; } = new(StringComparer.OrdinalIgnoreCase);
     }
 
     public static class ConfigLoader
@@ -49,6 +53,8 @@ namespace TaskApp_WinUI3.Helpers
         private static Dictionary<string, string> _cachedPrivatePaths = new(StringComparer.OrdinalIgnoreCase);
         private static Dictionary<string, string> _cachedDisplayNames = new(StringComparer.OrdinalIgnoreCase);
         private static Dictionary<string, string> _cachedInitials = new(StringComparer.OrdinalIgnoreCase);
+        private static Dictionary<string, string> _cachedFolderSuffixes = new(StringComparer.OrdinalIgnoreCase);
+        private static Dictionary<string, string> _cachedUserColors = new(StringComparer.OrdinalIgnoreCase);
 
         private const int APPMODEL_ERROR_NO_PACKAGE = 15700;
 
@@ -147,6 +153,10 @@ namespace TaskApp_WinUI3.Helpers
                     _cachedDisplayNames = config.UserDisplayNames;
                 if (config.UserInitials != null)
                     _cachedInitials = config.UserInitials;
+                if (config.FolderSuffixes != null)
+                    _cachedFolderSuffixes = config.FolderSuffixes;
+                if (config.UserColors != null)
+                    _cachedUserColors = config.UserColors;
             }
             Debug.WriteLine($"[INFO] Load cấu hình thành công với {_cachedPaths.Count} user. Folder URL: {SharedFolderUrl}");
         }
@@ -227,7 +237,38 @@ namespace TaskApp_WinUI3.Helpers
             return _cachedEmails.Keys;
         }
 
-        // 11. Lấy IP LAN của máy hiện tại
+        // 12. Lấy folder suffix cho user (VD: "kietnht" → "tuank", "chinvn" → "admins")
+        public static string GetFolderSuffix(string username)
+        {
+            if (string.IsNullOrEmpty(username)) return username;
+            if (_cachedFolderSuffixes.TryGetValue(username, out string? suffix) && !string.IsNullOrEmpty(suffix))
+                return suffix;
+            return username;
+        }
+
+        // 13. Lấy màu sắc cho user dạng hex (VD: "#2563EB")
+        public static string? GetUserColorHex(string username)
+        {
+            if (string.IsNullOrEmpty(username)) return null;
+            _cachedUserColors.TryGetValue(username, out string? color);
+            return color;
+        }
+
+        // 14. Lấy SolidColorBrush cho user
+        public static SolidColorBrush GetUserColorBrush(string username)
+        {
+            string? hex = GetUserColorHex(username);
+            if (!string.IsNullOrEmpty(hex) && hex.Length == 7 &&
+                byte.TryParse(hex[1..3], System.Globalization.NumberStyles.HexNumber, null, out var r) &&
+                byte.TryParse(hex[3..5], System.Globalization.NumberStyles.HexNumber, null, out var g) &&
+                byte.TryParse(hex[5..7], System.Globalization.NumberStyles.HexNumber, null, out var b))
+            {
+                return new SolidColorBrush(Color.FromArgb(255, r, g, b));
+            }
+            return new SolidColorBrush(Color.FromArgb(255, 102, 102, 102));
+        }
+
+        // 15. Lấy IP LAN của máy hiện tại
         public static string GetMyIp()
         {
             try
@@ -268,6 +309,8 @@ namespace TaskApp_WinUI3.Helpers
                     UserPrivatePaths = new Dictionary<string, string>(_cachedPrivatePaths, StringComparer.OrdinalIgnoreCase),
                     UserDisplayNames = new Dictionary<string, string>(_cachedDisplayNames, StringComparer.OrdinalIgnoreCase),
                     UserInitials = new Dictionary<string, string>(_cachedInitials, StringComparer.OrdinalIgnoreCase),
+                    FolderSuffixes = new Dictionary<string, string>(_cachedFolderSuffixes, StringComparer.OrdinalIgnoreCase),
+                    UserColors = new Dictionary<string, string>(_cachedUserColors, StringComparer.OrdinalIgnoreCase),
                 };
 
                 var options = new JsonSerializerOptions { WriteIndented = true };

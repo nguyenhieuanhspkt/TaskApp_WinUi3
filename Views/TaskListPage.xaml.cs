@@ -104,7 +104,7 @@ namespace TaskApp_WinUI3.Views
                 UserInitialText.Text = !string.IsNullOrEmpty(currentUser) ? currentUser.Substring(0, 1).ToUpper() : "U";
 
                 // Ẩn nút tạo mới nếu là Hoangbh
-                if (string.Equals(currentUser, "Hoangbh", StringComparison.OrdinalIgnoreCase))
+                if (string.Equals(currentUser, "hoangbh", StringComparison.OrdinalIgnoreCase))
                 {
                     NewTaskButton.Visibility = Visibility.Collapsed;
                 }
@@ -197,8 +197,8 @@ namespace TaskApp_WinUI3.Views
         private void UpdateRequestsBadge()
         {
             string currentUser = ConfigLoader.CurrentUser;
-            bool isOwner = string.Equals(currentUser, "hieuna_3", StringComparison.OrdinalIgnoreCase) ||
-                           string.Equals(currentUser, "Hoangbh", StringComparison.OrdinalIgnoreCase);
+            bool isOwner = string.Equals(currentUser, "hieuna", StringComparison.OrdinalIgnoreCase) ||
+                           string.Equals(currentUser, "hoangbh", StringComparison.OrdinalIgnoreCase);
             if (!isOwner)
             {
                 RequestsBadge.Visibility = Visibility.Collapsed;
