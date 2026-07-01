@@ -222,10 +222,27 @@ namespace TaskApp_WinUI3.ViewModels
                     }
                 }
 
-                if (!string.IsNullOrEmpty(folderPath) && System.IO.Directory.Exists(folderPath))
+                string folderToOpen = "";
+                if (!string.IsNullOrEmpty(folderPath))
                 {
-                    System.Diagnostics.Process.Start("explorer.exe", $"\"{folderPath}\"");
-                    Debug.WriteLine($"[RecentActivity] Opened folder directly in Explorer: {folderPath}");
+                    if (System.IO.Directory.Exists(folderPath))
+                    {
+                        folderToOpen = folderPath;
+                    }
+                    else
+                    {
+                        try
+                        {
+                            folderToOpen = System.IO.Path.GetDirectoryName(folderPath) ?? "";
+                        }
+                        catch {}
+                    }
+                }
+
+                if (!string.IsNullOrEmpty(folderToOpen) && System.IO.Directory.Exists(folderToOpen))
+                {
+                    System.Diagnostics.Process.Start("explorer.exe", $"\"{folderToOpen}\"");
+                    Debug.WriteLine($"[RecentActivity] Opened folder directly in Explorer: {folderToOpen}");
                 }
                 else
                 {
