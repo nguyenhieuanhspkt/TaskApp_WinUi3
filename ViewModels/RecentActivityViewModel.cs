@@ -101,9 +101,14 @@ namespace TaskApp_WinUI3.ViewModels
 
                 foreach (var act in sortedList)
                 {
+                    Debug.WriteLine($"[RecentActivity] Processing fetched activity: '{act.ActionDescription}', folder: '{act.FolderName}', relativePath: '{act.RelativePath}', time: {act.Timestamp}");
+                    GraphApiService.WriteDiagnosticLog($"[ViewModel] Processing fetched activity: '{act.ActionDescription}', folder: '{act.FolderName}', relativePath: '{act.RelativePath}', time: {act.Timestamp}");
+                    
                     // Filter: Only keep activities within last 7 days
                     if (act.Timestamp < limitDate)
                     {
+                        Debug.WriteLine($"[RecentActivity] SKIPPED: Activity '{act.ActionDescription}' is older than 7 days ({act.Timestamp} < {limitDate})");
+                        GraphApiService.WriteDiagnosticLog($"[ViewModel] SKIPPED: Activity '{act.ActionDescription}' is older than 7 days ({act.Timestamp} < {limitDate})");
                         continue;
                     }
 
@@ -156,8 +161,10 @@ namespace TaskApp_WinUI3.ViewModels
                     
                     foreach (var segment in segments)
                     {
-                        foreach (var pName in ConfigLoader.AllPrivateNames)
+                        foreach (var item in ConfigLoader.AllPrivateNames.Select(x => (object)x))
                         {
+                            string pName = item.ToString() ?? "";
+                            Debug.WriteLine($"[RecentActivity] Checking segment '{segment}' against private name '{pName}'");
                             if (string.Equals(segment, pName, StringComparison.OrdinalIgnoreCase))
                             {
                                 isPrivate = true;

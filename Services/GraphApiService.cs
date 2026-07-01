@@ -388,14 +388,17 @@ namespace TaskApp_WinUI3.Services
                 }
 
                 System.Diagnostics.Debug.WriteLine($"[GraphApiService] Calling Delta Query: {requestUrl}");
+                WriteDiagnosticLog($"Calling Delta Query: {requestUrl}");
                 var response = await client.GetAsync(requestUrl);
                 
                 if (response.StatusCode == System.Net.HttpStatusCode.Gone)
                 {
                     System.Diagnostics.Debug.WriteLine("[GraphApiService] Delta link is gone/expired, restarting sync.");
+                    WriteDiagnosticLog("Delta link is gone/expired, restarting sync.");
                     return (activities, "");
                 }
 
+                WriteDiagnosticLog($"Delta Query HTTP status: {response.StatusCode}");
                 response.EnsureSuccessStatusCode();
                 string json = await response.Content.ReadAsStringAsync();
                 using var doc = JsonDocument.Parse(json);
@@ -403,11 +406,18 @@ namespace TaskApp_WinUI3.Services
 
                 if (root.TryGetProperty("value", out var valueList) && valueList.ValueKind == JsonValueKind.Array)
                 {
+                    WriteDiagnosticLog($"Delta Query returned {valueList.GetArrayLength()} value items.");
                     foreach (var item in valueList.EnumerateArray())
                     {
-                        if (item.TryGetProperty("file", out _) && item.TryGetProperty("name", out var nameProp))
+                        string debugName = item.TryGetProperty("name", out var nProp) ? nProp.GetString() ?? "" : "";
+                        bool isFile = item.TryGetProperty("file", out _);
+                        bool isFolder = item.TryGetProperty("folder", out _);
+                        System.Diagnostics.Debug.WriteLine($"[GraphApiService] Delta item parsed: name='{debugName}', isFile={isFile}, isFolder={isFolder}");
+                        WriteDiagnosticLog($"Delta item raw: '{debugName}' (isFile={isFile}, isFolder={isFolder})");
+
+                        if (isFile && !string.IsNullOrEmpty(debugName))
                         {
-                            string fileName = nameProp.GetString() ?? "";
+                            string fileName = debugName;
                             if (fileName.EndsWith(".json")) continue;
 
                             string id = item.TryGetProperty("id", out var idProp) ? idProp.GetString() ?? "" : "";
@@ -446,6 +456,7 @@ namespace TaskApp_WinUI3.Services
                                  modTime = parsedCreate > parsedMod ? parsedCreate : parsedMod;
                                  System.Diagnostics.Debug.WriteLine($"[GraphApiService] Calculated Event Time: {modTime} (Create: {parsedCreate}, Mod: {parsedMod}) for file '{fileName}'");
                              }
+                             WriteDiagnosticLog($"Processing file: '{fileName}', ID: '{id}', Created: '{parsedCreate}', Modified: '{parsedMod}', FinalTime: '{modTime}'");
 
                             string folderName = "";
                             string relativePath = "";
@@ -543,6 +554,21 @@ namespace TaskApp_WinUI3.Services
             }
 
             return (activities, nextDeltaLink);
+        }
+
+        public static void WriteDiagnosticLog(string message)
+        {
+            try
+            {
+                string dir = System.IO.Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "TaskApp_WinUI3");
+                if (!System.IO.Directory.Exists(dir))
+                {
+                    System.IO.Directory.CreateDirectory(dir);
+                }
+                string path = System.IO.Path.Combine(dir, "diagnostic.log");
+                System.IO.File.AppendAllText(path, $"[{DateTime.Now:yyyy-MM-dd HH:mm:ss}] {message}{Environment.NewLine}");
+            }
+            catch {}
         }
 
         private static string BuildPath(string taskFolder, int year, bool isPrivate, string? targetUser)
