@@ -1,4 +1,5 @@
 using System;
+using System.Diagnostics;
 using System.IO;
 using System.Linq;
 using System.Net.Http;
@@ -16,6 +17,7 @@ namespace TaskApp_WinUI3.Services
         public static LeaderElectionService? Current { get; private set; }
 
         private readonly PeerTracker _peerTracker = new();
+        private static readonly Random _rng = new();
 
         public LeaderElectionService()
         {
@@ -45,7 +47,15 @@ namespace TaskApp_WinUI3.Services
             }
 
             var registry = ReadRegistry(registryPath);
-            if (registry == null)
+            if (registry != null && registry.Status == "electing")
+            {
+                // Registry còn sót "electing" từ lần chạy trước (crash)
+                // Nếu là claim của mình -> tiếp tục, nếu của người khác -> xử lý
+                if (!string.Equals(registry.CurrentHost, ConfigLoader.CurrentUser, StringComparison.OrdinalIgnoreCase))
+                    Debug.WriteLine($"[LeaderElection] Registry còn 'electing' từ {registry.CurrentHost}, chờ sync...");
+            }
+
+            if (registry == null || registry.Status == "electing")
             {
                 await BecomeHostAsync(registryPath);
                 return;
@@ -53,14 +63,31 @@ namespace TaskApp_WinUI3.Services
 
             if (registry.Status == "active")
             {
+                // Nếu chính mình là host đang active (từ lần trước), refresh
+                if (string.Equals(registry.CurrentHost, ConfigLoader.CurrentUser, StringComparison.OrdinalIgnoreCase))
+                {
+                    string myIp = ConfigLoader.GetMyIp();
+                    string myHostPort = $"{myIp}:{ConfigLoader.ApiPort}";
+                    IsHost = true;
+                    Mode = "host";
+                    HostBaseUrl = $"http://{myHostPort}";
+                    registry.CurrentHostIp = myHostPort;
+                    registry.UpdatedAt = DateTime.Now.ToString("o");
+                    WriteRegistry(registryPath, registry);
+                    Debug.WriteLine($"[LeaderElection] Tiếp tục làm HOST (từ registry cũ)");
+                    return;
+                }
+
                 bool hostAlive = await PingHostAsync(registry.CurrentHostIp);
                 if (hostAlive)
                 {
                     Mode = "client";
                     IsHost = false;
                     HostBaseUrl = $"http://{registry.CurrentHostIp}";
+                    Debug.WriteLine($"[LeaderElection] Kết nối HOST ({registry.CurrentHost}) thành công → Client");
                     return;
                 }
+                Debug.WriteLine($"[LeaderElection] Host {registry.CurrentHost} không phản hồi, tiến hành bầu cử...");
             }
 
             if (registry.Status == "shutdown" && !string.IsNullOrEmpty(registry.NextHostIp))
@@ -71,6 +98,7 @@ namespace TaskApp_WinUI3.Services
                     Mode = "client";
                     IsHost = false;
                     HostBaseUrl = $"http://{registry.NextHostIp}";
+                    Debug.WriteLine($"[LeaderElection] Kết nối successor ({registry.NextHost}) thành công → Client");
                     return;
                 }
             }
@@ -134,21 +162,107 @@ namespace TaskApp_WinUI3.Services
 
         private async Task BecomeHostAsync(string registryPath)
         {
+            string myIp = ConfigLoader.GetMyIp();
+            string myHostPort = $"{myIp}:{ConfigLoader.ApiPort}";
+            string myUser = ConfigLoader.CurrentUser;
+
+            // Phase 1: Write "electing" claim — báo hiệu cho máy khác biết ta đang ứng cử
+            Debug.WriteLine($"[LeaderElection] Phase 1: Ghi 'electing' cho {myUser} @ {myHostPort}");
+            WriteRegistry(registryPath, new LeaderRegistry
+            {
+                CurrentHost = myUser,
+                CurrentHostIp = myHostPort,
+                Status = "electing",
+                StartedAt = DateTime.Now.ToString("o"),
+                UpdatedAt = DateTime.Now.ToString("o")
+            });
+
+            // Phase 2: Chờ OneDrive sync + random jitter (2-5s) để tránh race
+            int jitter = _rng.Next(2000, 5001);
+            Debug.WriteLine($"[LeaderElection] Phase 2: Chờ {jitter}ms cho OneDrive sync...");
+            await Task.Delay(jitter);
+
+            // Phase 3: Đọc lại registry sau khi chờ sync
+            var registry = ReadRegistry(registryPath);
+
+            if (registry != null)
+            {
+                // Nếu có máy khác đã ghi "active" trước → làm Client
+                if (registry.Status == "active" &&
+                    !string.Equals(registry.CurrentHost, myUser, StringComparison.OrdinalIgnoreCase))
+                {
+                    IsHost = false;
+                    Mode = "client";
+                    HostBaseUrl = $"http://{registry.CurrentHostIp}";
+                    Debug.WriteLine($"[LeaderElection] Phase 3: Phát hiện HOST ({registry.CurrentHost}) đã active, chuyển Client");
+                    return;
+                }
+
+                // Kiểm tra: claim này có phải của chính mình không?
+                string regIp = registry.CurrentHostIp?.Split(':')[0] ?? "";
+                bool isMyClaim = string.Equals(registry.CurrentHost, myUser, StringComparison.OrdinalIgnoreCase)
+                              && string.Equals(regIp, myIp, StringComparison.Ordinal);
+
+                if (!isMyClaim)
+                {
+                    // Có máy khác đang electing → so sánh priority để quyết định
+                    bool shouldYield;
+                    int myPriority = GetHostPriority(myUser);
+                    int otherPriority = GetHostPriority(registry.CurrentHost);
+                    if (myPriority != otherPriority)
+                    {
+                        shouldYield = myPriority > otherPriority;
+                    }
+                    else
+                    {
+                        // Cùng user → so sánh IP (IP thấp hơn ưu tiên)
+                        shouldYield = string.Compare(myIp, registry.CurrentHostIp.Split(':')[0], StringComparison.Ordinal) > 0;
+                    }
+
+                    if (shouldYield)
+                    {
+                        Debug.WriteLine($"[LeaderElection] Phase 3: {registry.CurrentHost} được ưu tiên hơn, nhường...");
+                        await Task.Delay(3000);
+                        registry = ReadRegistry(registryPath);
+                        if (registry != null && registry.Status == "active")
+                        {
+                            IsHost = false;
+                            Mode = "client";
+                            HostBaseUrl = $"http://{registry.CurrentHostIp}";
+                            Debug.WriteLine($"[LeaderElection] Phase 3: {registry.CurrentHost} đã lên HOST, chuyển Client");
+                            return;
+                        }
+                    }
+                    // else: ta có tên thấp hơn → tiếp tục lên host
+                }
+            }
+
+            // Phase 4: Ghi "active" — chính thức trở thành HOST
             IsHost = true;
             Mode = "host";
-            string myIp = ConfigLoader.GetMyIp();
             HostBaseUrl = $"http://{myIp}:{ConfigLoader.ApiPort}";
-
-            var registry = new LeaderRegistry
+            WriteRegistry(registryPath, new LeaderRegistry
             {
-                CurrentHost = ConfigLoader.CurrentUser,
-                CurrentHostIp = $"{myIp}:{ConfigLoader.ApiPort}",
+                CurrentHost = myUser,
+                CurrentHostIp = myHostPort,
                 Status = "active",
                 StartedAt = DateTime.Now.ToString("o"),
                 UpdatedAt = DateTime.Now.ToString("o")
+            });
+            Debug.WriteLine($"[LeaderElection] Phase 4: {myUser} chính thức trở thành HOST @ {myHostPort}");
+        }
+
+        private static int GetHostPriority(string username)
+        {
+            // Priority càng thấp (số nhỏ) càng ưu tiên làm host
+            return username?.ToLowerInvariant() switch
+            {
+                "hieuna" => 1,
+                "chinvn" => 2,
+                "hoangbh" => 3,
+                "kietnht" => 4,
+                _ => 99
             };
-            WriteRegistry(registryPath, registry);
-            await Task.CompletedTask;
         }
 
         private static async Task<bool> PingAnchorAsync()
