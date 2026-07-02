@@ -24,6 +24,7 @@ namespace TaskApp_WinUI3.Views
         private LanTransferService? _lanService;
         private bool _isInitialized;
         private bool _quickIsPrivate = true;
+        private bool _isUpdatingToggle = false;
         private DispatcherTimer? _searchTimer;
 
         public TaskListPage()
@@ -543,23 +544,41 @@ namespace TaskApp_WinUI3.Views
 
         private void OnQuickPrivateToggleChanged(object sender, RoutedEventArgs e)
         {
-            bool isPrivate = QuickPrivateToggle.IsChecked == true || QuickPrivateToggleStack.IsChecked == true;
-            _quickIsPrivate = isPrivate;
+            if (_isUpdatingToggle) return;
+            if (QuickPrivateToggle == null || QuickPrivateToggleStack == null ||
+                QuickPrivateIcon == null || QuickPrivateLabel == null ||
+                QuickPrivateStackIcon == null || QuickPrivateStackLabel == null)
+            {
+                return;
+            }
 
-            string icon = isPrivate ? "🔒" : "📄";
-            string label = isPrivate ? "Mật" : "Thường";
-            string tooltip = isPrivate ? "Hồ sơ mật" : "Hồ sơ thường";
+            _isUpdatingToggle = true;
+            try
+            {
+                bool isPrivate = (sender as ToggleButton)?.IsChecked == true;
+                _quickIsPrivate = isPrivate;
 
-            QuickPrivateIcon.Text = icon;
-            QuickPrivateLabel.Text = label;
-            ToolTipService.SetToolTip(QuickPrivateToggle, tooltip);
+                string icon = isPrivate ? "🔒" : "📄";
+                string label = isPrivate ? "Mật" : "Thường";
+                string tooltip = isPrivate ? "Hồ sơ mật" : "Hồ sơ thường";
 
-            QuickPrivateStackIcon.Text = icon;
-            QuickPrivateStackLabel.Text = label;
-            ToolTipService.SetToolTip(QuickPrivateToggleStack, tooltip);
+                QuickPrivateIcon.Text = icon;
+                QuickPrivateLabel.Text = label;
+                ToolTipService.SetToolTip(QuickPrivateToggle, tooltip);
 
-            QuickPrivateToggle.IsChecked = isPrivate;
-            QuickPrivateToggleStack.IsChecked = isPrivate;
+                QuickPrivateStackIcon.Text = icon;
+                QuickPrivateStackLabel.Text = label;
+                ToolTipService.SetToolTip(QuickPrivateToggleStack, tooltip);
+
+                if (QuickPrivateToggle.IsChecked != isPrivate)
+                    QuickPrivateToggle.IsChecked = isPrivate;
+                if (QuickPrivateToggleStack.IsChecked != isPrivate)
+                    QuickPrivateToggleStack.IsChecked = isPrivate;
+            }
+            finally
+            {
+                _isUpdatingToggle = false;
+            }
         }
 
         private async void OnQuickCreateClickStack(object sender, RoutedEventArgs e)

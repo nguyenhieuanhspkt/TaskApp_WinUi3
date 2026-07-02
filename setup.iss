@@ -2,7 +2,8 @@
 ; SEE THE DOCUMENTATION FOR DETAILS ON CREATING INNO SETUP SCRIPT FILES!
 ; Non-commercial use only
 
-#define MyAppName "taskapp_setup.iss"
+; --- SỬA TÊN HIỂN THỊ CỦA APP (Không nên để đuôi .iss ở tên app) ---
+#define MyAppName "TaskApp" 
 #define MyAppVersion "1.0"
 #define MyAppPublisher "ToThamDinh-VT4"
 #define MyAppURL "https://www.ToThamDinh-VT4.com/"
@@ -33,10 +34,11 @@ DisableProgramGroupPage=yes
 ; Uncomment the following line to run in non administrative install mode (install for current user only).
 ;PrivilegesRequired=lowest
 OutputDir=C:\Users\Admin\Desktop
-OutputBaseFilename=TaskApp_Setup_v1 
+OutputBaseFilename=TaskApp_Setup_v2 
 SetupIconFile=D:\TaskApp_kiet\TaskApp_WinUi3\Publish\logo.ico
+Compression=lzma
 SolidCompression=yes
-WizardStyle=modern dynamic
+WizardStyle=modern
 
 [Languages]
 Name: "english"; MessagesFile: "compiler:Default.isl"
@@ -45,9 +47,8 @@ Name: "english"; MessagesFile: "compiler:Default.isl"
 Name: "desktopicon"; Description: "{cm:CreateDesktopIcon}"; GroupDescription: "{cm:AdditionalIcons}"; Flags: unchecked
 
 [Files]
-Source: "D:\TaskApp_kiet\TaskApp_WinUi3\Publish\{#MyAppExeName}"; DestDir: "{app}"; Flags: ignoreversion
+; --- SỬA THỨ TỰ VÀ LOẠI TRỪ TRÙNG LẶP CHO WINUI 3 ---
 Source: "D:\TaskApp_kiet\TaskApp_WinUi3\Publish\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
-; NOTE: Don't use "Flags: ignoreversion" on any shared system files
 
 [Icons]
 Name: "{autoprograms}\{#MyAppName}"; Filename: "{app}\{#MyAppExeName}"
@@ -55,4 +56,3 @@ Name: "{autodesktop}\{#MyAppName}"; Filename: "{app}\{#MyAppExeName}"; Tasks: de
 
 [Run]
 Filename: "{app}\{#MyAppExeName}"; Description: "{cm:LaunchProgram,{#StringChange(MyAppName, '&', '&&')}}"; Flags: nowait postinstall skipifsilent
-
