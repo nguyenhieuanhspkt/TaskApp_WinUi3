@@ -34,8 +34,10 @@
     <None Remove="Views\RequestAccessDialog.xaml" />
     <None Remove="Views\ApproveRequestsDialog.xaml" />
     <PackageReference Include="CommunityToolkit.Mvvm" Version="8.2.2" />
-    <PackageReference Include="Microsoft.Data.Sqlite" Version="10.0.9" />
+    <PackageReference Include="Microsoft.Exchange.WebServices" Version="2.2.0" />
     <PackageReference Include="Microsoft.Identity.Client" Version="4.61.3" />
+    <PackageReference Include="ClosedXML" Version="0.104.2" />
+    <PackageReference Include="MiniWord" Version="0.8.0" />
   </ItemGroup>
   <ItemGroup>
     <Content Include="config.json">
@@ -140,6 +142,9 @@
   </ItemGroup>
   <ItemGroup>
     <Page Update="Views\ApproveRequestsDialog.xaml">
+      <Generator>MSBuild:Compile</Generator>
+    </Page>
+    <Page Update="Views\OrphanTaskDialog.xaml">
       <Generator>MSBuild:Compile</Generator>
     </Page>
   </ItemGroup>

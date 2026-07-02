@@ -1,0 +1,48 @@
+using System;
+using System.Text.Json.Serialization;
+
+namespace TaskApp_WinUI3.Models
+{
+    public class EmailAssignment
+    {
+        [JsonPropertyName("messageId")]
+        public string MessageId { get; set; } = "";
+
+        [JsonPropertyName("subject")]
+        public string Subject { get; set; } = "";
+
+        [JsonPropertyName("fromName")]
+        public string FromName { get; set; } = "";
+
+        [JsonPropertyName("fromEmail")]
+        public string FromEmail { get; set; } = "";
+
+        [JsonPropertyName("receivedAt")]
+        public DateTime ReceivedAt { get; set; }
+
+        [JsonPropertyName("bodyPreview")]
+        public string BodyPreview { get; set; } = "";
+
+        [JsonPropertyName("isNoticed")]
+        public bool IsNoticed { get; set; }
+
+        [JsonPropertyName("isTaskCreated")]
+        public bool IsTaskCreated { get; set; }
+
+        [JsonPropertyName("taskFolder")]
+        public string? TaskFolder { get; set; }
+
+        [JsonIgnore]
+        public string TimeAgo
+        {
+            get
+            {
+                var span = DateTime.Now - ReceivedAt;
+                if (span.TotalMinutes < 1) return "Vừa xong";
+                if (span.TotalMinutes < 60) return $"{(int)span.TotalMinutes} phút trước";
+                if (span.TotalHours < 24) return $"{(int)span.TotalHours} giờ trước";
+                return $"{(int)span.TotalDays} ngày trước";
+            }
+        }
+    }
+}

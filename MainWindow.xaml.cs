@@ -22,6 +22,37 @@ namespace TaskApp_WinUI3
                 presenter.Maximize();
         }
 
+        public static void SetHalfScreen()
+        {
+            if (_appWindow != null)
+            {
+                try
+                {
+                    var displayArea = Microsoft.UI.Windowing.DisplayArea.GetFromWindowId(_appWindow.Id, Microsoft.UI.Windowing.DisplayAreaFallback.Primary);
+                    var workArea = displayArea.WorkArea;
+                    
+                    int width = workArea.Width / 2;
+                    int height = (int)(workArea.Height * 0.9); // 90% chiều cao màn hình làm việc
+                    
+                    int x = workArea.X + (workArea.Width - width) / 2; // Căn giữa màn hình
+                    int y = workArea.Y + (workArea.Height - height) / 2;
+                    
+                    _appWindow.MoveAndResize(new Windows.Graphics.RectInt32(x, y, width, height));
+                    
+                    if (_appWindow.Presenter is Microsoft.UI.Windowing.OverlappedPresenter presenter)
+                    {
+                        presenter.Restore();
+                    }
+                }
+                catch (Exception ex)
+                {
+                    System.Diagnostics.Debug.WriteLine($"[MainWindow] Lỗi đặt nửa màn hình: {ex.Message}");
+                    if (_appWindow.Presenter is Microsoft.UI.Windowing.OverlappedPresenter presenter)
+                        presenter.Maximize();
+                }
+            }
+        }
+
         public MainWindow()
         {
             Current = this;

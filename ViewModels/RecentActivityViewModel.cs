@@ -19,7 +19,22 @@ namespace TaskApp_WinUI3.ViewModels
         private ApiService? _apiService;
         private GraphApiService? _graphApiService;
 
-        public ObservableCollection<ActivityModel> Activities { get; } = new();
+        public ObservableCollection<UserActivityGroup> GroupedActivities { get; } = new();
+
+        private bool _isLoading = false;
+        public bool IsLoading
+        {
+            get => _isLoading;
+            set
+            {
+                if (SetProperty(ref _isLoading, value))
+                {
+                    OnPropertyChanged(nameof(IsLoadingVisibility));
+                }
+            }
+        }
+
+        public Microsoft.UI.Xaml.Visibility IsLoadingVisibility => IsLoading ? Microsoft.UI.Xaml.Visibility.Visible : Microsoft.UI.Xaml.Visibility.Collapsed;
 
         private bool _isOffline = false;
         public bool IsOffline
@@ -51,6 +66,21 @@ namespace TaskApp_WinUI3.ViewModels
 
         public Microsoft.UI.Xaml.Visibility IsEmptyStateVisibility => IsEmptyState ? Microsoft.UI.Xaml.Visibility.Visible : Microsoft.UI.Xaml.Visibility.Collapsed;
 
+        private int _totalActivities = 0;
+        public int TotalActivities
+        {
+            get => _totalActivities;
+            set
+            {
+                if (SetProperty(ref _totalActivities, value))
+                    OnPropertyChanged(nameof(SummaryText));
+            }
+        }
+
+        public string SummaryText => TotalActivities > 0
+            ? $"Tổng số: {TotalActivities} hoạt động"
+            : "";
+
         public ICommand RefreshCommand { get; }
 
         public RecentActivityViewModel() : this(new ActivityService())
@@ -73,6 +103,9 @@ namespace TaskApp_WinUI3.ViewModels
         private async Task LoadActivitiesAsync()
         {
             Debug.WriteLine("[RecentActivityViewModel] LoadActivitiesAsync bắt đầu...");
+            IsLoading = true;
+            try
+            {
             if (_apiService == null)
             {
                 Debug.WriteLine("[RecentActivityViewModel] ApiService chưa được khởi tạo. Hiển thị offline.");
@@ -83,91 +116,84 @@ namespace TaskApp_WinUI3.ViewModels
             string hostUrl = _apiService.HostBaseUrl;
             ApiMode mode = _apiService.CurrentMode;
 
-            // Get all tasks to enforce privacy filtering and local scanning
             var tasks = await _apiService.GetTasksAsync();
 
-            // Fetch activities from cloud/LAN
-            var (list, offline) = await _activityService.GetRecentActivitiesAsync(hostUrl, mode, _graphApiService);
+            // Bước 1: Xác định folder cần quét — doing/sent, không done, không _đã xóa
+            // Group by author, mỗi user lấy 10 folder có CreatedAt gần nhất
+            var foldersToScan = tasks
+                .Where(t => (t.Status == "doing" || t.Status == "sent")
+                            && !string.IsNullOrEmpty(t.Folder)
+                            && !t.Folder.EndsWith("_đã xóa", StringComparison.OrdinalIgnoreCase))
+                .GroupBy(t => t.Author)
+                .SelectMany(g => g
+                    .OrderByDescending(t =>
+                    {
+                        if (DateTime.TryParse(t.CreatedAt, out var dt)) return dt;
+                        return DateTime.MinValue;
+                    })
+                    .Take(10))
+                .Select(t => (t.Folder, t.Year, t.Author, t.IsPrivate, t.TargetUser))
+                .ToList();
+
+            Debug.WriteLine($"[RecentActivityViewModel] Cần quét {foldersToScan.Count} folder (doing/sent, top 10/user)");
+
+            var (list, offline) = await _activityService.GetRecentActivitiesAsync(hostUrl, mode, foldersToScan, _graphApiService);
             IsOffline = offline;
 
-            // Trong chế độ Standalone, quét thêm thư mục cục bộ (Local disk) để có hoạt động tức thời không trễ
-            if (mode == ApiMode.Standalone)
-            {
-                try
-                {
-                    var localActivities = await _activityService.GetLocalActivitiesAsync(tasks);
-                    
-                    var existingKeys = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-                    foreach (var act in list)
-                    {
-                        string key = $"{act.FolderName}_{act.ActionDescription}";
-                        existingKeys.Add(key);
-                    }
-                    
-                    foreach (var localAct in localActivities)
-                    {
-                        string key = $"{localAct.FolderName}_{localAct.ActionDescription}";
-                        if (!existingKeys.Contains(key))
-                        {
-                            list.Add(localAct);
-                            existingKeys.Add(key);
-                        }
-                    }
-                    IsOffline = false; // Luôn hiển thị vì đã có hoạt động local
-                }
-                catch (Exception ex)
-                {
-                    Debug.WriteLine($"[RecentActivityViewModel] Lỗi gộp hoạt động local: {ex.Message}");
-                }
-            }
-
-            Activities.Clear();
+            GroupedActivities.Clear();
             if (!IsOffline)
             {
-                string currentUser = ConfigLoader.CurrentUser;
+                // Lọc: chỉ giữ activity thuộc folder doing/sent còn hoạt động
+                var activeFolderNames = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+                foreach (var f in foldersToScan)
+                    activeFolderNames.Add(f.Folder);
 
-                // Bước 1: Lọc ownership + tác giả
-                var filtered = new List<ActivityModel>();
-                foreach (var act in list)
-                {
-                    if (string.IsNullOrEmpty(act.FolderName)) continue;
-
-                    var task = tasks.FirstOrDefault(t =>
-                        string.Equals(t.Folder, act.FolderName, StringComparison.OrdinalIgnoreCase));
-                    if (task == null) continue;
-
-                    // Chỉ hiển thị nếu task do currentUser tạo
-                    if (!string.Equals(task.Author, currentUser, StringComparison.OrdinalIgnoreCase))
-                        continue;
-
-                    // Chỉ hiển thị nếu hoạt động do chính tác giả task thực hiện
-                    string authorDisplayName = ConfigLoader.GetDisplayNameForUser(task.Author) ?? task.Author;
-                    bool isAuthorAction = string.Equals(act.UserName, authorDisplayName, StringComparison.OrdinalIgnoreCase)
-                                       || string.Equals(act.UserName, task.Author, StringComparison.OrdinalIgnoreCase);
-                    if (!isAuthorAction) continue;
-
-                    filtered.Add(act);
-                }
-
-                // Bước 2: Nhóm theo user, mỗi user tối đa 2 hoạt động mới nhất
-                var finalList = filtered
-                    .OrderByDescending(a => a.Timestamp)
-                    .GroupBy(a => a.UserName)
-                    .SelectMany(g => g.Take(2))
-                    .OrderByDescending(a => a.Timestamp)
+                var filtered = list
+                    .Where(a => !string.IsNullOrEmpty(a.FolderName)
+                             && activeFolderNames.Contains(a.FolderName))
                     .ToList();
 
-                foreach (var act in finalList)
+                // Group by user (từ lastModifiedBy thật), mỗi user max 5 items, max 10 groups
+                var groups = filtered
+                    .OrderByDescending(a => a.Timestamp)
+                    .GroupBy(a => a.UserName)
+                    .Select(g =>
+                    {
+                        var group = new UserActivityGroup
+                        {
+                            Key = g.Key,
+                            UserAvatar = g.First().UserAvatar
+                        };
+                        foreach (var item in g.Take(5).OrderByDescending(a => a.Timestamp))
+                        {
+                            group.Add(item);
+                        }
+                        return group;
+                    })
+                    .Take(10)
+                    .ToList();
+
+                int total = 0;
+                foreach (var group in groups)
                 {
-                    Activities.Add(act);
+                    GroupedActivities.Add(group);
+                    total += group.Count;
                 }
+                TotalActivities = total;
+
+                IsEmptyState = GroupedActivities.Count == 0;
             }
 
-            IsEmptyState = !IsOffline && Activities.Count == 0;
-            Debug.WriteLine($"[RecentActivityViewModel] LoadActivitiesAsync hoàn thành. IsOffline={IsOffline}, IsEmptyState={IsEmptyState}, Count={Activities.Count}");
+            IsEmptyState = !IsOffline && GroupedActivities.Count == 0;
+            Debug.WriteLine($"[RecentActivityViewModel] LoadActivitiesAsync hoàn thành. IsOffline={IsOffline}, IsEmptyState={IsEmptyState}, Groups={GroupedActivities.Count}, FoldersQuét={foldersToScan.Count}");
+            }
+            finally
+            {
+                IsLoading = false;
+            }
         }
 
-        public void OpenActivityFolder(ActivityModel activity)
+        public async Task OpenActivityFolderAsync(ActivityModel activity)
         {
             try
             {
@@ -179,16 +205,14 @@ namespace TaskApp_WinUI3.ViewModels
                     string localRoot = userSettings.LocalRootPath;
                     string privateRoot = userSettings.PrivateRootPath;
 
-                    // Phân biệt thư mục mật (private) hay thường (public)
                     bool isPrivate = false;
                     string normalizedPath = activity.RelativePath.Replace('\\', '/');
                     string[] segments = normalizedPath.Split('/', StringSplitOptions.RemoveEmptyEntries);
-                    
+
                     foreach (var segment in segments)
                     {
-                        foreach (var item in ConfigLoader.AllPrivateNames.Select(x => (object)x))
+                        foreach (var pName in ConfigLoader.AllPrivateNames)
                         {
-                            string pName = item.ToString() ?? "";
                             Debug.WriteLine($"[RecentActivity] Checking segment '{segment}' against private name '{pName}'");
                             if (string.Equals(segment, pName, StringComparison.OrdinalIgnoreCase))
                             {
@@ -202,16 +226,12 @@ namespace TaskApp_WinUI3.ViewModels
                     if (isPrivate)
                     {
                         if (!string.IsNullOrEmpty(privateRoot))
-                        {
                             folderPath = System.IO.Path.Combine(privateRoot, activity.RelativePath);
-                        }
                     }
                     else
                     {
                         if (!string.IsNullOrEmpty(localRoot))
-                        {
                             folderPath = System.IO.Path.Combine(localRoot, activity.RelativePath);
-                        }
                     }
                 }
 
@@ -226,9 +246,20 @@ namespace TaskApp_WinUI3.ViewModels
                     {
                         try
                         {
+                            string? parentDir = System.IO.Path.GetDirectoryName(folderPath);
+                            if (!string.IsNullOrEmpty(parentDir) && System.IO.Directory.Exists(parentDir))
+                                folderToOpen = parentDir;
+                        }
+                        catch { }
+                    }
+
+                    if (string.IsNullOrEmpty(folderToOpen))
+                    {
+                        try
+                        {
                             folderToOpen = System.IO.Path.GetDirectoryName(folderPath) ?? "";
                         }
-                        catch {}
+                        catch { }
                     }
                 }
 
@@ -236,34 +267,28 @@ namespace TaskApp_WinUI3.ViewModels
                 {
                     System.Diagnostics.Process.Start("explorer.exe", $"\"{folderToOpen}\"");
                     Debug.WriteLine($"[RecentActivity] Opened folder directly in Explorer: {folderToOpen}");
+                    return;
+                }
+
+                // Fallback: tìm task từ ApiService
+                if (_apiService == null || string.IsNullOrEmpty(activity.FolderName)) return;
+
+                var tasks = await _apiService.GetTasksAsync();
+                var task = tasks.FirstOrDefault(t => string.Equals(t.Folder, activity.FolderName, StringComparison.OrdinalIgnoreCase));
+                if (task != null && !string.IsNullOrEmpty(task.CalculatedLocalPath))
+                {
+                    string fallbackPath = task.CalculatedLocalPath;
+                    if (System.IO.Directory.Exists(fallbackPath))
+                    {
+                        System.Diagnostics.Process.Start("explorer.exe", $"\"{fallbackPath}\"");
+                        Debug.WriteLine($"[RecentActivity] Opened folder via fallback: {fallbackPath}");
+                        return;
+                    }
+                    Debug.WriteLine($"[RecentActivity] Fallback path does not exist: {fallbackPath}");
                 }
                 else
                 {
-                    // Fallback: Tìm theo danh sách task nếu ghép đường dẫn trực tiếp thất bại hoặc chưa có RelativePath
-                    _ = Task.Run(async () =>
-                    {
-                        if (_apiService == null || string.IsNullOrEmpty(activity.FolderName)) return;
-                        
-                        var tasks = await _apiService.GetTasksAsync();
-                        var task = tasks.FirstOrDefault(t => string.Equals(t.Folder, activity.FolderName, StringComparison.OrdinalIgnoreCase));
-                        if (task != null && !string.IsNullOrEmpty(task.CalculatedLocalPath))
-                        {
-                            string fallbackPath = task.CalculatedLocalPath;
-                            if (System.IO.Directory.Exists(fallbackPath))
-                            {
-                                System.Diagnostics.Process.Start("explorer.exe", $"\"{fallbackPath}\"");
-                                Debug.WriteLine($"[RecentActivity] Opened folder via fallback: {fallbackPath}");
-                            }
-                            else
-                            {
-                                Debug.WriteLine($"[RecentActivity] Fallback path does not exist: {fallbackPath}");
-                            }
-                        }
-                        else
-                        {
-                            Debug.WriteLine($"[RecentActivity] Fallback task or path not found for folder: {activity.FolderName}");
-                        }
-                    });
+                    Debug.WriteLine($"[RecentActivity] Fallback task or path not found for folder: {activity.FolderName}");
                 }
             }
             catch (Exception ex)

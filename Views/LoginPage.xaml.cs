@@ -67,7 +67,7 @@ namespace TaskApp_WinUI3.Views
                 bool navSuccess = this.Frame?.Navigate(typeof(TaskListPage)) ?? false;
                 if (navSuccess)
                 {
-                    MainWindow.Maximize();
+                    MainWindow.SetHalfScreen();
                 }
                 else
                 {

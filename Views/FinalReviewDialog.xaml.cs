@@ -41,7 +41,7 @@ namespace TaskApp_WinUI3.Views
             _defaultFallbackDate = startDt ?? DateTime.Today;
 
             LoadData();
-            
+
             // Validate form khi thay đổi số lần chỉnh sửa
             SentCountTextBox.TextChanged += (s, e) => ValidateForm();
             ValidateForm();
@@ -49,13 +49,10 @@ namespace TaskApp_WinUI3.Views
 
         private void LoadData()
         {
-            // Bóc tách lịch sử (dành cho lần rà soát đầu tiên)
             var (firstH, lastH, autoCount) = ParseHistory(_task.History, _task.Year);
-
-            // Dữ liệu đã rà soát cũ (nếu có)
             var oldReport = _task.FinalReport ?? new Dictionary<string, string>();
 
-            // 1. Ngày đề nghị (Mốc cố định)
+            // 1. Ngày đề nghị
             oldReport.TryGetValue("start_date", out string? savedStart);
             var startVal = ParseStoredDate(savedStart) ?? ParseStoredDate(_task.StartDate) ?? DateTime.Today;
             StartDatePicker.Date = new DateTimeOffset(startVal);
@@ -65,26 +62,19 @@ namespace TaskApp_WinUI3.Views
             var firstSentVal = ParseStoredDate(savedFirstSent) ?? firstH ?? _defaultFallbackDate;
             FirstSentDatePicker.Date = new DateTimeOffset(firstSentVal);
 
-            // 3. Ngày đầy đủ nội dung yêu cầu làm rõ
+            // 3. Ngày đầy đủ nội dung
             oldReport.TryGetValue("completion_date", out string? savedCompletion);
             var completionVal = ParseStoredDate(savedCompletion) ?? lastH ?? _defaultFallbackDate;
             CompletionDatePicker.Date = new DateTimeOffset(completionVal);
 
-            // 4. Ngày phát hành báo cáo thẩm định
+            // 4. Ngày phát hành báo cáo
             oldReport.TryGetValue("final_report_date", out string? savedFinalReport);
             var finalReportVal = ParseStoredDate(savedFinalReport) ?? _defaultFallbackDate;
             FinalReportDatePicker.Date = new DateTimeOffset(finalReportVal);
 
             // 5. Số lần chỉnh sửa
             oldReport.TryGetValue("sent_count", out string? savedCount);
-            if (savedCount != null)
-            {
-                SentCountTextBox.Text = savedCount;
-            }
-            else
-            {
-                SentCountTextBox.Text = autoCount.ToString();
-            }
+            SentCountTextBox.Text = savedCount ?? autoCount.ToString();
         }
 
         private void ValidateForm()

@@ -22,6 +22,7 @@ namespace TaskApp_WinUI3.ViewModels
     public class TaskListViewModel : ObservableObject
     {
         private readonly ApiService _apiService;
+        private readonly IEmailAssignmentService _emailService;
         private TaskService? _taskService;
         private DispatcherQueue? _dispatcherQueue;
         private Microsoft.UI.Xaml.Controls.Frame? _frame;
@@ -143,13 +144,49 @@ namespace TaskApp_WinUI3.ViewModels
             }
         }
 
+        public ObservableCollection<EmailAssignment> EmailAssignments { get; } = new();
+
+        private int _emailBadgeCount;
+        public int EmailBadgeCount
+        {
+            get => _emailBadgeCount;
+            set
+            {
+                if (SetProperty(ref _emailBadgeCount, value))
+                    OnPropertyChanged(nameof(HasEmailAssignments));
+            }
+        }
+        public bool HasEmailAssignments => EmailBadgeCount > 0;
+
+        public ICommand MarkEmailNoticedCommand { get; }
+        public ICommand CreateTaskFromEmailCommand { get; }
+
+        public event Action<EmailAssignment>? CreateTaskRequested;
+
         public TaskListViewModel()
         {
             _apiService = new ApiService();
+            _emailService = new EmailAssignmentService();
             OpenFolderCommand = new RelayCommand<TaskItem>(task =>
             {
                 if (task != null)
                     FolderService.OpenOneDriveFolder(task);
+            });
+
+            MarkEmailNoticedCommand = new RelayCommand<EmailAssignment>(assignment =>
+            {
+                if (assignment != null)
+                {
+                    _emailService.MarkNoticed(assignment.MessageId);
+                    assignment.IsNoticed = true;
+                    RefreshEmailBadge();
+                }
+            });
+
+            CreateTaskFromEmailCommand = new RelayCommand<EmailAssignment>(assignment =>
+            {
+                if (assignment != null)
+                    CreateTaskRequested?.Invoke(assignment);
             });
 
             WeakReferenceMessenger.Default.Register<FoldersUpdatedMessage>(this, (r, m) =>
@@ -184,6 +221,60 @@ namespace TaskApp_WinUI3.ViewModels
         public void StopAutoRefresh()
         {
             _autoRefreshTimer?.Stop();
+        }
+
+        public async Task CheckEmailAssignmentsAsync()
+        {
+            try
+            {
+                string displayName = ConfigLoader.GetDisplayNameForUser(ConfigLoader.CurrentUser) ?? ConfigLoader.CurrentUser;
+                var detected = await _emailService.CheckNewAssignmentsAsync(
+                    ConfigLoader.CurrentUser, displayName, AllTasks);
+
+                if (detected.Count > 0)
+                {
+                    _dispatcherQueue?.TryEnqueue(() =>
+                    {
+                        foreach (var assignment in detected)
+                        {
+                            if (!EmailAssignments.Any(a => a.MessageId == assignment.MessageId))
+                                EmailAssignments.Add(assignment);
+                        }
+                        RefreshEmailBadge();
+                    });
+                }
+                else
+                {
+                    _dispatcherQueue?.TryEnqueue(() => RefreshEmailBadge());
+                }
+            }
+            catch (Exception ex)
+            {
+                System.Diagnostics.Debug.WriteLine($"[LỖI Email] {ex.Message}");
+            }
+        }
+
+        private void RefreshEmailBadge()
+        {
+            EmailBadgeCount = EmailAssignments.Count(a => !a.IsNoticed);
+        }
+
+        public void MarkEmailNoticed(EmailAssignment assignment)
+        {
+            if (assignment == null) return;
+            _emailService.MarkNoticed(assignment.MessageId);
+            assignment.IsNoticed = true;
+            RefreshEmailBadge();
+        }
+
+        public void MarkTaskCreatedFromEmail(EmailAssignment assignment, string taskFolder)
+        {
+            if (assignment == null) return;
+            _emailService.MarkTaskCreated(assignment.MessageId, taskFolder);
+            assignment.IsNoticed = true;
+            assignment.IsTaskCreated = true;
+            assignment.TaskFolder = taskFolder;
+            RefreshEmailBadge();
         }
 
         public bool IsAdmin => _taskService?.IsAdmin ?? false;
@@ -224,17 +315,17 @@ namespace TaskApp_WinUI3.ViewModels
             return success;
         }
 
-        public async Task<bool> DeleteTaskAsync(TaskItem task, bool deleteFolderPermanently = false)
+        public async Task<(bool Success, string Message)> DeleteTaskAsync(TaskItem task, bool deleteFolderPermanently = false)
         {
-            if (_taskService == null) return false;
+            if (_taskService == null) return (false, "Dịch vụ TaskService chưa được khởi tạo.");
 
-            var (success, _) = await _taskService.DeleteTaskAsync(task, deleteFolderPermanently);
+            var (success, msg) = await _taskService.DeleteTaskAsync(task, deleteFolderPermanently);
             if (success)
             {
                 _apiService.InvalidateCache();
                 await LoadTasksAsync();
             }
-            return success;
+            return (success, msg);
         }
 
         public void InvalidateCache() => _apiService.InvalidateCache();

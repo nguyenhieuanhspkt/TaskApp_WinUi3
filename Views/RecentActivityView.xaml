@@ -10,139 +10,140 @@
     mc:Ignorable="d"
     Background="{ThemeResource ApplicationPageBackgroundThemeBrush}">
 
-    <Page.Resources>
-        <!-- Brush with opacity to use for badges without affecting text transparency -->
-        <SolidColorBrush x:Key="AccentBadgeBackground" Color="{ThemeResource SystemAccentColor}" Opacity="0.15"/>
-    </Page.Resources>
-
-    <Grid Padding="28" RowSpacing="20">
+    <Grid Padding="24" RowSpacing="16">
         <Grid.RowDefinitions>
             <RowDefinition Height="Auto"/>
             <RowDefinition Height="*"/>
+            <RowDefinition Height="Auto"/>
         </Grid.RowDefinitions>
 
-        <!-- Header Panel with modern layout -->
+        <!-- Header -->
         <Grid Grid.Row="0">
             <Grid.ColumnDefinitions>
                 <ColumnDefinition Width="*"/>
                 <ColumnDefinition Width="Auto"/>
             </Grid.ColumnDefinitions>
-
-            <StackPanel Spacing="6" VerticalAlignment="Center">
-                <TextBlock Text="Hoạt động gần đây" FontSize="28" FontWeight="SemiBold"
+            <StackPanel Spacing="2" VerticalAlignment="Center">
+                <TextBlock Text="Hoạt động gần đây" FontSize="22" FontWeight="SemiBold"
                            Foreground="{ThemeResource TextFillColorPrimaryBrush}"/>
-                <TextBlock Text="Theo dõi các hành động của thành viên trong mạng LAN theo thời gian thực" 
-                           FontSize="13" Foreground="{ThemeResource TextFillColorSecondaryBrush}"/>
-                <!-- Offline Warning Panel -->
-                <Border x:Name="OfflineBorder" Background="#26EF4444" CornerRadius="6" Padding="12,8" Margin="0,8,0,0"
-                        Visibility="{x:Bind ViewModel.IsOfflineVisibility, Mode=OneWay}"
-                        HorizontalAlignment="Left">
-                    <StackPanel Orientation="Horizontal" Spacing="8">
-                        <FontIcon Glyph="&#xE7BA;" FontSize="14" Foreground="#EF4444" VerticalAlignment="Center"/>
-                        <TextBlock Text="Ngoại tuyến - Đang tạm dừng đồng bộ hoạt động" FontSize="12" FontWeight="Medium" Foreground="#EF4444" VerticalAlignment="Center"/>
-                    </StackPanel>
-                </Border>
+                <TextBlock Text="Thành viên đang xử lý hồ sơ"
+                           FontSize="12" Foreground="{ThemeResource TextFillColorSecondaryBrush}"/>
             </StackPanel>
-
             <Button Grid.Column="1" Command="{x:Bind ViewModel.RefreshCommand}"
-                    Background="{ThemeResource LayerFillColorDefaultBrush}"
-                    BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
-                    BorderThickness="1" CornerRadius="8" Padding="16,8"
+                    Background="Transparent" BorderThickness="0" Padding="8,4"
                     VerticalAlignment="Center">
-                <StackPanel Orientation="Horizontal" Spacing="8">
-                    <FontIcon Glyph="&#xE72C;" FontSize="14"/>
-                    <TextBlock Text="Làm mới" FontSize="13"/>
-                </StackPanel>
+                <FontIcon Glyph="&#xE72C;" FontSize="14"/>
             </Button>
         </Grid>
 
-        <!-- Empty State Panel -->
-        <StackPanel Grid.Row="1" Spacing="12" HorizontalAlignment="Center" VerticalAlignment="Center"
+        <!-- Offline Warning -->
+        <Border Grid.Row="1" Background="#26EF4444" CornerRadius="6" Padding="12,8"
+                Visibility="{x:Bind ViewModel.IsOfflineVisibility, Mode=OneWay}"
+                HorizontalAlignment="Center" VerticalAlignment="Top">
+            <StackPanel Orientation="Horizontal" Spacing="8">
+                <FontIcon Glyph="&#xE7BA;" FontSize="14" Foreground="#EF4444" VerticalAlignment="Center"/>
+                <TextBlock Text="Ngoại tuyến" FontSize="12" FontWeight="Medium" Foreground="#EF4444" VerticalAlignment="Center"/>
+            </StackPanel>
+        </Border>
+
+        <!-- Empty State -->
+        <StackPanel Grid.Row="1" Spacing="8" HorizontalAlignment="Center" VerticalAlignment="Center"
                     Visibility="{x:Bind ViewModel.IsEmptyStateVisibility, Mode=OneWay}">
-            <FontIcon Glyph="&#xE946;" FontSize="32" Foreground="{ThemeResource TextFillColorTertiaryBrush}"/>
-            <TextBlock Text="Không có hoạt động nào trong tuần qua" FontSize="14"
+            <FontIcon Glyph="&#xE946;" FontSize="24" Foreground="{ThemeResource TextFillColorTertiaryBrush}"/>
+            <TextBlock Text="Không có hoạt động nào" FontSize="13"
                        Foreground="{ThemeResource TextFillColorSecondaryBrush}"/>
         </StackPanel>
 
-        <!-- Scrollable Feed -->
-        <ListView Grid.Row="1"
-                  ItemsSource="{x:Bind ViewModel.Activities, Mode=OneWay}"
-                  SelectionMode="None"
-                  IsItemClickEnabled="True"
-                  ItemClick="OnActivityItemClick"
-                  HorizontalAlignment="Stretch">
-            <ListView.ItemContainerStyle>
-                <Style TargetType="ListViewItem">
-                    <Setter Property="HorizontalContentAlignment" Value="Stretch"/>
-                    <Setter Property="Padding" Value="0,4"/>
-                    <Setter Property="Margin" Value="0,2"/>
-                    <Setter Property="CornerRadius" Value="8"/>
-                </Style>
-            </ListView.ItemContainerStyle>
-            <ListView.ItemTemplate>
-                <DataTemplate x:DataType="models:ActivityModel">
-                    <Border Background="{ThemeResource CardBackgroundFillColorDefaultBrush}"
-                            BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
-                            BorderThickness="1"
-                            CornerRadius="8"
-                            Padding="16,12"
-                            Margin="0,4"
-                            HorizontalAlignment="Stretch">
-                        <Grid ColumnSpacing="16">
-                            <Grid.ColumnDefinitions>
-                                <ColumnDefinition Width="Auto"/>
-                                <ColumnDefinition Width="*"/>
-                                <ColumnDefinition Width="Auto"/>
-                            </Grid.ColumnDefinitions>
+        <!-- Loading indicator -->
+        <StackPanel Grid.Row="1" HorizontalAlignment="Center" VerticalAlignment="Center"
+                    Visibility="{x:Bind ViewModel.IsLoadingVisibility, Mode=OneWay}" Spacing="8">
+            <ProgressRing IsActive="{x:Bind ViewModel.IsLoading, Mode=OneWay}" Width="28" Height="28"/>
+            <TextBlock Text="Đang tải hoạt động..." FontSize="12"
+                       Foreground="{ThemeResource TextFillColorSecondaryBrush}"/>
+        </StackPanel>
 
-                            <!-- Left: User Avatar (PersonPicture) -->
-                            <PersonPicture Grid.Column="0" 
-                                           DisplayName="{x:Bind UserName, Mode=OneWay}" 
-                                           Initials="{x:Bind UserAvatar, Mode=OneWay}" 
-                                           Width="40" Height="40" 
-                                           VerticalAlignment="Center"/>
-
-                            <!-- Center: User details & Action description -->
-                            <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="4">
-                                <StackPanel Orientation="Horizontal" Spacing="8" HorizontalAlignment="Left">
-                                    <TextBlock Text="{x:Bind UserName, Mode=OneWay}" 
-                                               FontWeight="SemiBold" FontSize="14"
-                                               Foreground="{ThemeResource TextFillColorPrimaryBrush}"/>
-                                    <Border Background="{StaticResource AccentBadgeBackground}" 
-                                            CornerRadius="4" Padding="6,2" VerticalAlignment="Center">
-                                        <TextBlock Text="LAN Member" FontSize="9" FontWeight="Medium" 
-                                                   Foreground="{ThemeResource SystemAccentColor}"/>
-                                    </Border>
-                                </StackPanel>
-                                <Grid ColumnSpacing="8">
+        <!-- Grouped Activity Feed: outer ItemsRepeater = groups, inner ItemsRepeater = items -->
+        <ScrollViewer Grid.Row="1">
+            <ItemsRepeater ItemsSource="{x:Bind ViewModel.GroupedActivities, Mode=OneWay}">
+                <ItemsRepeater.ItemTemplate>
+                    <DataTemplate x:DataType="models:UserActivityGroup">
+                        <StackPanel Margin="0,0,0,8">
+                            <!-- Group header -->
+                            <Border Padding="8,12,8,4">
+                                <Grid ColumnSpacing="10">
                                     <Grid.ColumnDefinitions>
                                         <ColumnDefinition Width="Auto"/>
                                         <ColumnDefinition Width="*"/>
                                     </Grid.ColumnDefinitions>
-                                    <Image Grid.Column="0" Source="{x:Bind FileIcon, Mode=OneWay}" Width="16" Height="16" VerticalAlignment="Top" Margin="0,2,0,0" Stretch="Uniform"/>
-                                    <TextBlock Grid.Column="1" Text="{x:Bind ActionDescription, Mode=OneWay}" 
-                                               FontSize="13" 
-                                               TextWrapping="WrapWholeWords"
-                                               VerticalAlignment="Center"
-                                               Foreground="{ThemeResource TextFillColorSecondaryBrush}"/>
+                                    <PersonPicture Grid.Column="0"
+                                                   DisplayName="{x:Bind Key}"
+                                                   Initials="{x:Bind UserAvatar}"
+                                                   Width="28" Height="28"
+                                                   VerticalAlignment="Center"/>
+                                    <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="1">
+                                        <TextBlock Text="{x:Bind Key}" FontWeight="SemiBold" FontSize="13"/>
+                                        <TextBlock Text="{x:Bind ActivityCountDisplay}" FontSize="11"
+                                                   Foreground="{ThemeResource TextFillColorSecondaryBrush}"/>
+                                    </StackPanel>
                                 </Grid>
-                            </StackPanel>
+                            </Border>
 
-                            <!-- Right: Time stamps -->
-                            <StackPanel Grid.Column="2" VerticalAlignment="Center" Spacing="4" HorizontalAlignment="Right">
-                                <TextBlock Text="{x:Bind TimeAgo, Mode=OneWay}" 
-                                           FontSize="12" 
-                                           HorizontalAlignment="Right"
-                                           Foreground="{ThemeResource TextFillColorTertiaryBrush}"/>
-                                <TextBlock Text="{x:Bind TimeFormatted, Mode=OneWay}" 
-                                           FontSize="11" 
-                                           HorizontalAlignment="Right"
-                                           Foreground="{ThemeResource TextFillColorTertiaryBrush}"/>
-                            </StackPanel>
-                        </Grid>
-                    </Border>
-                </DataTemplate>
-            </ListView.ItemTemplate>
-        </ListView>
+                            <!-- Activities for this user -->
+                            <ItemsRepeater ItemsSource="{x:Bind Mode=OneWay}">
+                                <ItemsRepeater.ItemTemplate>
+                                    <DataTemplate x:DataType="models:ActivityModel">
+                                        <Border Padding="8,4,8,4" Margin="36,0,0,0" Tapped="OnActivityItemTapped">
+                                            <Grid ColumnSpacing="8">
+                                                <Grid.ColumnDefinitions>
+                                                    <ColumnDefinition Width="Auto"/>
+                                                    <ColumnDefinition Width="*"/>
+                                                    <ColumnDefinition Width="Auto"/>
+                                                    <ColumnDefinition Width="Auto"/>
+                                                </Grid.ColumnDefinitions>
+
+                                                <!-- File type icon -->
+                                                <Image Grid.Column="0" Source="{x:Bind FileIcon}"
+                                                       Width="14" Height="14"
+                                                       VerticalAlignment="Top" Margin="0,4,0,0"/>
+
+                                                <!-- Folder name (bold) + action description -->
+                                                <StackPanel Grid.Column="1" Spacing="1">
+                                                    <TextBlock Text="{x:Bind FolderName}" FontWeight="SemiBold"
+                                                               FontSize="13" TextTrimming="CharacterEllipsis"
+                                                               Foreground="{ThemeResource TextFillColorPrimaryBrush}"/>
+                                                    <TextBlock Text="{x:Bind ActionDescription}" FontSize="11"
+                                                               TextTrimming="CharacterEllipsis"
+                                                               Foreground="{ThemeResource TextFillColorSecondaryBrush}"/>
+                                                </StackPanel>
+
+                                                <!-- Open folder button -->
+                                                <Button Grid.Column="2" Background="Transparent"
+                                                        BorderThickness="0" Padding="4"
+                                                        VerticalAlignment="Center"
+                                                        Click="OnOpenFolderClick"
+                                                        ToolTipService.ToolTip="Mở thư mục">
+                                                    <FontIcon Glyph="&#xE8B7;" FontSize="14"
+                                                              Foreground="{ThemeResource TextFillColorTertiaryBrush}"/>
+                                                </Button>
+
+                                                <!-- Time -->
+                                                <TextBlock Grid.Column="3" Text="{x:Bind TimeAgo}" FontSize="11"
+                                                           Foreground="{ThemeResource TextFillColorTertiaryBrush}"
+                                                           VerticalAlignment="Center"/>
+                                            </Grid>
+                                        </Border>
+                                    </DataTemplate>
+                                </ItemsRepeater.ItemTemplate>
+                            </ItemsRepeater>
+                        </StackPanel>
+                    </DataTemplate>
+                </ItemsRepeater.ItemTemplate>
+            </ItemsRepeater>
+        </ScrollViewer>
+
+        <!-- Summary footer -->
+        <TextBlock Grid.Row="2" Text="{x:Bind ViewModel.SummaryText, Mode=OneWay}" FontSize="11"
+                   Foreground="{ThemeResource TextFillColorTertiaryBrush}"
+                   HorizontalAlignment="Center" Margin="0,4,0,0"/>
     </Grid>
 </Page>

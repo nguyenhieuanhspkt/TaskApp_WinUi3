@@ -1,5 +1,7 @@
 using System;
+using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
+using Microsoft.UI.Xaml.Input;
 using TaskApp_WinUI3.ViewModels;
 using TaskApp_WinUI3.Services;
 using TaskApp_WinUI3.Models;
@@ -28,11 +30,23 @@ namespace TaskApp_WinUI3.Views
             }
         }
 
-        private void OnActivityItemClick(object sender, ItemClickEventArgs e)
+        private void OnActivityItemTapped(object sender, TappedRoutedEventArgs e)
         {
-            if (e.ClickedItem is ActivityModel activity)
+            // Bỏ qua nếu tap từ Button (Button Click đã xử lý riêng)
+            if (e.OriginalSource is Button) return;
+
+            if (sender is FrameworkElement element && element.DataContext is ActivityModel activity)
             {
-                ViewModel.OpenActivityFolder(activity);
+                _ = ViewModel.OpenActivityFolderAsync(activity);
+                e.Handled = true;
+            }
+        }
+
+        private void OnOpenFolderClick(object sender, RoutedEventArgs e)
+        {
+            if (sender is FrameworkElement element && element.DataContext is ActivityModel activity)
+            {
+                _ = ViewModel.OpenActivityFolderAsync(activity);
             }
         }
     }

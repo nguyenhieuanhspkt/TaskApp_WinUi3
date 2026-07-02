@@ -83,6 +83,17 @@ namespace TaskApp_WinUI3.Services
             }
         }
 
+        public bool ElevateToAdmin(string password)
+        {
+            string correctPassword = "evn@123";
+            if (password == correctPassword)
+            {
+                _isAdmin = true;
+                return true;
+            }
+            return false;
+        }
+
         public bool CanModify(TaskItem task)
         {
             if (task.Status == "done")
@@ -195,7 +206,23 @@ namespace TaskApp_WinUI3.Services
 
             bool isPrivate = !string.IsNullOrEmpty(targetUser);
 
-            string? reused = isPrivate ? null : _apiService.ClaimDeletedFolder(CurrentYear);
+            string? reused = null;
+            if (isPrivate)
+            {
+                var (_, userSettings) = SettingsService.LoadSettings();
+                string? privateRoot = userSettings.PrivateRootPath;
+                string? privateName = ConfigLoader.GetPrivateNameForUser(targetUser!);
+                if (!string.IsNullOrEmpty(privateRoot) && !string.IsNullOrEmpty(privateName))
+                {
+                    string customRoot = Path.Combine(privateRoot, $"Năm {CurrentYear}", privateName);
+                    reused = _apiService.ClaimDeletedFolder(CurrentYear, customRoot);
+                }
+            }
+            else
+            {
+                reused = _apiService.ClaimDeletedFolder(CurrentYear);
+            }
+
             string folderName;
             int taskId;
 
@@ -203,11 +230,11 @@ namespace TaskApp_WinUI3.Services
             {
                 folderName = reused;
                 var m = Regex.Match(folderName, @"(\d+)");
-                taskId = m.Success ? int.Parse(m.Groups[1].Value) : _apiService.GetMaxPhysicalIdAsync(CurrentYear) + 1;
+                taskId = m.Success ? int.Parse(m.Groups[1].Value) : _apiService.GetNextTaskId(CurrentYear);
             }
             else
             {
-                taskId = _apiService.GetMaxPhysicalIdAsync(CurrentYear) + 1;
+                taskId = _apiService.GetNextTaskId(CurrentYear);
                 folderName = $"Thẩm định {taskId}_{ConfigLoader.GetFolderSuffix(CurrentUser)}";
             }
 
@@ -221,11 +248,25 @@ namespace TaskApp_WinUI3.Services
                     return (false, null, "Chưa cấu hình thư mục hồ sơ mật.");
                 }
                 string customRoot = System.IO.Path.Combine(privateRoot, $"Năm {CurrentYear}", privateName);
-                _apiService.CreateTaskFolder(folderName, CurrentYear, customRoot);
+                
+                string taskPath = Path.Combine(customRoot, folderName);
+                if (!Directory.Exists(taskPath))
+                {
+                    _apiService.CreateTaskFolder(folderName, CurrentYear, customRoot);
+                }
             }
             else
             {
-                _apiService.CreateTaskFolder(folderName, CurrentYear);
+                string? root = _apiService.GetRootPath();
+                if (string.IsNullOrEmpty(root))
+                {
+                    return (false, null, "Đường dẫn OneDrive cục bộ trống hoặc chưa được cấu hình.");
+                }
+                string taskPath = Path.Combine(root, $"Năm {CurrentYear}", folderName);
+                if (!Directory.Exists(taskPath))
+                {
+                    _apiService.CreateTaskFolder(folderName, CurrentYear);
+                }
             }
 
             var task = new TaskItem
@@ -253,6 +294,56 @@ namespace TaskApp_WinUI3.Services
 
             _apiService.InvalidateCache();
             return (true, task, string.Empty);
+        }
+
+        public async Task<bool> RecreateTaskFromOrphanAsync(int year, string folder, bool isPrivate, string targetUser)
+        {
+            int taskId = -1;
+            var match = Regex.Match(folder, @"Thẩm định (\d+)");
+            if (match.Success)
+            {
+                int.TryParse(match.Groups[1].Value, out taskId);
+            }
+
+            if (taskId <= 0)
+            {
+                taskId = _apiService.GetNextTaskId(year);
+            }
+
+            string author = "Hệ thống";
+            int underScoreIdx = folder.LastIndexOf('_');
+            if (underScoreIdx >= 0 && underScoreIdx < folder.Length - 1)
+            {
+                author = folder.Substring(underScoreIdx + 1);
+            }
+
+            string title = $"Khôi phục hồ sơ: {folder}";
+
+            var task = new TaskItem
+            {
+                Id = taskId,
+                Year = year,
+                Folder = folder,
+                Title = title,
+                Category = "khac",
+                GroupId = "",
+                Status = "doing",
+                Author = author,
+                StartDate = DateTime.Now.ToString("yyyy-MM-dd"),
+                DueDate = DateTime.Now.AddDays(7).ToString("yyyy-MM-dd"),
+                Deadline = DateTime.Now.AddDays(7).ToString("yyyy-MM-dd"),
+                IsPrivate = isPrivate,
+                TargetUser = targetUser,
+                CreatedAt = DateTime.Now.ToString("dd/MM/yyyy HH:mm"),
+                History = [$"{DateTime.Now:dd/MM HH:mm}: Khôi phục từ thư mục mồ côi"]
+            };
+
+            bool success = await _apiService.CreateTaskAsync(task);
+            if (success)
+            {
+                _apiService.InvalidateCache();
+            }
+            return success;
         }
 
         public async Task<(bool Success, string Message)> UpdateStatusAsync(TaskItem task, string newStatus)
@@ -296,6 +387,8 @@ namespace TaskApp_WinUI3.Services
             if (!CanModify(task))
                 return (false, "Bạn không có quyền xóa hồ sơ này.");
 
+            _apiService.ClearFolderError();
+
             // Chỉ cho phép xóa vĩnh viễn nếu folder thực sự trống và UI yêu cầu
             bool isFolderEmpty = IsFolderEmpty(task);
             bool shouldDeletePermanently = isFolderEmpty && deleteFolderPermanently;
@@ -306,13 +399,16 @@ namespace TaskApp_WinUI3.Services
                 : _apiService.MarkFolderDeleted(task);
 
             if (!folderOk)
-                System.Diagnostics.Debug.WriteLine($"[TaskService] Folder operation FAILED for task {task.Id} (Folder='{task.Folder}'), vẫn tiếp tục xoá JSON");
+            {
+                string folderErr = _apiService.LastFolderError ?? "Lỗi không xác định khi truy cập ổ đĩa cục bộ.";
+                return (false, $"Không thể xử lý thư mục của hồ sơ:\n{folderErr}\n\nVui lòng đóng các tệp tin đang mở bên trong thư mục này (nếu có) và thử lại.");
+            }
 
             // 2. JSON: xóa khỏi danh sách
             bool deleted = await _apiService.DeleteTaskAsync(task);
             _apiService.InvalidateCache();
             return deleted ? (true, $"Đã xóa hồ sơ {task.Id} ({task.Year}).")
-                           : (false, "Lỗi xóa hồ sơ.");
+                           : (false, "Lỗi xóa hồ sơ khỏi danh sách dữ liệu.");
         }
 
         /// <summary>
@@ -325,17 +421,33 @@ namespace TaskApp_WinUI3.Services
 
             try
             {
-                var files = Directory.GetFiles(path)
-                    .Select(Path.GetFileName)
-                    .Where(f => f != ".DS_Store" && f != "Thumbs.db" && f != "desktop.ini");
-                var dirs = Directory.GetDirectories(path);
-
-                return !files.Any() && !dirs.Any();
+                return IsDirectoryEmptyRecursive(path);
             }
             catch
             {
                 return false;
             }
+        }
+
+        private bool IsDirectoryEmptyRecursive(string path)
+        {
+            var files = Directory.GetFiles(path)
+                .Select(Path.GetFileName)
+                .Where(f => f != ".DS_Store" && f != "Thumbs.db" && f != "desktop.ini" && !f.StartsWith("~$"));
+            if (files.Any()) return false;
+
+            var dirs = Directory.GetDirectories(path);
+            foreach (var dir in dirs)
+            {
+                var dirInfo = new DirectoryInfo(dir);
+                if ((dirInfo.Attributes & FileAttributes.Hidden) != 0 || (dirInfo.Attributes & FileAttributes.System) != 0)
+                    continue;
+
+                if (!IsDirectoryEmptyRecursive(dir))
+                    return false;
+            }
+
+            return true;
         }
 
         public async Task<(bool Success, string Message)> FinalizeTaskAsync(TaskItem task, Dictionary<string, string> finalReport)
@@ -375,7 +487,7 @@ namespace TaskApp_WinUI3.Services
         public string GetTaskFolderPath(TaskItem task)
         {
             int year = task.Year > 0 ? task.Year : CurrentYear;
-            string? root = ConfigLoader.GetPathForCurrentUser();
+            string? root = _apiService.GetRootPath();
             if (string.IsNullOrEmpty(root)) return "";
             return Path.Combine(root, $"Năm {year}", task.Folder);
         }

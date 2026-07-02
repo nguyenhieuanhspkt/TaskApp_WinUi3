@@ -34,6 +34,11 @@
                             <FontIcon Glyph="&#xE77B;" />
                         </NavigationViewItem.Icon>
                     </NavigationViewItem>
+                    <NavigationViewItem x:Name="DiagnosticsTab" Content="Chẩn đoán &amp; Cấu hình thực tế" Tag="diagnostics">
+                        <NavigationViewItem.Icon>
+                            <FontIcon Glyph="&#xE9D9;" />
+                        </NavigationViewItem.Icon>
+                    </NavigationViewItem>
                 </NavigationView.MenuItems>
             </NavigationView>
 
@@ -76,6 +81,18 @@
                                         <StackPanel Spacing="6">
                                             <TextBlock Text="Tenant ID (Mã định danh hệ thống)" FontSize="12" Foreground="{ThemeResource TextFillColorSecondaryBrush}"/>
                                             <TextBox x:Name="TenantIdTextBox" PlaceholderText="Bỏ trống nếu dùng mặc định/Biến môi trường..."/>
+                                        </StackPanel>
+
+                                        <StackPanel Spacing="6">
+                                            <TextBlock Text="Anchor IP (Máy in LAN)" FontSize="12" Foreground="{ThemeResource TextFillColorSecondaryBrush}"/>
+                                            <TextBox x:Name="AnchorIpTextBox" PlaceholderText="192.168.1.200"
+                                                     ToolTipService.ToolTip="Địa chỉ IP máy in dùng làm Anchor Node cho LAN Anchor Protocol. Mặc định: 192.168.1.200"/>
+                                        </StackPanel>
+
+                                        <StackPanel Spacing="6">
+                                            <TextBlock Text="API Port" FontSize="12" Foreground="{ThemeResource TextFillColorSecondaryBrush}"/>
+                                            <TextBox x:Name="ApiPortTextBox" PlaceholderText="9877"
+                                                     ToolTipService.ToolTip="Cổng API của Flask server. Mặc định: 9877"/>
                                         </StackPanel>
 
                                         <StackPanel Spacing="6" Visibility="Collapsed">
@@ -146,6 +163,146 @@
                                             </StackPanel>
                                         </Button>
                                     </Grid>
+                                </StackPanel>
+                            </StackPanel>
+                        </Border>
+
+                        <!-- Cấu hình Email EWS -->
+                        <Border Background="{ThemeResource CardBackgroundFillColorDefaultBrush}" BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}" BorderThickness="1" CornerRadius="8" Padding="20">
+                            <StackPanel Spacing="16">
+                                <StackPanel Spacing="4">
+                                    <TextBlock Text="Cấu hình Email phát hiện giao việc" FontSize="16" FontWeight="SemiBold"/>
+                                    <TextBlock Text="💡 Email Exchange nội bộ (EWS) — khác với email OneDrive. Dùng email công ty dạng user@vinhtan4tpp.evn.vn, KHÔNG phải email user.vinhtan4tpp@evn.com.vn (OneDrive)." FontSize="12" Foreground="{ThemeResource SystemAccentColor}" TextWrapping="Wrap"/>
+                                </StackPanel>
+
+                                <Grid ColumnDefinitions="130,*" RowDefinitions="Auto,Auto,Auto,Auto" RowSpacing="12" ColumnSpacing="12">
+                                    <TextBlock Grid.Row="0" Grid.Column="0" Text="Email EWS" FontSize="12" VerticalAlignment="Center" Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                                               ToolTipService.ToolTip="Email đăng nhập Outlook/Exchange nội bộ. VD: kietnht@vinhtan4tpp.evn.vn — KHÔNG phải email OneDrive"/>
+                                    <TextBox Grid.Row="0" Grid.Column="1" x:Name="EwsEmailTextBox"
+                                             PlaceholderText="kietnht@vinhtan4tpp.evn.vn — Email Exchange nội bộ (khác OneDrive)"
+                                             ToolTipService.ToolTip="VD: kietnht@vinhtan4tpp.evn.vn — đây là email đăng nhập Outlook, không phải email OneDrive user.vinhtan4tpp@evn.com.vn"/>
+
+                                    <TextBlock Grid.Row="1" Grid.Column="0" Text="Mật khẩu EWS" FontSize="12" VerticalAlignment="Center" Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                                               ToolTipService.ToolTip="Mật khẩu đăng nhập Outlook/Exchange nội bộ"/>
+                                    <PasswordBox Grid.Row="1" Grid.Column="1" x:Name="EwsPasswordBox"
+                                                 PlaceholderText="Mật khẩu email Exchange nội bộ"
+                                                 ToolTipService.ToolTip="Mật khẩu đăng nhập hộp thư Exchange (email công ty)"/>
+
+                                    <TextBlock Grid.Row="2" Grid.Column="0" Text="EWS URL" FontSize="12" VerticalAlignment="Center" Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                                               ToolTipService.ToolTip="URL Exchange Web Services. Lấy từ Outlook: File → Account Settings → Server Settings"/>
+                                    <TextBox Grid.Row="2" Grid.Column="1" x:Name="EwsUrlTextBox"
+                                             PlaceholderText="https://vinhtan4tpp.evn.vn/EWS/Exchange.asmx"
+                                             ToolTipService.ToolTip="URL của máy chủ Exchange. Vào Outlook → File → Account Settings → More Settings → Connection → Exchange Web Services URL"/>
+
+                                    <TextBlock Grid.Row="3" Grid.Column="0" Text="Email tổ trưởng" FontSize="12" VerticalAlignment="Center" Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                                               ToolTipService.ToolTip="Email EWS của tổ trưởng (người giao việc). Mặc định: hoangbh@vinhtan4tpp.evn.vn"/>
+                                    <TextBox Grid.Row="3" Grid.Column="1" x:Name="EwsManagerTextBox"
+                                             PlaceholderText="hoangbh@vinhtan4tpp.evn.vn — Email EWS của tổ trưởng"
+                                             ToolTipService.ToolTip="Tổ trưởng sẽ gửi email giao việc từ địa chỉ này. Mặc định: hoangbh@vinhtan4tpp.evn.vn"/>
+                                </Grid>
+
+                                <StackPanel Orientation="Horizontal" Spacing="12">
+                                    <Button x:Name="TestEwsButton" Click="OnTestEwsClick" Height="32">
+                                        <StackPanel Orientation="Horizontal" Spacing="6">
+                                            <FontIcon Glyph="&#xE77B;" FontSize="12"/>
+                                            <TextBlock Text="Kiểm tra kết nối EWS"/>
+                                        </StackPanel>
+                                    </Button>
+                                    <ProgressRing x:Name="EwsTestRing" Width="20" Height="20" IsActive="False" Visibility="Collapsed"/>
+                                </StackPanel>
+                                <TextBlock x:Name="EwsStatusText" FontSize="12" Visibility="Collapsed" TextWrapping="Wrap"/>
+                            </StackPanel>
+                        </Border>
+                    </StackPanel>
+                </ScrollViewer>
+
+                <!-- DIAGNOSTICS PANEL -->
+                <ScrollViewer x:Name="DiagnosticsPanel" Visibility="Collapsed" VerticalScrollBarVisibility="Auto">
+                    <StackPanel Spacing="16" MaxWidth="600" HorizontalAlignment="Left" Width="550">
+                        <Border Background="{ThemeResource CardBackgroundFillColorDefaultBrush}" BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}" BorderThickness="1" CornerRadius="8" Padding="20">
+                            <StackPanel Spacing="16">
+                                <TextBlock Text="Thông tin cấu hình thực tế đang hoạt động" FontSize="16" FontWeight="SemiBold" Foreground="{ThemeResource TextFillColorPrimaryBrush}"/>
+                                <TextBlock Text="💡 Bảng này thống kê tất cả các thông số cấu hình và đường dẫn tệp thực tế được ghi nhận tại thời điểm chạy ứng dụng." FontSize="12" Foreground="{ThemeResource TextFillColorSecondaryBrush}" TextWrapping="Wrap"/>
+                                
+                                <Grid ColumnDefinitions="Auto,*" RowDefinitions="Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto" RowSpacing="12" ColumnSpacing="16">
+                                    <!-- Hàng 0: Người dùng hiện tại -->
+                                    <TextBlock Grid.Row="0" Grid.Column="0" Text="User hiện tại:" FontWeight="Medium" VerticalAlignment="Center"/>
+                                    <TextBox Grid.Row="0" Grid.Column="1" x:Name="DiagUserTextBox" IsReadOnly="True" Background="Transparent" BorderThickness="0" Padding="0" VerticalAlignment="Center"/>
+                                    
+                                    <!-- Hàng 1: Email người dùng -->
+                                    <TextBlock Grid.Row="1" Grid.Column="0" Text="User Email:" FontWeight="Medium" VerticalAlignment="Center"/>
+                                    <TextBox Grid.Row="1" Grid.Column="1" x:Name="DiagEmailTextBox" IsReadOnly="True" Background="Transparent" BorderThickness="0" Padding="0" VerticalAlignment="Center"/>
+
+                                    <!-- Hàng 2: Thư mục OneDrive gốc (Public) -->
+                                    <TextBlock Grid.Row="2" Grid.Column="0" Text="OneDrive gốc (Public):" FontWeight="Medium" VerticalAlignment="Center"/>
+                                    <TextBox Grid.Row="2" Grid.Column="1" x:Name="DiagOneDriveRootTextBox" IsReadOnly="True" Background="Transparent" BorderThickness="0" Padding="0" TextWrapping="Wrap" VerticalAlignment="Center"/>
+
+                                    <!-- Hàng 3: Thư mục OneDrive gốc (Private) -->
+                                    <TextBlock Grid.Row="3" Grid.Column="0" Text="OneDrive gốc (Private):" FontWeight="Medium" VerticalAlignment="Center"/>
+                                    <TextBox Grid.Row="3" Grid.Column="1" x:Name="DiagPrivateRootTextBox" IsReadOnly="True" Background="Transparent" BorderThickness="0" Padding="0" TextWrapping="Wrap" VerticalAlignment="Center"/>
+
+                                    <!-- Hàng 4: Database SQLite path -->
+                                    <TextBlock Grid.Row="4" Grid.Column="0" Text="File Database SQLite:" FontWeight="Medium" VerticalAlignment="Center"/>
+                                    <TextBox Grid.Row="4" Grid.Column="1" x:Name="DiagDatabasePathTextBox" IsReadOnly="True" Background="Transparent" BorderThickness="0" Padding="0" TextWrapping="Wrap" VerticalAlignment="Center"/>
+
+                                    <!-- Hàng 5: API Port -->
+                                    <TextBlock Grid.Row="5" Grid.Column="0" Text="Cổng kết nối LAN API:" FontWeight="Medium" VerticalAlignment="Center"/>
+                                    <TextBox Grid.Row="5" Grid.Column="1" x:Name="DiagApiPortTextBox" IsReadOnly="True" Background="Transparent" BorderThickness="0" Padding="0" VerticalAlignment="Center"/>
+
+                                    <!-- Hàng 6: Anchor IP -->
+                                    <TextBlock Grid.Row="6" Grid.Column="0" Text="IP Anchor Node:" FontWeight="Medium" VerticalAlignment="Center"/>
+                                    <TextBox Grid.Row="6" Grid.Column="1" x:Name="DiagAnchorIpTextBox" IsReadOnly="True" Background="Transparent" BorderThickness="0" Padding="0" VerticalAlignment="Center"/>
+
+                                    <!-- Hàng 7: LAN Mode -->
+                                    <TextBlock Grid.Row="7" Grid.Column="0" Text="Chế độ hoạt động LAN:" FontWeight="Medium" VerticalAlignment="Center"/>
+                                    <TextBox Grid.Row="7" Grid.Column="1" x:Name="DiagLanModeTextBox" IsReadOnly="True" Background="Transparent" BorderThickness="0" Padding="0" VerticalAlignment="Center"/>
+
+                                    <!-- Hàng 8: LAN API Server URL -->
+                                    <TextBlock Grid.Row="8" Grid.Column="0" Text="Địa chỉ LAN Server:" FontWeight="Medium" VerticalAlignment="Center"/>
+                                    <TextBox Grid.Row="8" Grid.Column="1" x:Name="DiagLanServerUrlTextBox" IsReadOnly="True" Background="Transparent" BorderThickness="0" Padding="0" TextWrapping="Wrap" VerticalAlignment="Center"/>
+
+                                    <!-- Hàng 9: Flask Server Status -->
+                                    <TextBlock Grid.Row="9" Grid.Column="0" Text="Trạng thái Flask Server:" FontWeight="Medium" VerticalAlignment="Center"/>
+                                    <TextBox Grid.Row="9" Grid.Column="1" x:Name="DiagFlaskStatusTextBox" IsReadOnly="True" Background="Transparent" BorderThickness="0" Padding="0" VerticalAlignment="Center"/>
+
+                                    <!-- Hàng 10: OneDrive Running -->
+                                    <TextBlock Grid.Row="10" Grid.Column="0" Text="Trạng thái OneDrive Client:" FontWeight="Medium" VerticalAlignment="Center"/>
+                                    <TextBox Grid.Row="10" Grid.Column="1" x:Name="DiagOneDriveStatusTextBox" IsReadOnly="True" Background="Transparent" BorderThickness="0" Padding="0" VerticalAlignment="Center"/>
+                                </Grid>
+
+                                <Button x:Name="RefreshDiagButton" Click="OnRefreshDiagClick" HorizontalAlignment="Right" Margin="0,8,0,0">
+                                    <StackPanel Orientation="Horizontal" Spacing="6">
+                                        <FontIcon Glyph="&#xE72C;" FontSize="14"/>
+                                        <TextBlock Text="Làm mới thông tin"/>
+                                    </StackPanel>
+                                </Button>
+                            </StackPanel>
+                        </Border>
+
+                        <!-- Logs Viewer Card -->
+                        <Border Background="{ThemeResource CardBackgroundFillColorDefaultBrush}" BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}" BorderThickness="1" CornerRadius="8" Padding="20">
+                            <StackPanel Spacing="12">
+                                <Grid ColumnDefinitions="*,Auto" VerticalAlignment="Center">
+                                    <TextBlock Text="Nhật ký hệ thống (Logs)" FontSize="16" FontWeight="SemiBold" VerticalAlignment="Center"/>
+                                    <ComboBox Grid.Column="1" x:Name="LogSourceComboBox" SelectionChanged="OnLogSourceSelectionChanged" Width="200" VerticalAlignment="Center">
+                                        <ComboBoxItem Content="LAN Service Log (C#)" IsSelected="True"/>
+                                        <ComboBoxItem Content="Flask Server Log (Python)"/>
+                                    </ComboBox>
+                                </Grid>
+                                
+                                <TextBox x:Name="DiagLogsTextBox" IsReadOnly="True" AcceptsReturn="True" Height="220" 
+                                         ScrollViewer.VerticalScrollBarVisibility="Auto" ScrollViewer.HorizontalScrollBarVisibility="Auto"
+                                         FontFamily="Consolas" FontSize="11" TextWrapping="NoWrap" IsSpellCheckEnabled="False"
+                                         Background="{ThemeResource TextControlBackground}"/>
+                                         
+                                <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Spacing="8">
+                                    <Button x:Name="ClearLogFileButton" Click="OnClearLogFileClick" Content="Xóa file log" Style="{StaticResource AccentButtonStyle}"/>
+                                    <Button x:Name="RefreshLogButton" Click="OnRefreshLogClick">
+                                        <StackPanel Orientation="Horizontal" Spacing="6">
+                                            <FontIcon Glyph="&#xE72C;" FontSize="12"/>
+                                            <TextBlock Text="Tải lại Log"/>
+                                        </StackPanel>
+                                    </Button>
                                 </StackPanel>
                             </StackPanel>
                         </Border>

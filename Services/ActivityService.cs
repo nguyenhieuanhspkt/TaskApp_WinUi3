@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using System.Net.Http;
 using System.Net.Http.Json;
 using System.Threading.Tasks;
@@ -10,55 +11,75 @@ namespace TaskApp_WinUI3.Services
     public class ActivityService : IActivityService
     {
         private readonly HttpClient _httpClient;
-        private string? _deltaLink = null;
+
+        private static readonly System.Collections.Generic.HashSet<string> AllowedExtensions = new(
+            StringComparer.OrdinalIgnoreCase)
+        {
+            ".pdf", ".doc", ".docx", ".xls", ".xlsx", ".ppt", ".pptx",
+            ".zip", ".rar", ".7z", ".tar", ".gz",
+            ".jpg", ".jpeg", ".png", ".gif", ".bmp", ".tiff", ".webp",
+            ".txt", ".csv", ".msg", ".eml",
+            ".dwg", ".dxf"
+        };
 
         public ActivityService()
         {
             _httpClient = new HttpClient();
-            _httpClient.Timeout = TimeSpan.FromSeconds(5); // timeout 5s for quick offline detection
+            _httpClient.Timeout = TimeSpan.FromSeconds(10);
         }
 
         public async Task<(List<ActivityModel> Activities, bool IsOffline)> GetRecentActivitiesAsync(
-            string hostBaseUrl, 
-            ApiMode mode, 
+            string hostBaseUrl,
+            ApiMode mode,
+            List<(string FolderName, int Year, string Author, bool IsPrivate, string TargetUser)> folders,
             GraphApiService? graphApiService = null)
         {
-            // STANDALONE MODE (No LAN API server)
+            if (folders == null || folders.Count == 0)
+            {
+                System.Diagnostics.Debug.WriteLine("[ActivityService] No folders to scan.");
+                return (new List<ActivityModel>(), false);
+            }
+
+            // STANDALONE MODE → Graph API folder scan
             if (mode == ApiMode.Standalone || string.IsNullOrEmpty(hostBaseUrl))
             {
-                System.Diagnostics.Debug.WriteLine("[ActivityService] Standalone mode detected. Swapping to Microsoft Graph API Cloud channel...");
-                
+                System.Diagnostics.Debug.WriteLine($"[ActivityService] Standalone mode. Scanning {folders.Count} folders via Graph API...");
+
                 if (graphApiService == null)
                 {
-                    System.Diagnostics.Debug.WriteLine("[ActivityService] GraphApiService is null. Cannot query cloud data. Fallback to Offline.");
+                    System.Diagnostics.Debug.WriteLine("[ActivityService] GraphApiService is null. Fallback to Offline.");
                     return (new List<ActivityModel>(), true);
                 }
 
                 try
                 {
-                    System.Diagnostics.Debug.WriteLine($"[ActivityService] Calling Graph API Delta Query. Current DeltaLink exists: {!string.IsNullOrEmpty(_deltaLink)}");
-                    var (cloudActivities, nextDeltaLink) = await graphApiService.GetRecentDriveItemsAsync(_deltaLink);
-                    
-                    // Save the delta link for incremental sync next time
-                    _deltaLink = nextDeltaLink;
-                    System.Diagnostics.Debug.WriteLine($"[ActivityService] Delta Query succeeded. Items fetched: {cloudActivities.Count}, Next DeltaLink: {nextDeltaLink}");
-
-                    return (cloudActivities, false);
+                    var activities = await graphApiService.GetTaskFolderActivitiesAsync(folders);
+                    System.Diagnostics.Debug.WriteLine($"[ActivityService] Graph API folder scan done. Activities: {activities.Count}");
+                    return (activities, false);
                 }
                 catch (Exception ex)
                 {
-                    System.Diagnostics.Debug.WriteLine($"[ActivityService] Exception during Graph API Delta Query: {ex.Message}. Fallback to Offline.");
+                    System.Diagnostics.Debug.WriteLine($"[ActivityService] Graph API folder scan failed: {ex.Message}. Fallback to Offline.");
                     return (new List<ActivityModel>(), true);
                 }
             }
 
-            // LAN HOST/CLIENT MODE
+            // LAN HOST/CLIENT MODE → POST folders list to host
             try
             {
                 string url = $"{hostBaseUrl.TrimEnd('/')}/api/activities";
-                System.Diagnostics.Debug.WriteLine($"[ActivityService] Calling LAN Endpoint: {url}");
-                
-                var response = await _httpClient.GetAsync(url);
+                System.Diagnostics.Debug.WriteLine($"[ActivityService] POST to LAN Endpoint: {url} with {folders.Count} folders");
+
+                var payload = folders.Select(f => new
+                {
+                    folder = f.FolderName,
+                    year = f.Year,
+                    author = f.Author,
+                    is_private = f.IsPrivate,
+                    target_user = f.TargetUser
+                }).ToList();
+
+                var response = await _httpClient.PostAsJsonAsync(url, payload);
                 if (response.IsSuccessStatusCode)
                 {
                     var list = await response.Content.ReadFromJsonAsync<List<ActivityModel>>();
@@ -67,7 +88,7 @@ namespace TaskApp_WinUI3.Services
                 }
                 else
                 {
-                    System.Diagnostics.Debug.WriteLine($"[ActivityService] LAN Server returned error code: {response.StatusCode}. Fallback to Offline.");
+                    System.Diagnostics.Debug.WriteLine($"[ActivityService] LAN Server returned error: {response.StatusCode}. Fallback to Offline.");
                     return (new List<ActivityModel>(), true);
                 }
             }
@@ -84,6 +105,7 @@ namespace TaskApp_WinUI3.Services
             if (tasks == null || tasks.Count == 0) return activities;
 
             var limitDate = DateTime.Now.AddDays(-7);
+            int currentYear = DateTime.Now.Year;
 
             await Task.Run(() =>
             {
@@ -91,51 +113,61 @@ namespace TaskApp_WinUI3.Services
                 {
                     if (string.IsNullOrEmpty(task.CalculatedLocalPath) || !System.IO.Directory.Exists(task.CalculatedLocalPath))
                         continue;
+                    if (task.Status == "done")
+                        continue;
+                    if (task.Year != currentYear)
+                        continue;
+                    if (!string.IsNullOrEmpty(task.Folder) && task.Folder.EndsWith("_đã xóa", StringComparison.OrdinalIgnoreCase))
+                        continue;
 
                     try
                     {
-                        string[] files = System.IO.Directory.GetFiles(task.CalculatedLocalPath, "*.*", System.IO.SearchOption.AllDirectories);
-                        foreach (string file in files)
+                        int fileCount = 0;
+                        foreach (string file in System.IO.Directory.EnumerateFiles(
+                            task.CalculatedLocalPath, "*.*", System.IO.SearchOption.TopDirectoryOnly))
                         {
+                            if (fileCount >= 30) break;
+                            fileCount++;
+
                             var fi = new System.IO.FileInfo(file);
-                            if (fi.LastWriteTime >= limitDate)
+                            if (fi.LastWriteTime < limitDate) continue;
+
+                            string fileName = fi.Name;
+                            string ext = System.IO.Path.GetExtension(fileName);
+                            if (!AllowedExtensions.Contains(ext))
+                                continue;
+                            if (fileName.StartsWith("~$"))
+                                continue;
+                            if ((fi.Attributes & System.IO.FileAttributes.Hidden) != 0 ||
+                                (fi.Attributes & System.IO.FileAttributes.System) != 0)
+                                continue;
+
+                            string folderName = task.Folder;
+                            string relativePath = "";
+                            try
                             {
-                                string fileName = fi.Name;
-                                if (fileName.EndsWith(".json") || 
-                                    fileName.StartsWith("~$") || 
-                                    string.Equals(fileName, "desktop.ini", StringComparison.OrdinalIgnoreCase) ||
-                                    (fi.Attributes & System.IO.FileAttributes.Hidden) != 0 ||
-                                    (fi.Attributes & System.IO.FileAttributes.System) != 0) 
-                                    continue; // Bỏ qua file cấu hình, file ẩn, file hệ thống và file tạm ẩn của Word
-
-                                string folderName = task.Folder;
-                                string relativePath = "";
-                                try
-                                {
-                                    // relativePath tương đối so với thư mục Năm {year} để đồng nhất với định dạng mây
-                                    string taskParentDir = System.IO.Path.GetDirectoryName(task.CalculatedLocalPath) ?? "";
-                                    relativePath = System.IO.Path.GetRelativePath(taskParentDir, file);
-                                }
-                                catch {}
-
-                                string actionDesc = $"đã cập nhật tệp tin \"{fileName}\" trong thư mục \"{folderName}\"";
-
-                                // Gán về user hiện tại (người đang chạy app)
-                                string currentUser = Helpers.ConfigLoader.CurrentUser;
-                                string displayName = Helpers.ConfigLoader.GetDisplayNameForUser(currentUser) ?? currentUser;
-                                string initials = Helpers.ConfigLoader.GetInitialsForUser(currentUser) ?? currentUser[..2].ToUpperInvariant();
-
-                                activities.Add(new ActivityModel
-                                {
-                                    Id = fi.FullName, // ID là đường dẫn đầy đủ cục bộ
-                                    UserName = displayName,
-                                    UserAvatar = initials,
-                                    ActionDescription = actionDesc,
-                                    Timestamp = fi.LastWriteTime,
-                                    FolderName = folderName,
-                                    RelativePath = relativePath
-                                });
+                                string taskParentDir = System.IO.Path.GetDirectoryName(task.CalculatedLocalPath) ?? "";
+                                relativePath = System.IO.Path.GetRelativePath(taskParentDir, file);
                             }
+                            catch {}
+
+                            string actionDesc = $"đã cập nhật \"{fileName}\"";
+
+                            string currentUser = Helpers.ConfigLoader.CurrentUser;
+                            string displayName = Helpers.ConfigLoader.GetDisplayNameForUser(currentUser) ?? currentUser;
+                            string initials = Helpers.ConfigLoader.GetInitialsForUser(currentUser) ?? currentUser[..2].ToUpperInvariant();
+
+                            activities.Add(new ActivityModel
+                            {
+                                Id = fi.FullName,
+                                UserName = displayName,
+                                UserAvatar = initials,
+                                ActionDescription = actionDesc,
+                                Timestamp = fi.LastWriteTime,
+                                FolderName = folderName,
+                                RelativePath = relativePath,
+                                FileName = fileName
+                            });
                         }
                     }
                     catch (Exception ex)

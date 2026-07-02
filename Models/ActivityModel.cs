@@ -11,6 +11,7 @@ namespace TaskApp_WinUI3.Models
         public DateTime Timestamp { get; set; }
         public string FolderName { get; set; } = string.Empty;
         public string RelativePath { get; set; } = string.Empty;
+        public string FileName { get; set; } = string.Empty;
 
         public string TimeAgo
         {

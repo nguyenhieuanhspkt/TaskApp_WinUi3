@@ -1,0 +1,95 @@
+<?xml version="1.0" encoding="utf-8"?>
+<ContentDialog
+    x:Class="TaskApp_WinUI3.Views.OrphanTaskDialog"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+    xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+    xmlns:local="using:TaskApp_WinUI3.Views"
+    mc:Ignorable="d"
+    CloseButtonText="Đóng"
+    DefaultButton="Close"
+    Style="{StaticResource DefaultContentDialogStyle}">
+
+    <Grid MinWidth="650" MaxHeight="600">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="*"/>
+        </Grid.RowDefinitions>
+
+        <TextBlock x:Name="TitleText" FontSize="18" FontWeight="SemiBold" 
+                    TextWrapping="Wrap" Grid.Row="0" Margin="0,0,0,12"/>
+
+        <Pivot Grid.Row="1">
+            <!-- Tab 1: Task lỗi (Thiếu thư mục) -->
+            <PivotItem x:Name="TaskErrorsTab" Header="Task lỗi (Thiếu thư mục)">
+                <ListView x:Name="TaskErrorsList" BorderThickness="0" Margin="0,8,0,0">
+                    <ListView.ItemTemplate>
+                        <DataTemplate>
+                            <Border Background="{ThemeResource LayerFillColorDefaultBrush}"
+                                    CornerRadius="8" Padding="12" Margin="0,0,0,8" HorizontalAlignment="Stretch">
+                                <StackPanel Spacing="8">
+                                    <TextBlock FontWeight="SemiBold" TextWrapping="Wrap"
+                                               Text="{Binding Task.Title}"/>
+                                    <StackPanel Orientation="Horizontal" Spacing="16">
+                                        <TextBlock FontSize="12" Foreground="{ThemeResource SystemControlForegroundBaseMediumBrush}"
+                                                   Text="{Binding Task.Author}"/>
+                                        <TextBlock FontSize="12" Foreground="{ThemeResource SystemControlForegroundBaseMediumBrush}"
+                                                   Text="{Binding Task.Folder}"/>
+                                    </StackPanel>
+                                    <TextBlock FontSize="13" TextWrapping="Wrap" Foreground="#EF4444"
+                                               Text="{Binding IssueLabel}"/>
+                                    <StackPanel Orientation="Horizontal" Spacing="8">
+                                        <Button Content="Mở Recycle Bin"
+                                                Visibility="{Binding RecycleButtonVisibility}"
+                                                Tag="{Binding}" Click="OnRecycleClick"/>
+                                        <Button Content="Tạo lại thư mục"
+                                                Visibility="{Binding RecreateButtonVisibility}"
+                                                Tag="{Binding}" Click="OnRecreateClick"/>
+                                        <Button Content="Xóa hồ sơ khỏi DB"
+                                                Tag="{Binding}" Click="OnDeleteClick"/>
+                                    </StackPanel>
+                                </StackPanel>
+                            </Border>
+                        </DataTemplate>
+                    </ListView.ItemTemplate>
+                </ListView>
+            </PivotItem>
+
+            <!-- Tab 2: Folder lỗi (Thừa thư mục) -->
+            <PivotItem x:Name="FolderErrorsTab" Header="Folder lỗi (Thừa thư mục)">
+                <ListView x:Name="FolderErrorsList" BorderThickness="0" Margin="0,8,0,0">
+                    <ListView.ItemTemplate>
+                        <DataTemplate>
+                            <Border Background="{ThemeResource LayerFillColorDefaultBrush}"
+                                    CornerRadius="8" Padding="12" Margin="0,0,0,8" HorizontalAlignment="Stretch">
+                                <StackPanel Spacing="8">
+                                    <TextBlock FontWeight="SemiBold" TextWrapping="Wrap"
+                                               Text="{Binding Task.Title}"/>
+                                    <StackPanel Orientation="Horizontal" Spacing="16">
+                                        <TextBlock FontSize="12" Foreground="{ThemeResource SystemControlForegroundBaseMediumBrush}"
+                                                   Text="{Binding Task.Folder}"/>
+                                    </StackPanel>
+                                    <TextBlock FontSize="13" TextWrapping="Wrap" Foreground="#F59E0B"
+                                               Text="{Binding IssueLabel}"/>
+                                    <StackPanel Orientation="Horizontal" Spacing="8">
+                                        <Button Content="Mở thư mục"
+                                                Tag="{Binding}" Click="OnOpenFolderClick"/>
+                                        <Button Content="Xóa thư mục khỏi đĩa"
+                                                Background="#EF4444" Foreground="White"
+                                                Visibility="{Binding DeleteFolderButtonVisibility}"
+                                                Tag="{Binding}" Click="OnDeleteClick"/>
+                                        <Button Content="Tạo lại hồ sơ (Task)"
+                                                Style="{StaticResource AccentButtonStyle}"
+                                                Visibility="{Binding RecreateTaskButtonVisibility}"
+                                                Tag="{Binding}" Click="OnRecreateTaskClick"/>
+                                    </StackPanel>
+                                </StackPanel>
+                            </Border>
+                        </DataTemplate>
+                    </ListView.ItemTemplate>
+                </ListView>
+            </PivotItem>
+        </Pivot>
+    </Grid>
+</ContentDialog>

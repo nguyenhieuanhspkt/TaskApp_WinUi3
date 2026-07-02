@@ -6,23 +6,54 @@
     xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
     xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
     mc:Ignorable="d"
-    Title="Rà soát lập bảng thống kê tiến độ thẩm định"
+    Title="Rà soát hồ sơ"
     PrimaryButtonText="Lưu"
     CloseButtonText="Hủy"
     DefaultButton="Primary"
     Style="{StaticResource DefaultContentDialogStyle}">
 
-    <StackPanel Spacing="14" MinWidth="440">
-        <TextBlock x:Name="TaskInfoText" FontSize="14" FontWeight="SemiBold" TextWrapping="Wrap" Foreground="{ThemeResource SystemControlPageTextBaseHighBrush}"/>
+    <StackPanel Spacing="10" MinWidth="420" MaxWidth="520">
+        <TextBlock x:Name="TaskInfoText" FontSize="13" FontWeight="SemiBold"
+                   TextWrapping="Wrap" Margin="0,0,0,4"
+                   Foreground="{ThemeResource TextFillColorSecondaryBrush}"/>
 
-        <DatePicker x:Name="StartDatePicker" Header="1. Ngày đề nghị thẩm định:" HorizontalAlignment="Stretch"/>
+        <Grid ColumnSpacing="10" RowSpacing="8">
+            <Grid.RowDefinitions>
+                <RowDefinition Height="Auto"/>
+                <RowDefinition Height="Auto"/>
+                <RowDefinition Height="Auto"/>
+                <RowDefinition Height="Auto"/>
+            </Grid.RowDefinitions>
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="*"/>
+                <ColumnDefinition Width="120"/>
+            </Grid.ColumnDefinitions>
 
-        <DatePicker x:Name="FirstSentDatePicker" Header="2. Ngày gửi yêu cầu bổ sung làm rõ:" HorizontalAlignment="Stretch"/>
+            <TextBlock Grid.Row="0" Grid.ColumnSpan="2" Text="Ngày đề nghị thẩm định"
+                       FontSize="11" Foreground="{ThemeResource TextFillColorSecondaryBrush}"/>
+            <DatePicker Grid.Row="0" Grid.ColumnSpan="2" x:Name="StartDatePicker"
+                        HorizontalAlignment="Stretch" Margin="0,2,0,0"/>
 
-        <TextBox x:Name="SentCountTextBox" Header="3. Số lần chỉnh sửa:" HorizontalAlignment="Stretch" PlaceholderText="Nhập số lần..."/>
+            <TextBlock Grid.Row="1" Grid.Column="0" Text="Ngày gửi yêu cầu bổ sung"
+                       FontSize="11" Foreground="{ThemeResource TextFillColorSecondaryBrush}"/>
+            <DatePicker Grid.Row="1" Grid.Column="0" x:Name="FirstSentDatePicker"
+                        HorizontalAlignment="Stretch" Margin="0,2,0,0"/>
 
-        <DatePicker x:Name="CompletionDatePicker" Header="4. Ngày đầy đủ nội dung yêu cầu làm rõ:" HorizontalAlignment="Stretch"/>
+            <TextBlock Grid.Row="1" Grid.Column="1" Text="Số lần sửa"
+                       FontSize="11" Foreground="{ThemeResource TextFillColorSecondaryBrush}"/>
+            <TextBox Grid.Row="1" Grid.Column="1" x:Name="SentCountTextBox"
+                     PlaceholderText="0" Margin="0,2,0,0"
+                     HorizontalAlignment="Stretch" TextAlignment="Center"/>
 
-        <DatePicker x:Name="FinalReportDatePicker" Header="5. Ngày phát hành báo cáo thẩm định:" HorizontalAlignment="Stretch"/>
+            <TextBlock Grid.Row="2" Grid.ColumnSpan="2" Text="Ngày đầy đủ nội dung"
+                       FontSize="11" Foreground="{ThemeResource TextFillColorSecondaryBrush}"/>
+            <DatePicker Grid.Row="2" Grid.ColumnSpan="2" x:Name="CompletionDatePicker"
+                        HorizontalAlignment="Stretch" Margin="0,2,0,0"/>
+
+            <TextBlock Grid.Row="3" Grid.ColumnSpan="2" Text="Ngày phát hành báo cáo thẩm định"
+                       FontSize="11" Foreground="{ThemeResource TextFillColorSecondaryBrush}"/>
+            <DatePicker Grid.Row="3" Grid.ColumnSpan="2" x:Name="FinalReportDatePicker"
+                        HorizontalAlignment="Stretch" Margin="0,2,0,0"/>
+        </Grid>
     </StackPanel>
 </ContentDialog>

@@ -455,6 +455,18 @@ namespace TaskApp_WinUI3.Services
                                      modTime = parsedCreate > parsedMod ? parsedCreate : parsedMod;
                                      System.Diagnostics.Debug.WriteLine($"[GraphApiService] Calculated Event Time: {modTime} (Create: {parsedCreate}, Mod: {parsedMod}) for file '{fileName}'");
                                  }
+
+                                 // Skip items where both dates are too old (file was just copied into folder)
+                                 if (parsedCreate != DateTime.MinValue && parsedMod != DateTime.MinValue)
+                                 {
+                                     if (parsedMod < DateTime.Now.AddDays(-30) && parsedCreate < DateTime.Now.AddDays(-7))
+                                     {
+                                         System.Diagnostics.Debug.WriteLine($"[GraphApiService] SKIP old file '{fileName}' (Mod: {parsedMod}, Create: {parsedCreate})");
+                                         WriteDiagnosticLog($"SKIP old file '{fileName}' (Mod: {parsedMod}, Create: {parsedCreate})");
+                                         continue;
+                                     }
+                                 }
+
                                  WriteDiagnosticLog($"Processing file: '{fileName}', ID: '{id}', Created: '{parsedCreate}', Modified: '{parsedMod}', FinalTime: '{modTime}'");
 
                                 string folderName = "";
@@ -561,6 +573,152 @@ namespace TaskApp_WinUI3.Services
             }
 
             return (activities, nextDeltaLink);
+        }
+
+        public async Task<List<ActivityModel>> GetTaskFolderActivitiesAsync(
+            List<(string FolderName, int Year, string Author, bool IsPrivate, string TargetUser)> folders)
+        {
+            var activities = new List<ActivityModel>();
+            if (folders == null || folders.Count == 0) return activities;
+
+            var client = await GetAuthenticatedClientAsync();
+            var sharedDriveInfo = await GetDriveInfoAsync(false);
+
+            DriveInfoCache? privateDriveInfo = null;
+            try { privateDriveInfo = await GetDriveInfoAsync(true); }
+            catch { /* Private drive chưa cấu hình */ }
+
+            foreach (var (folderName, year, author, isPrivate, targetUser) in folders)
+            {
+                try
+                {
+                    DriveInfoCache driveInfo;
+                    string path;
+
+                    if (isPrivate && privateDriveInfo != null && !string.IsNullOrEmpty(targetUser))
+                    {
+                        driveInfo = privateDriveInfo;
+                        string? privateName = ConfigLoader.GetPrivateNameForUser(targetUser);
+                        string? privatePath = ConfigLoader.GetPrivatePathForUser(targetUser);
+                        if (string.IsNullOrEmpty(privateName)) continue;
+                        path = string.IsNullOrEmpty(privatePath)
+                            ? $"Năm {year}/{privateName}/{folderName}"
+                            : $"{privatePath}/Năm {year}/{privateName}/{folderName}";
+                    }
+                    else
+                    {
+                        driveInfo = sharedDriveInfo;
+                        path = $"Năm {year}/{folderName}";
+                    }
+
+                    string encodedPath = string.Join("/", path.Split('/').Select(Uri.EscapeDataString));
+                    string url = $"https://graph.microsoft.com/v1.0/drives/{driveInfo.DriveId}/items/{driveInfo.RootFolderId}:/{encodedPath}:/children?$select=name,lastModifiedBy,lastModifiedDateTime,file,id,createdDateTime";
+
+                    string? nextUrl = url;
+                    while (!string.IsNullOrEmpty(nextUrl))
+                    {
+                        var response = await client.GetAsync(nextUrl);
+                        response.EnsureSuccessStatusCode();
+                        string json = await response.Content.ReadAsStringAsync();
+                        using var doc = JsonDocument.Parse(json);
+                        var root = doc.RootElement;
+
+                        if (root.TryGetProperty("value", out var valueList) && valueList.ValueKind == JsonValueKind.Array)
+                        {
+                            foreach (var item in valueList.EnumerateArray())
+                            {
+                                // Only process files, skip folders
+                                if (!item.TryGetProperty("file", out _)) continue;
+
+                                string fileName = item.TryGetProperty("name", out var nProp) ? nProp.GetString() ?? "" : "";
+                                if (string.IsNullOrEmpty(fileName) || fileName.EndsWith(".json")) continue;
+                                if (fileName.StartsWith("~$")) continue;
+
+                                string id = item.TryGetProperty("id", out var idProp) ? idProp.GetString() ?? "" : "";
+
+                                // Parse lastModifiedBy → map to username
+                                string realUserName = "";
+                                if (item.TryGetProperty("lastModifiedBy", out var lastModBy) &&
+                                    lastModBy.TryGetProperty("user", out var userEl))
+                                {
+                                    string graphDisplayName = userEl.TryGetProperty("displayName", out var dnProp) ? dnProp.GetString() ?? "" : "";
+                                    string graphEmail = userEl.TryGetProperty("email", out var emProp) ? emProp.GetString() ?? "" : "";
+                                    realUserName = MapGraphUserToUsername(graphDisplayName, graphEmail);
+                                }
+
+                                if (string.IsNullOrEmpty(realUserName))
+                                    realUserName = author; // fallback to task author
+
+                                string modifierDisplayName = ConfigLoader.GetDisplayNameForUser(realUserName) ?? realUserName;
+                                string initials = ConfigLoader.GetInitialsForUser(realUserName) ?? realUserName[..2].ToUpperInvariant();
+
+                                // Parse lastModifiedDateTime
+                                DateTime timestamp = DateTime.Now;
+                                if (item.TryGetProperty("lastModifiedDateTime", out var dateProp) &&
+                                    DateTime.TryParse(dateProp.GetString(), out var mDate))
+                                {
+                                    timestamp = mDate.ToLocalTime();
+                                }
+
+                                // Only recent files (within 30 days)
+                                if (timestamp < DateTime.Now.AddDays(-30)) continue;
+
+                                string actionDesc = $"đã cập nhật \"{fileName}\"";
+
+                                activities.Add(new ActivityModel
+                                {
+                                    Id = id,
+                                    UserName = modifierDisplayName,
+                                    UserAvatar = initials,
+                                    ActionDescription = actionDesc,
+                                    Timestamp = timestamp,
+                                    FolderName = folderName,
+                                    RelativePath = path,
+                                    FileName = fileName
+                                });
+                            }
+                        }
+
+                        if (root.TryGetProperty("@odata.nextLink", out var nextLink))
+                            nextUrl = nextLink.GetString();
+                        else
+                            nextUrl = null;
+                    }
+                }
+                catch (Exception ex)
+                {
+                    System.Diagnostics.Debug.WriteLine($"[GraphApiService] Error scanning folder '{folderName}': {ex.Message}");
+                }
+            }
+
+            return activities;
+        }
+
+        private static string MapGraphUserToUsername(string graphDisplayName, string graphEmail)
+        {
+            foreach (var username in ConfigLoader.GetAllUsernames())
+            {
+                string? dn = ConfigLoader.GetDisplayNameForUser(username);
+                if (!string.IsNullOrEmpty(dn) && string.Equals(dn, graphDisplayName, StringComparison.OrdinalIgnoreCase))
+                    return username;
+
+                string? email = ConfigLoader.GetEmailForUser(username);
+                if (!string.IsNullOrEmpty(email) && string.Equals(email, graphEmail, StringComparison.OrdinalIgnoreCase))
+                    return username;
+            }
+
+            if (!string.IsNullOrEmpty(graphEmail))
+            {
+                string localPart = graphEmail.Split('@')[0];
+                foreach (var username in ConfigLoader.GetAllUsernames())
+                {
+                    string? email = ConfigLoader.GetEmailForUser(username);
+                    if (!string.IsNullOrEmpty(email) && email.StartsWith(localPart, StringComparison.OrdinalIgnoreCase))
+                        return username;
+                }
+            }
+
+            return "";
         }
 
         public static void WriteDiagnosticLog(string message)

@@ -505,6 +505,96 @@ def api_delete_task(task_id, year):
 
 # ──────────────────────────────────────────────
 
+@app.route('/api/activities', methods=['POST'])
+def api_activities():
+    """Nhận danh sách folder cần quét, trả về activity trong 30 ngày gần đây."""
+    track_client()
+    try:
+        data = request.get_json()
+        if not isinstance(data, list):
+            return jsonify({"status": "error", "message": "Expected JSON array"}), 400
+
+        if not ROOT_FOLDER or not os.path.isdir(ROOT_FOLDER):
+            return jsonify({"status": "error", "message": "ROOT_FOLDER not configured"}), 500
+
+        activities = []
+        now = datetime.now()
+        thirty_days_ago = now.timestamp() - (30 * 24 * 3600)
+
+        ALLOWED_EXT = {
+            '.pdf', '.doc', '.docx', '.xls', '.xlsx', '.ppt', '.pptx',
+            '.zip', '.rar', '.7z', '.tar', '.gz',
+            '.jpg', '.jpeg', '.png', '.gif', '.bmp', '.tiff', '.webp',
+            '.txt', '.csv', '.msg', '.eml', '.dwg', '.dxf'
+        }
+
+        for entry in data:
+            folder = entry.get("folder", "")
+            year = entry.get("year", CURRENT_YEAR)
+            author = entry.get("author", "")
+            is_private = entry.get("is_private", False)
+            target_user = entry.get("target_user", "")
+
+            if not folder:
+                continue
+
+            # Build path on disk
+            if is_private and target_user:
+                # Private path: ROOT_FOLDER/{UserPrivatePath}/Năm {year}/{privateName}/{folder}
+                # Simplified: use ROOT_FOLDER/Năm {year}/{folder}
+                target_dir = os.path.join(ROOT_FOLDER, f"Năm {year}", folder)
+            else:
+                target_dir = os.path.join(ROOT_FOLDER, f"Năm {year}", folder)
+
+            if not os.path.isdir(target_dir):
+                debug_print(f"[api_activities] Folder not found: {target_dir}")
+                continue
+
+            try:
+                for fname in os.listdir(target_dir):
+                    fpath = os.path.join(target_dir, fname)
+                    if not os.path.isfile(fpath):
+                        continue
+
+                    _, ext = os.path.splitext(fname)
+                    if ext.lower() not in ALLOWED_EXT:
+                        continue
+                    if fname.startswith('~$') or fname.endswith('.json'):
+                        continue
+
+                    mtime = os.path.getmtime(fpath)
+                    if mtime < thirty_days_ago:
+                        continue
+
+                    # Use request header user as modifier (host's best guess)
+                    username = request.headers.get("X-User-Name", "").strip() or author
+                    display_name = username  # Will be mapped on C# side
+                    initials = username[:2].upper()
+
+                    activities.append({
+                        "id": fpath,
+                        "userName": display_name,
+                        "userAvatar": initials,
+                        "actionDescription": f'đã cập nhật "{fname}"',
+                        "timestamp": datetime.fromtimestamp(mtime).isoformat(),
+                        "folderName": folder,
+                        "relativePath": os.path.join(f"Năm {year}", folder, fname).replace("\\", "/"),
+                        "fileName": fname
+                    })
+            except OSError as e:
+                _log.error(f"[api_activities] Error scanning {target_dir}: {e}")
+
+        # Sort by timestamp descending
+        activities.sort(key=lambda a: a["timestamp"], reverse=True)
+        debug_print(f"[api_activities] Returned {len(activities)} activities")
+        return jsonify(activities)
+
+    except Exception as e:
+        _log.error(f"[api_activities] Error: {e}", exc_info=True)
+        return jsonify({"status": "error", "message": str(e)}), 500
+
+# ──────────────────────────────────────────────
+
 @app.route('/debug')
 def debug_info():
     import platform
@@ -699,12 +789,9 @@ if __name__ == "__main__":
     api_port_str = os.environ.get("API_PORT", "")
     api_port = int(api_port_str) if api_port_str.isdigit() else None
     
-    if os.name == 'nt':
-        try:
-            start_parent_monitor()
-        except Exception as e:
-            _log.error(f"[main] Failed to start parent monitor: {e}")
-            
+    # NOTE: C# side uses SetJobKillOnClose (Job Object) for process lifecycle.
+    # start_parent_monitor() is REMOVED because os.getppid() returns PyInstaller
+    # bootstrap PID (not C# parent), causing false exit on boot.
     start_flask_server(root, year, port)
     debug_print(f"[transfer_server] Server thread launched. Entering wait loop.")
     threading.Event().wait()  # Keep alive
