@@ -12,11 +12,14 @@ using TaskApp_WinUI3.Services;
 using TaskApp_WinUI3.Helpers;
 using TaskApp_WinUI3.Messages;
 using CommunityToolkit.Mvvm.Messaging;
+using TaskApp_WinUI3.ViewModels;
 
 namespace TaskApp_WinUI3.Views
 {
     public sealed partial class SettingsPage : Page
     {
+        private TaskListViewModel? _viewModel;
+
         public SettingsPage()
         {
             this.InitializeComponent();
@@ -25,11 +28,19 @@ namespace TaskApp_WinUI3.Views
         protected override void OnNavigatedTo(NavigationEventArgs e)
         {
             base.OnNavigatedTo(e);
+
+            if (e.Parameter is TaskListViewModel vm)
+                _viewModel = vm;
+
             LoadSavedSettings();
             LoadEwsSettings();
 
-            // Nếu được navigate kèm tham số "user", chuyển sang tab User
-            if (e.Parameter is string tab && tab == "user")
+            if (!IsCurrentUserAdmin(ConfigLoader.CurrentUser))
+            {
+                NavView.MenuItems.Remove(AdminTab);
+                NavView.SelectedItem = UserTab;
+            }
+            else if (e.Parameter is string tab && tab == "user")
             {
                 NavView.SelectedItem = UserTab;
             }
@@ -46,6 +57,13 @@ namespace TaskApp_WinUI3.Views
                 EwsUrlTextBox.Text = ewsUrl;
             if (env.TryGetValue("EWS_MANAGER_EMAILS", out var ewsManager))
                 EwsManagerTextBox.Text = ewsManager;
+            if (env.TryGetValue("EWS_FOLDER", out var ewsFolder) && !string.IsNullOrEmpty(ewsFolder))
+            {
+                EwsFolderCombo.Items.Clear();
+                EwsFolderCombo.Items.Add(new ComboBoxItem { Content = "📥 Inbox (Hộp thư đến)", IsSelected = ewsFolder.Equals("Inbox", StringComparison.OrdinalIgnoreCase) });
+                EwsFolderCombo.Items.Add(new ComboBoxItem { Content = $"📁 {ewsFolder}", IsSelected = true });
+                EwsFolderCombo.Visibility = Visibility.Visible;
+            }
         }
 
         private async void OnTestEwsClick(object sender, RoutedEventArgs e)
@@ -73,6 +91,16 @@ namespace TaskApp_WinUI3.Views
             EwsTestRing.IsActive = false;
             EwsTestRing.Visibility = Visibility.Collapsed;
             TestEwsButton.IsEnabled = true;
+
+            if (success)
+            {
+                var folders = await EmailAssignmentService.GetSubfoldersAsync(email, pass, url);
+                EwsFolderCombo.Items.Clear();
+                EwsFolderCombo.Items.Add(new ComboBoxItem { Content = "📥 Inbox (Hộp thư đến)", IsSelected = true });
+                foreach (var f in folders)
+                    EwsFolderCombo.Items.Add(new ComboBoxItem { Content = $"📁 {f}" });
+                EwsFolderCombo.Visibility = Visibility.Visible;
+            }
         }
 
         private void SaveEwsSettings()
@@ -88,6 +116,15 @@ namespace TaskApp_WinUI3.Views
                 $"EWS_URL={EwsUrlTextBox.Text.Trim()}",
                 $"EWS_MANAGER_EMAILS={EwsManagerTextBox.Text.Trim()}"
             };
+
+            if (EwsFolderCombo.Visibility == Visibility.Visible && EwsFolderCombo.SelectedIndex > 0)
+            {
+                string selected = (EwsFolderCombo.SelectedItem as ComboBoxItem)?.Content?.ToString() ?? "";
+                if (selected.StartsWith("📁 "))
+                    selected = selected[2..];
+                lines.Add($"EWS_FOLDER={selected}");
+            }
+
             File.WriteAllLines(EmailAssignmentService.EnvPath, lines);
         }
 
@@ -115,6 +152,7 @@ namespace TaskApp_WinUI3.Views
                 UserEmailTextBox.Text = user.UserEmail;
                 LocalPathTextBox.Text = user.LocalRootPath;
                 PrivatePathTextBox.Text = user.PrivateRootPath;
+                UpdateAdminUI();
             }
             catch (Exception ex)
             {
@@ -666,6 +704,204 @@ namespace TaskApp_WinUI3.Views
         private void OnRefreshLogClick(object sender, RoutedEventArgs e)
         {
             LoadSelectedLog();
+        }
+
+        private void UpdateAdminUI()
+        {
+            bool isAdmin = _viewModel?.IsAdmin ?? IsCurrentUserAdmin(ConfigLoader.CurrentUser);
+            AdminStatusText.Text = $"Admin: {(isAdmin ? "Có" : "Không")}";
+            ElevateButton.Visibility = isAdmin ? Visibility.Collapsed : Visibility.Visible;
+            OrphanScanButton.IsEnabled = _viewModel != null;
+        }
+
+        private static bool IsCurrentUserAdmin(string username)
+        {
+            if (string.IsNullOrEmpty(username)) return false;
+
+            var defaultAdmins = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { "hoangbh", "vt4" };
+            if (defaultAdmins.Contains(username)) return true;
+
+            try
+            {
+                string configPath = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "shared_folder_config.json");
+                if (File.Exists(configPath))
+                {
+                    string json = File.ReadAllText(configPath);
+                    using var doc = System.Text.Json.JsonDocument.Parse(json);
+                    if (doc.RootElement.TryGetProperty("admin_users", out var adminListEl) &&
+                        adminListEl.ValueKind == System.Text.Json.JsonValueKind.Array)
+                    {
+                        foreach (var item in adminListEl.EnumerateArray())
+                        {
+                            if (string.Equals(item.GetString(), username, StringComparison.OrdinalIgnoreCase))
+                                return true;
+                        }
+                    }
+                }
+            }
+            catch (Exception ex)
+            {
+                System.Diagnostics.Debug.WriteLine($"[SettingsPage] Lỗi đọc admin_users config: {ex.Message}");
+            }
+
+            return false;
+        }
+
+        private async void OnElevateAdminClick(object sender, RoutedEventArgs e)
+        {
+            var passwordBox = new PasswordBox
+            {
+                PlaceholderText = "Nhập mật khẩu Admin",
+                Width = 250,
+                Margin = new Thickness(0, 10, 0, 0)
+            };
+
+            var dialog = new ContentDialog
+            {
+                Title = "Xác nhận nâng quyền Admin",
+                Content = new StackPanel
+                {
+                    Children = {
+                        new TextBlock { Text = "Vui lòng nhập mật khẩu quản trị để kích hoạt quyền Admin cho phiên làm việc này:" },
+                        passwordBox
+                    }
+                },
+                PrimaryButtonText = "Xác nhận",
+                CloseButtonText = "Hủy",
+                DefaultButton = ContentDialogButton.Primary,
+                XamlRoot = this.XamlRoot
+            };
+
+            var result = await dialog.ShowAsync();
+            if (result == ContentDialogResult.Primary)
+            {
+                string password = passwordBox.Password;
+                if (_viewModel?.TaskService != null)
+                {
+                    bool ok = _viewModel.TaskService.ElevateToAdmin(password);
+                    if (ok)
+                    {
+                        await _viewModel.LoadTasksAsync();
+                        UpdateAdminUI();
+
+                        var successDialog = new ContentDialog
+                        {
+                            Title = "Thành công",
+                            Content = "Đã kích hoạt quyền Trưởng phòng (Admin) cho phiên chạy này.",
+                            CloseButtonText = "Đóng",
+                            XamlRoot = this.XamlRoot
+                        };
+                        await successDialog.ShowAsync();
+                    }
+                    else
+                    {
+                        var failDialog = new ContentDialog
+                        {
+                            Title = "Thất bại",
+                            Content = "Mật khẩu Admin không chính xác. Nâng quyền thất bại.",
+                            CloseButtonText = "Đóng",
+                            XamlRoot = this.XamlRoot
+                        };
+                        await failDialog.ShowAsync();
+                    }
+                }
+            }
+        }
+
+        private async void OnOrphanScanClick(object sender, RoutedEventArgs e)
+        {
+            if (_viewModel == null) return;
+
+            await _viewModel.LoadTasksAsync();
+            var healthService = new TaskHealthService();
+            var allTasks = _viewModel.AllTasks.ToList();
+            var orphans = healthService.FindOrphans(allTasks, _viewModel.IsAdmin);
+
+            if (orphans.Count == 0)
+            {
+                var infoDialog = new ContentDialog
+                {
+                    Title = "Không có lỗi",
+                    Content = "Không phát hiện hồ sơ lỗi nào.",
+                    CloseButtonText = "Đóng",
+                    XamlRoot = this.XamlRoot
+                };
+                await infoDialog.ShowAsync();
+                return;
+            }
+
+            var orphanDialog = new OrphanTaskDialog(
+                orphans,
+                onRecycle: orphan =>
+                {
+                    string url = orphan.RecycleBinUrl;
+                    if (string.IsNullOrEmpty(url))
+                    {
+                        url = ConfigLoader.SharedFolderUrl;
+                        if (string.IsNullOrEmpty(url)) return;
+                        var uri = new Uri(url);
+                        string baseHost = $"{uri.Scheme}://{uri.Host}";
+                        string sitePath = uri.AbsolutePath;
+                        int idx = sitePath.IndexOf("/Shared Documents", StringComparison.OrdinalIgnoreCase);
+                        if (idx >= 0)
+                            sitePath = sitePath[..idx];
+                        else
+                        {
+                            int docsIdx = sitePath.IndexOf("/Documents", StringComparison.OrdinalIgnoreCase);
+                            if (docsIdx >= 0)
+                                sitePath = sitePath[..docsIdx];
+                        }
+                        url = $"{baseHost}{sitePath}/_layouts/15/recyclebin.aspx";
+                    }
+                    System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo { FileName = url, UseShellExecute = true });
+                },
+                onRecreate: orphan =>
+                {
+                    TaskHealthService.RecreateFolder(orphan.FolderPath);
+                },
+                onDelete: async orphan =>
+                {
+                    if (_viewModel?.TaskService == null) return false;
+                    if (orphan.IssueType == "orphan_folder")
+                    {
+                        try
+                        {
+                            if (System.IO.Directory.Exists(orphan.FolderPath))
+                            {
+                                await Task.Run(() => System.IO.Directory.Delete(orphan.FolderPath, true));
+                            }
+                            return true;
+                        }
+                        catch (Exception ex)
+                        {
+                            await ShowMessageDialog("Lỗi xóa thư mục", $"Không thể xóa thư mục trên đĩa: {ex.Message}");
+                            return false;
+                        }
+                    }
+                    var (success, _) = await _viewModel.TaskService.DeleteTaskAsync(orphan.Task, deleteFolderPermanently: true);
+                    return success;
+                },
+                onRecreateTask: async orphan =>
+                {
+                    if (_viewModel?.TaskService == null) return false;
+                    try
+                    {
+                        return await _viewModel.TaskService.RecreateTaskFromOrphanAsync(
+                            orphan.Task.Year,
+                            orphan.Task.Folder,
+                            orphan.Task.IsPrivate,
+                            orphan.Task.TargetUser ?? ""
+                        );
+                    }
+                    catch (Exception ex)
+                    {
+                        await ShowMessageDialog("Lỗi khôi phục hồ sơ", $"Không thể khôi phục hồ sơ từ thư mục mồ côi: {ex.Message}");
+                        return false;
+                    }
+                }
+            );
+            orphanDialog.XamlRoot = this.XamlRoot;
+            await orphanDialog.ShowAsync();
         }
     }
 }

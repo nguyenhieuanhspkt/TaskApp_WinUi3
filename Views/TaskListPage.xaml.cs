@@ -42,15 +42,35 @@ namespace TaskApp_WinUI3.Views
         {
             base.OnNavigatedTo(e);
 
+            var (_, settings) = SettingsService.LoadSettings();
+            var missingSettings = new System.Collections.Generic.List<string>();
+            if (string.IsNullOrEmpty(settings.LocalRootPath))
+                missingSettings.Add("Đường dẫn OneDrive local (task thường)");
+            if (string.IsNullOrEmpty(settings.PrivateRootPath))
+                missingSettings.Add("Đường dẫn thư mục mật (task private)");
+
+            if (missingSettings.Count > 0)
+            {
+                var configDialog = new ContentDialog
+                {
+                    Title = "Thiếu cấu hình",
+                    Content = $"Các mục sau chưa được cấu hình:\n\n{string.Join("\n", missingSettings)}\n\nVui lòng cấu hình trước khi sử dụng.",
+                    PrimaryButtonText = "Đi đến Cài đặt",
+                    CloseButtonText = "Thoát",
+                    XamlRoot = this.XamlRoot
+                };
+                if (await configDialog.ShowAsync() == ContentDialogResult.Primary)
+                    Frame?.Navigate(typeof(SettingsPage));
+                return;
+            }
+
             try
             {
                 if (!_isInitialized)
                 {
-                    // LAP: Leader election trước
                     _leaderService = new LeaderElectionService();
-                    await _leaderService.InitializeAsync();
-                    ViewModel.SetLeaderElectionService(_leaderService);
 
+                    // Khởi tạo ViewModel/ApiService trước (chưa cần mode cuối cùng)
                     ViewModel.Initialize(
                         ConfigLoader.CurrentUser,
                         DateTime.Now.Year,
@@ -58,7 +78,16 @@ namespace TaskApp_WinUI3.Views
                         this.Frame
                     );
 
-                    // Set ApiService mode based on election result
+                    // Chạy song song: load task từ JSON local + Leader Election
+                    ViewModel.ApiService.SetMode(ApiMode.Standalone);
+                    var electionTask = _leaderService.InitializeAsync();
+                    var loadTask = ViewModel.LoadTasksAsync();
+
+                    // Đợi election xong
+                    await electionTask;
+                    ViewModel.SetLeaderElectionService(_leaderService);
+
+                    // Set mode thật dựa trên kết quả election
                     if (_leaderService.Mode == "host")
                     {
                         ViewModel.ApiService.SetMode(ApiMode.Host);
@@ -70,6 +99,16 @@ namespace TaskApp_WinUI3.Views
                     else
                     {
                         ViewModel.ApiService.SetMode(ApiMode.Standalone);
+                    }
+
+                    // Nếu là Client, reload task từ host HTTP; nếu không, đợi load local xong
+                    if (ViewModel.ApiService.CurrentMode == ApiMode.Client)
+                    {
+                        await ViewModel.LoadTasksAsync();
+                    }
+                    else
+                    {
+                        await loadTask;
                     }
 
                     ViewModel.StartAutoRefresh();
@@ -174,12 +213,11 @@ namespace TaskApp_WinUI3.Views
         {
             string mode = _leaderService?.Mode ?? "standalone";
             string ip = LanTransferService.GetLanIp();
-            int transferPort = LanTransferService.DefaultTransferPort;
 
             (string label, string color) = mode switch
             {
-                "host" => ($"🔵 Host · {ip}:{ConfigLoader.ApiPort} | Transfer {ip}:{transferPort}", "#22C55E"),
-                "client" => ($"🟢 Client · {ip}:{ConfigLoader.ApiPort} | Transfer {ip}:{transferPort}", "#3B82F6"),
+                "host" => ($"🔵 Host · {ip}:{ConfigLoader.ApiPort}", "#22C55E"),
+                "client" => ($"🟢 Client · {ip}:{ConfigLoader.ApiPort}", "#3B82F6"),
                 _ => ($"🟡 Standalone · {ip}", "#F59E0B")
             };
 
@@ -188,8 +226,8 @@ namespace TaskApp_WinUI3.Views
                 color = "#EF4444";
                 label = mode switch
                 {
-                    "host" => $"🔴 Host · {ip}:{ConfigLoader.ApiPort} | Transfer DOWN",
-                    "client" => $"🔴 Client · {ip}:{ConfigLoader.ApiPort} | Transfer DOWN",
+                    "host" => $"🔴 Host · {ip}:{ConfigLoader.ApiPort} | DOWN",
+                    "client" => $"🔴 Client · {ip}:{ConfigLoader.ApiPort} | DOWN",
                     _ => label
                 };
             }
@@ -889,14 +927,16 @@ namespace TaskApp_WinUI3.Views
 
         private void OnSettingsClick(object sender, RoutedEventArgs e)
         {
-            this.Frame?.Navigate(typeof(SettingsPage));
+            this.Frame?.Navigate(typeof(SettingsPage), ViewModel);
         }
 
-        private void OnOpenFolderClick(object sender, RoutedEventArgs e)
+        private async void OnOpenFolderClick(object sender, RoutedEventArgs e)
         {
             if (sender is Button button && button.DataContext is TaskItem task)
             {
-                ViewModel.OpenOneDriveFolder(task);
+                var (error, fullPath) = ViewModel.OpenOneDriveFolder(task);
+                if (error != null)
+                    await HandleFolderOpenError(task, error, fullPath);
             }
         }
 
@@ -970,9 +1010,11 @@ namespace TaskApp_WinUI3.Views
 
         #region --- HÀM XỬ LÝ CONTEXT MENU ---
 
-        private void OnMenuOpenFolderClick(TaskItem task)
+        private async void OnMenuOpenFolderClick(TaskItem task)
         {
-            ViewModel.OpenOneDriveFolder(task);
+            var (error, fullPath) = ViewModel.OpenOneDriveFolder(task);
+            if (error != null)
+                await HandleFolderOpenError(task, error, fullPath);
         }
 
         private async void OnMenuStatusGuiYkienClick(TaskItem task)
@@ -1190,62 +1232,47 @@ namespace TaskApp_WinUI3.Views
             await tcs.Task;
         }
 
-        #region Sidebar Drag-to-Resize
-
-        private bool _isResizingPane = false;
-        private double _originalPaneLength;
-        private double _originalPointerX;
-
-        private void OnPaneResizeHandle_PointerPressed(object sender, PointerRoutedEventArgs e)
+        private async Task HandleFolderOpenError(TaskItem task, string error, string? fullPath)
         {
-            if (sender is UIElement el)
+            if (fullPath == null)
             {
-                el.CapturePointer(e.Pointer);
-                _isResizingPane = true;
-                _originalPaneLength = ActivitySplitView.OpenPaneLength;
-                
-                var pt = e.GetCurrentPoint(this);
-                _originalPointerX = pt.Position.X;
-                
-                if (Application.Current.Resources.TryGetValue("SystemAccentColor", out object? accentColorObj) && accentColorObj is Windows.UI.Color accentColor)
+                await ShowErrorDialog("Lỗi mở thư mục", error);
+                return;
+            }
+
+            var dialog = new ContentDialog
+            {
+                Title = "Thư mục không tồn tại",
+                Content = $"Thư mục của hồ sơ \"{task.Title}\" không tìm thấy tại:\n{fullPath}\n\nNguyên nhân: thư mục có thể đã bị xóa hoặc di chuyển.",
+                PrimaryButtonText = "Tạo lại thư mục",
+                SecondaryButtonText = "Xóa hồ sơ",
+                CloseButtonText = "OK",
+                XamlRoot = this.XamlRoot
+            };
+            var result = await dialog.ShowAsync();
+
+            if (result == ContentDialogResult.Primary)
+            {
+                try
                 {
-                    PaneResizeHandle.Background = new SolidColorBrush(accentColor);
+                    System.IO.Directory.CreateDirectory(fullPath);
+                    System.Diagnostics.Process.Start("explorer.exe", $"\"{fullPath}\"");
                 }
-                else
+                catch (Exception ex)
                 {
-                    PaneResizeHandle.Background = new SolidColorBrush(Microsoft.UI.Colors.DodgerBlue);
+                    await ShowErrorDialog("Lỗi tạo thư mục", $"Không thể tạo thư mục:\n{ex.Message}");
                 }
-                e.Handled = true;
+            }
+            else if (result == ContentDialogResult.Secondary)
+            {
+                await ViewModel.DeleteTaskAsync(task);
+                await InitializeDataAsync();
             }
         }
 
-        private void OnPaneResizeHandle_PointerReleased(object sender, PointerRoutedEventArgs e)
+        private void OnCloseSidebarClick(object sender, RoutedEventArgs e)
         {
-            if (_isResizingPane && sender is UIElement el)
-            {
-                el.ReleasePointerCapture(e.Pointer);
-                _isResizingPane = false;
-                PaneResizeHandle.Background = new SolidColorBrush(Windows.UI.Color.FromArgb(0, 0, 0, 0));
-                e.Handled = true;
-            }
-        }
-
-        private void OnPaneResizeHandle_PointerMoved(object sender, PointerRoutedEventArgs e)
-        {
-            if (_isResizingPane)
-            {
-                var pt = e.GetCurrentPoint(this);
-                double currentX = pt.Position.X;
-                double deltaX = currentX - _originalPointerX;
-                
-                double newLength = _originalPaneLength - deltaX;
-                
-                if (newLength >= 280 && newLength <= 600)
-                {
-                    ActivitySplitView.OpenPaneLength = newLength;
-                }
-                e.Handled = true;
-            }
+            ViewModel.IsActivitySidebarOpen = false;
         }
 
         private async Task AskAndExportWordReportAsync(TaskItem task)
@@ -1406,30 +1433,8 @@ namespace TaskApp_WinUI3.Views
                 return;
             }
 
-            var unnoticed = ViewModel.EmailAssignments.Where(a => !a.IsNoticed).ToList();
-            if (unnoticed.Count == 0)
-            {
-                _ = ViewModel.CheckEmailAssignmentsAsync();
-                return;
-            }
-
-            var flyout = new MenuFlyout
-            {
-                Placement = FlyoutPlacementMode.BottomEdgeAlignedRight
-            };
-
-            foreach (var email in unnoticed)
-            {
-                var item = new MenuFlyoutItem
-                {
-                    Text = $"{email.FromName}: {email.Subject}",
-                    Tag = email
-                };
-                item.Click += OnEmailFlyoutItemClick;
-                flyout.Items.Add(item);
-            }
-
-            flyout.ShowAt(sender as FrameworkElement);
+            ViewModel.IsActivitySidebarOpen = true;
+            RecentActivityFrame.Navigate(typeof(EmailView), ViewModel);
         }
 
         private async Task ShowEwsConfigDialog()
@@ -1646,23 +1651,6 @@ namespace TaskApp_WinUI3.Views
         }
 
         #endregion
-
-        #endregion
     }
 
-    public class DraggableControl : ContentControl
-    {
-        public DraggableControl()
-        {
-            this.ProtectedCursor = Microsoft.UI.Input.InputSystemCursor.Create(Microsoft.UI.Input.InputSystemCursorShape.SizeWestEast);
-            this.Template = (ControlTemplate)Microsoft.UI.Xaml.Markup.XamlReader.Load(
-                @"<ControlTemplate xmlns=""http://schemas.microsoft.com/winfx/2006/xaml/presentation"">
-                    <Border Background=""{TemplateBinding Background}"" 
-                            BorderBrush=""{TemplateBinding BorderBrush}"" 
-                            BorderThickness=""{TemplateBinding BorderThickness}"" 
-                            HorizontalAlignment=""Stretch"" 
-                            VerticalAlignment=""Stretch""/>
-                </ControlTemplate>");
-        }
-    }
 }

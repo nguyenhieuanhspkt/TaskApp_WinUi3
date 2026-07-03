@@ -135,12 +135,14 @@ namespace TaskApp_WinUI3.Views
             }
         }
 
-        private void OnOpenFolderClick(object sender, RoutedEventArgs e)
+        private async void OnOpenFolderClick(object sender, RoutedEventArgs e)
         {
             if (sender is Button btn && btn.Tag is OrphanTaskInfo orphan)
             {
                 string path = orphan.FolderPath;
-                if (!string.IsNullOrEmpty(path) && Directory.Exists(path))
+                if (string.IsNullOrEmpty(path)) return;
+
+                if (Directory.Exists(path))
                 {
                     try
                     {
@@ -149,6 +151,29 @@ namespace TaskApp_WinUI3.Views
                     catch (Exception ex)
                     {
                         Debug.WriteLine($"[OrphanTaskDialog] Không thể mở thư mục: {ex.Message}");
+                    }
+                }
+                else
+                {
+                    var dialog = new ContentDialog
+                    {
+                        Title = "Thư mục không tồn tại",
+                        Content = $"Thư mục không tìm thấy tại:\n{path}",
+                        PrimaryButtonText = "Tạo lại thư mục",
+                        CloseButtonText = "OK",
+                        XamlRoot = this.XamlRoot
+                    };
+                    if (await dialog.ShowAsync() == ContentDialogResult.Primary)
+                    {
+                        try
+                        {
+                            Directory.CreateDirectory(path);
+                            Process.Start(new ProcessStartInfo { FileName = path, UseShellExecute = true });
+                        }
+                        catch (Exception ex)
+                        {
+                            Debug.WriteLine($"[OrphanTaskDialog] Lỗi tạo thư mục: {ex.Message}");
+                        }
                     }
                 }
             }

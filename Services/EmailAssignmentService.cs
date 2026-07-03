@@ -22,6 +22,7 @@ namespace TaskApp_WinUI3.Services
         List<EmailAssignment> GetUnnoticed();
         void MarkNoticed(string messageId);
         void MarkTaskCreated(string messageId, string taskFolder);
+        void MarkDismissed(string messageId);
     }
 
     public class EmailAssignmentService : IEmailAssignmentService
@@ -32,6 +33,17 @@ namespace TaskApp_WinUI3.Services
             Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "TaskApp");
         private static readonly string StateFile = Path.Combine(StateDir, "email_assignments.json");
         internal static readonly string EnvPath = Path.Combine(StateDir, ".env");
+        private static readonly string LogPath = Path.Combine(StateDir, "lan_service.log");
+
+        private static void WriteLog(string message)
+        {
+            try
+            {
+                string line = $"[{DateTime.Now:HH:mm:ss}] [EmailService] {message}{Environment.NewLine}";
+                File.AppendAllText(LogPath, line);
+            }
+            catch { }
+        }
 
         public static bool HasConfig()
         {
@@ -39,6 +51,38 @@ namespace TaskApp_WinUI3.Services
                 return false;
             var env = EnvLoader.Load(EnvPath);
             return env.ContainsKey("EWS_EMAIL") && env.ContainsKey("EWS_PASS") && env.ContainsKey("EWS_URL");
+        }
+
+        public static async System.Threading.Tasks.Task<List<string>> GetSubfoldersAsync(
+            string ewsEmail, string ewsPass, string ewsUrl)
+        {
+            var folders = new List<string>();
+            try
+            {
+                ServicePointManager.ServerCertificateValidationCallback += (_, _, _, _) => true;
+
+                var service = new ExchangeService(ExchangeVersion.Exchange2013_SP1)
+                {
+                    Credentials = new WebCredentials(ewsEmail, ewsPass),
+                    Url = new Uri(ewsUrl),
+                    UseDefaultCredentials = false
+                };
+
+                var folderView = new FolderView(100);
+                var results = await System.Threading.Tasks.Task.Run(() =>
+                    service.FindFolders(WellKnownFolderName.Inbox, folderView));
+
+                foreach (var folder in results.Folders)
+                {
+                    if (!string.IsNullOrWhiteSpace(folder.DisplayName))
+                        folders.Add(folder.DisplayName);
+                }
+            }
+            catch (Exception ex)
+            {
+                WriteLog($"Lỗi GetSubfoldersAsync: {ex.Message}");
+            }
+            return folders;
         }
 
         public static async System.Threading.Tasks.Task<(bool Success, string Message)> TestConnectionAsync(
@@ -59,6 +103,7 @@ namespace TaskApp_WinUI3.Services
                 var results = await System.Threading.Tasks.Task.Run(() =>
                     service.FindItems(WellKnownFolderName.Inbox, view));
 
+                WriteLog($"TestConnection: Inbox có {results.TotalCount} email (không filter)");
                 return (true, $"✅ Kết nối thành công! Hộp thư đến có {results.TotalCount} email.");
             }
             catch (Exception ex)
@@ -84,24 +129,29 @@ namespace TaskApp_WinUI3.Services
                 var env = EnvLoader.Load(EnvPath);
                 if (!env.ContainsKey("EWS_EMAIL") || !env.ContainsKey("EWS_PASS") || !env.ContainsKey("EWS_URL"))
                 {
-                    System.Diagnostics.Debug.WriteLine("[EmailService] Thiếu cấu hình EWS trong .env");
+                    WriteLog("Thiếu cấu hình EWS trong .env → return 0");
                     return new List<EmailAssignment>();
                 }
 
                 string ewsEmail = env["EWS_EMAIL"];
                 string ewsPass = env["EWS_PASS"];
                 string ewsUrl = env["EWS_URL"];
+                string ewsFolder = env.TryGetValue("EWS_FOLDER", out var f) ? f : "";
                 string[] managerEmails = env.TryGetValue("EWS_MANAGER_EMAILS", out var managers)
                     ? managers.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
                     : Array.Empty<string>();
 
                 if (managerEmails.Length == 0)
                 {
-                    System.Diagnostics.Debug.WriteLine("[EmailService] Không có EWS_MANAGER_EMAILS trong .env");
+                    WriteLog("EWS_MANAGER_EMAILS rỗng trong .env → return 0");
                     return new List<EmailAssignment>();
                 }
 
-                var emails = await FetchEmailsAsync(ewsEmail, ewsPass, ewsUrl, managerEmails);
+                WriteLog($"Manager emails: [{string.Join(", ", managerEmails)}] | folder='{(string.IsNullOrEmpty(ewsFolder) ? "Inbox" : ewsFolder)}'");
+
+                var emails = await FetchEmailsAsync(ewsEmail, ewsPass, ewsUrl, managerEmails, ewsFolder);
+                WriteLog($"FetchEmailsAsync trả về {emails.Count} email");
+
                 var detected = ParseAssignments(emails, currentUserName, currentUserDisplayName, existingTasks);
 
                 MergeAndSave(detected);
@@ -109,7 +159,7 @@ namespace TaskApp_WinUI3.Services
             }
             catch (Exception ex)
             {
-                System.Diagnostics.Debug.WriteLine($"[EmailService] LỖI: {ex.Message}");
+                WriteLog($"LỖI: {ex.Message}");
                 return new List<EmailAssignment>();
             }
         }
@@ -118,7 +168,7 @@ namespace TaskApp_WinUI3.Services
         {
             lock (_lock)
             {
-                return _assignments.Where(a => !a.IsNoticed).ToList();
+                return _assignments.Where(a => !a.IsNoticed && !a.IsDismissed).ToList();
             }
         }
 
@@ -150,10 +200,23 @@ namespace TaskApp_WinUI3.Services
             }
         }
 
+        public void MarkDismissed(string messageId)
+        {
+            lock (_lock)
+            {
+                var match = _assignments.FirstOrDefault(a => a.MessageId == messageId);
+                if (match != null)
+                {
+                    match.IsDismissed = true;
+                    SaveState();
+                }
+            }
+        }
+
         // ─── EWS Fetch ─────────────────────────────────────────────
 
         private async System.Threading.Tasks.Task<List<EmailMessage>> FetchEmailsAsync(
-            string ewsEmail, string ewsPass, string ewsUrl, string[] managerEmails)
+            string ewsEmail, string ewsPass, string ewsUrl, string[] managerEmails, string folderName = "")
         {
             ServicePointManager.ServerCertificateValidationCallback += (_, _, _, _) => true;
 
@@ -164,6 +227,29 @@ namespace TaskApp_WinUI3.Services
                 UseDefaultCredentials = false
             };
 
+            // Xác định folder root (Inbox hoặc subfolder)
+            FolderId rootFolderId = WellKnownFolderName.Inbox;
+            if (!string.IsNullOrWhiteSpace(folderName))
+            {
+                try
+                {
+                    var folderView = new FolderView(1);
+                    var subFolders = await System.Threading.Tasks.Task.Run(() =>
+                        service.FindFolders(WellKnownFolderName.Inbox,
+                            new SearchFilter.IsEqualTo(FolderSchema.DisplayName, folderName),
+                            folderView));
+                    var found = subFolders.Folders.FirstOrDefault();
+                    if (found != null)
+                        rootFolderId = found.Id;
+                    else
+                        WriteLog($"Không tìm thấy subfolder '{folderName}' trong Inbox, fallback về Inbox");
+                }
+                catch (Exception ex)
+                {
+                    WriteLog($"Lỗi tìm subfolder '{folderName}': {ex.Message}, fallback về Inbox");
+                }
+            }
+
             var searchFilter = new SearchFilter.SearchFilterCollection();
             foreach (var mgr in managerEmails)
             {
@@ -172,13 +258,16 @@ namespace TaskApp_WinUI3.Services
             }
             searchFilter.Add(
                 new SearchFilter.IsGreaterThanOrEqualTo(
-                    ItemSchema.DateTimeReceived, DateTime.Now.AddDays(-7)));
+                    ItemSchema.DateTimeReceived, DateTime.Now.AddDays(-5)));
 
             var view = new ItemView(30) { Offset = 0 };
             view.OrderBy.Add(ItemSchema.DateTimeReceived, SortDirection.Descending);
 
             var results = await System.Threading.Tasks.Task.Run(() =>
-                service.FindItems(WellKnownFolderName.Inbox, searchFilter, view));
+                service.FindItems(rootFolderId, searchFilter, view));
+
+            string folderLabel = string.IsNullOrWhiteSpace(folderName) ? "Inbox" : folderName;
+            WriteLog($"EWS search: folder={folderLabel} | manager filters={managerEmails.Length} | returned={results.Items.Count} items, TotalCount={results.TotalCount}");
 
             var messages = new List<EmailMessage>();
             foreach (Item item in results.Items)
@@ -191,7 +280,8 @@ namespace TaskApp_WinUI3.Services
                         ItemSchema.Body,
                         ItemSchema.DateTimeReceived,
                         EmailMessageSchema.From,
-                        EmailMessageSchema.InternetMessageId));
+                        EmailMessageSchema.InternetMessageId,
+                        ItemSchema.Attachments));
                     messages.Add(msg);
                 }
             }
@@ -200,6 +290,30 @@ namespace TaskApp_WinUI3.Services
 
         // ─── Parse & Detect ────────────────────────────────────────
 
+        private static string StripHtml(string html)
+        {
+            if (string.IsNullOrEmpty(html)) return "";
+            var text = Regex.Replace(html, @"<style[^>]*>.*?</style>", "", RegexOptions.Singleline | RegexOptions.IgnoreCase);
+            text = Regex.Replace(text, @"<[^>]+>", " ");
+            text = Regex.Replace(text, @"\s+", " ");
+            text = WebUtility.HtmlDecode(text);
+            return text.Trim();
+        }
+
+        private static bool IsAlreadyHasTask(string emailSubject, List<string> taskTitles)
+        {
+            string clean = Regex.Replace(emailSubject, @"^(Re|FW|Fwd)\s*:\s*", "", RegexOptions.IgnoreCase).Trim();
+            if (string.IsNullOrEmpty(clean)) return false;
+
+            foreach (var title in taskTitles)
+            {
+                if (string.IsNullOrEmpty(title)) continue;
+                if (title.Contains(clean, StringComparison.OrdinalIgnoreCase)) return true;
+                if (clean.Contains(title, StringComparison.OrdinalIgnoreCase)) return true;
+            }
+            return false;
+        }
+
         private List<EmailAssignment> ParseAssignments(
             List<EmailMessage> emails,
             string currentUserName,
@@ -207,8 +321,6 @@ namespace TaskApp_WinUI3.Services
             List<TaskItem> existingTasks)
         {
             var result = new List<EmailAssignment>();
-            var existingSubjects = new HashSet<string>(
-                existingTasks.Select(t => t.Title ?? ""), StringComparer.OrdinalIgnoreCase);
 
             string[] userNamesToFind;
             if (!string.IsNullOrEmpty(currentUserDisplayName) &&
@@ -225,10 +337,17 @@ namespace TaskApp_WinUI3.Services
             if (!string.IsNullOrEmpty(privateName))
                 userNamesToFind = userNamesToFind.Append(privateName).ToArray();
 
+            // Cross-reference titles
+            List<string> taskTitles = existingTasks?
+                .Select(t => t.Title?.Trim() ?? "")
+                .Where(t => !string.IsNullOrEmpty(t))
+                .ToList() ?? new();
+
             foreach (var msg in emails)
             {
                 string subject = msg.Subject ?? "";
-                string body = msg.Body?.Text ?? "";
+                string rawBody = msg.Body?.Text ?? "";
+                string body = StripHtml(rawBody);
                 string fromName = msg.From?.Name ?? "";
                 string fromEmail = msg.From?.Address ?? "";
                 string messageId = msg.InternetMessageId ?? Guid.NewGuid().ToString();
@@ -238,15 +357,30 @@ namespace TaskApp_WinUI3.Services
                     !string.IsNullOrEmpty(n) &&
                     combined.Contains(n, StringComparison.OrdinalIgnoreCase));
 
+                string folderHint = ExtractFolderHint(subject);
+
+                string names = string.Join(", ", userNamesToFind.Where(n => !string.IsNullOrEmpty(n)));
+                WriteLog($"Email: from={fromEmail} | subject='{Truncate(subject, 80)}' | names=[{names}] | nameMatch={nameMatch} | folderHint='{folderHint}'");
+
                 if (!nameMatch)
                     continue;
 
-                string folderHint = ExtractFolderHint(subject);
+                bool alreadyHasTask = IsAlreadyHasTask(subject, taskTitles);
+                if (alreadyHasTask)
+                    WriteLog($"Auto-dismiss (trùng task): '{Truncate(subject, 60)}'");
 
-                bool isDuplicate = IsDuplicate(subject, folderHint, existingSubjects, existingTasks);
-
-                if (isDuplicate)
-                    continue;
+                string[] attachmentNames;
+                if (msg.Attachments != null && msg.Attachments.Count > 0)
+                {
+                    attachmentNames = msg.Attachments
+                        .Select(a => a.Name ?? "")
+                        .Where(n => !string.IsNullOrEmpty(n))
+                        .ToArray();
+                }
+                else
+                {
+                    attachmentNames = Array.Empty<string>();
+                }
 
                 result.Add(new EmailAssignment
                 {
@@ -258,6 +392,9 @@ namespace TaskApp_WinUI3.Services
                     BodyPreview = Truncate(body, 300),
                     IsNoticed = false,
                     IsTaskCreated = false,
+                    IsDismissed = alreadyHasTask,
+                    HasAttachments = attachmentNames.Length > 0,
+                    AttachmentNames = attachmentNames.ToList(),
                     TaskFolder = string.IsNullOrEmpty(folderHint) ? null : folderHint
                 });
             }
@@ -281,28 +418,6 @@ namespace TaskApp_WinUI3.Services
             return "";
         }
 
-        private static bool IsDuplicate(
-            string subject,
-            string folderHint,
-            HashSet<string> existingSubjects,
-            List<TaskItem> existingTasks)
-        {
-            if (!string.IsNullOrEmpty(folderHint) &&
-                existingTasks.Any(t =>
-                    string.Equals(t.Folder, folderHint, StringComparison.OrdinalIgnoreCase)))
-                return true;
-
-            foreach (var es in existingSubjects)
-            {
-                if (!string.IsNullOrEmpty(es) && !string.IsNullOrEmpty(subject) &&
-                    (es.Contains(subject, StringComparison.OrdinalIgnoreCase) ||
-                     subject.Contains(es, StringComparison.OrdinalIgnoreCase)))
-                    return true;
-            }
-
-            return false;
-        }
-
         // ─── State persistence ─────────────────────────────────────
 
         private void LoadState()
@@ -324,7 +439,7 @@ namespace TaskApp_WinUI3.Services
             }
             catch (Exception ex)
             {
-                System.Diagnostics.Debug.WriteLine($"[EmailService] Lỗi load state: {ex.Message}");
+                WriteLog($"Lỗi load state: {ex.Message}");
             }
         }
 
@@ -344,7 +459,7 @@ namespace TaskApp_WinUI3.Services
             }
             catch (Exception ex)
             {
-                System.Diagnostics.Debug.WriteLine($"[EmailService] Lỗi save state: {ex.Message}");
+                WriteLog($"Lỗi save state: {ex.Message}");
             }
         }
 
@@ -362,6 +477,57 @@ namespace TaskApp_WinUI3.Services
                     }
                 }
                 SaveState();
+            }
+        }
+
+        // ─── Attachments ───────────────────────────────────────────
+
+        public static async System.Threading.Tasks.Task SaveAttachmentsAsync(string messageId, string destFolder)
+        {
+            try
+            {
+                var env = EnvLoader.Load(EnvPath);
+                if (!env.ContainsKey("EWS_EMAIL") || !env.ContainsKey("EWS_PASS") || !env.ContainsKey("EWS_URL"))
+                    return;
+
+                ServicePointManager.ServerCertificateValidationCallback += (_, _, _, _) => true;
+
+                var service = new ExchangeService(ExchangeVersion.Exchange2013_SP1)
+                {
+                    Credentials = new WebCredentials(env["EWS_EMAIL"], env["EWS_PASS"]),
+                    Url = new Uri(env["EWS_URL"]),
+                    UseDefaultCredentials = false
+                };
+
+                var view = new ItemView(10);
+                var searchFilter = new SearchFilter.IsEqualTo(EmailMessageSchema.InternetMessageId, messageId);
+                var results = await System.Threading.Tasks.Task.Run(() =>
+                    service.FindItems(WellKnownFolderName.Inbox, searchFilter, view));
+
+                if (results.Items.Count == 0) return;
+
+                var msg = results.Items[0] as EmailMessage;
+                if (msg == null) return;
+
+                msg.Load(new PropertySet(BasePropertySet.IdOnly, ItemSchema.Attachments));
+                if (msg.Attachments?.Count == 0) return;
+
+                if (!Directory.Exists(destFolder))
+                    Directory.CreateDirectory(destFolder);
+
+                foreach (var attachment in msg.Attachments)
+                {
+                    if (attachment is FileAttachment fileAttachment)
+                    {
+                        await System.Threading.Tasks.Task.Run(() =>
+                            fileAttachment.Load(Path.Combine(destFolder, fileAttachment.Name)));
+                        WriteLog($"Đã lưu attachment: {fileAttachment.Name}");
+                    }
+                }
+            }
+            catch (Exception ex)
+            {
+                WriteLog($"Lỗi SaveAttachmentsAsync: {ex.Message}");
             }
         }
 

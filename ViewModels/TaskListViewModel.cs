@@ -256,7 +256,7 @@ namespace TaskApp_WinUI3.ViewModels
 
         private void RefreshEmailBadge()
         {
-            EmailBadgeCount = EmailAssignments.Count(a => !a.IsNoticed);
+            EmailBadgeCount = EmailAssignments.Count(a => !a.IsNoticed && !a.IsDismissed);
         }
 
         public void MarkEmailNoticed(EmailAssignment assignment)
@@ -265,6 +265,14 @@ namespace TaskApp_WinUI3.ViewModels
             _emailService.MarkNoticed(assignment.MessageId);
             assignment.IsNoticed = true;
             RefreshEmailBadge();
+        }
+
+        public void DismissEmailAssignment(EmailAssignment assignment)
+        {
+            if (assignment == null) return;
+            _emailService.MarkDismissed(assignment.MessageId);
+            assignment.IsDismissed = true;
+            _dispatcherQueue?.TryEnqueue(() => RefreshEmailBadge());
         }
 
         public void MarkTaskCreatedFromEmail(EmailAssignment assignment, string taskFolder)
@@ -466,9 +474,9 @@ namespace TaskApp_WinUI3.ViewModels
         public void NextPage() => GoToPage(CurrentPage + 1);
         public void PrevPage() => GoToPage(CurrentPage - 1);
 
-        public void OpenOneDriveFolder(TaskItem task)
+        public (string? Error, string? FullPath) OpenOneDriveFolder(TaskItem task)
         {
-            FolderService.OpenOneDriveFolder(task);
+            return FolderService.OpenOneDriveFolder(task);
         }
 
         public void UpdateTaskPaths(Dictionary<string, string> folderMappings)

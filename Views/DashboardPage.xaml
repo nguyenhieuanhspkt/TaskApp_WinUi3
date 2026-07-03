@@ -26,14 +26,6 @@
                             <TextBlock Text="Xuất báo cáo tuần" FontSize="12"/>
                         </StackPanel>
                     </Button>
-                    <Button x:Name="OrphanButton" CornerRadius="8" Height="36"
-                            Visibility="Collapsed" Click="OnOrphanButtonClick"
-                            Background="#EF4444" Foreground="White">
-                        <StackPanel Orientation="Horizontal" Spacing="6">
-                            <FontIcon Glyph="&#xE783;" FontSize="11"/>
-                            <TextBlock x:Name="OrphanButtonText" Text="Hồ sơ lỗi" FontSize="12"/>
-                        </StackPanel>
-                    </Button>
                 </StackPanel>
             </Grid>
 
@@ -121,16 +113,12 @@
 
             <!-- Summary Card -->
             <Border CornerRadius="12" Background="{ThemeResource CardBackgroundFillColorDefaultBrush}" Padding="16">
-                <Grid ColumnDefinitions="*,Auto">
-                    <StackPanel Grid.Column="0" Spacing="8">
-                        <TextBlock Text="Tổng quan" FontSize="16" FontWeight="SemiBold"/>
-                        <TextBlock x:Name="TotalCountText" Text="" FontSize="14"/>
-                        <TextBlock x:Name="AdminStatusText" Text="" FontSize="14"/>
-                        <TextBlock x:Name="UserStatusText" Text="" FontSize="14"/>
-                    </StackPanel>
-                    <Button Grid.Column="1" x:Name="ElevateButton" Content="Nâng quyền Admin" 
-                            CornerRadius="8" Padding="12,6" VerticalAlignment="Bottom" Click="OnElevateAdminClick"/>
-                </Grid>
+                <StackPanel Spacing="8">
+                    <TextBlock Text="Tổng quan" FontSize="16" FontWeight="SemiBold"/>
+                    <TextBlock x:Name="TotalCountText" Text="" FontSize="14"/>
+                    <TextBlock x:Name="AdminStatusText" Text="" FontSize="14"/>
+                    <TextBlock x:Name="UserStatusText" Text="" FontSize="14"/>
+                </StackPanel>
             </Border>
         </StackPanel>
     </ScrollViewer>

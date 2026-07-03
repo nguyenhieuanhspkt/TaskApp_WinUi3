@@ -578,7 +578,7 @@ def api_activities():
                         "actionDescription": f'đã cập nhật "{fname}"',
                         "timestamp": datetime.fromtimestamp(mtime).isoformat(),
                         "folderName": folder,
-                        "relativePath": os.path.join(f"Năm {year}", folder, fname).replace("\\", "/"),
+                        "relativePath": os.path.join(f"Năm {year}", folder).replace("\\", "/"),
                         "fileName": fname
                     })
             except OSError as e:
@@ -785,9 +785,6 @@ if __name__ == "__main__":
     debug_print(f"[transfer_server] CWD={os.getcwd()}")
     debug_print(f"[transfer_server] Python={sys.version}")
     _log.info(f"=== STARTUP === port={port} year={year} root={root!r}")
-    
-    api_port_str = os.environ.get("API_PORT", "")
-    api_port = int(api_port_str) if api_port_str.isdigit() else None
     
     # NOTE: C# side uses SetJobKillOnClose (Job Object) for process lifecycle.
     # start_parent_monitor() is REMOVED because os.getppid() returns PyInstaller

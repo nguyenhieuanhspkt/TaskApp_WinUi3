@@ -91,8 +91,8 @@
 
                                         <StackPanel Spacing="6">
                                             <TextBlock Text="API Port" FontSize="12" Foreground="{ThemeResource TextFillColorSecondaryBrush}"/>
-                                            <TextBox x:Name="ApiPortTextBox" PlaceholderText="9877"
-                                                     ToolTipService.ToolTip="Cổng API của Flask server. Mặc định: 9877"/>
+                                            <TextBox x:Name="ApiPortTextBox" PlaceholderText="9876"
+                                                     ToolTipService.ToolTip="Cổng server. Mặc định: 9876 (API + Transfer chung 1 cổng)"/>
                                         </StackPanel>
 
                                         <StackPanel Spacing="6" Visibility="Collapsed">
@@ -211,6 +211,29 @@
                                     <ProgressRing x:Name="EwsTestRing" Width="20" Height="20" IsActive="False" Visibility="Collapsed"/>
                                 </StackPanel>
                                 <TextBlock x:Name="EwsStatusText" FontSize="12" Visibility="Collapsed" TextWrapping="Wrap"/>
+                                <ComboBox x:Name="EwsFolderCombo" Header="Thư mục EWS"
+                                          Visibility="Collapsed" HorizontalAlignment="Stretch"
+                                          SelectedIndex="0" MinWidth="200">
+                                    <ComboBoxItem Content="📥 Inbox (Hộp thư đến)" IsSelected="True"/>
+                                </ComboBox>
+                            </StackPanel>
+                        </Border>
+
+                        <!-- Quản trị & Hồ sơ lỗi -->
+                        <Border Background="{ThemeResource CardBackgroundFillColorDefaultBrush}"
+                                BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
+                                BorderThickness="1" CornerRadius="8" Padding="20">
+                            <StackPanel Spacing="12">
+                                <TextBlock Text="Quyền Admin &amp; Hồ sơ lỗi" FontSize="16" FontWeight="SemiBold"/>
+                                <TextBlock x:Name="AdminStatusText" FontSize="14"/>
+                                <StackPanel Orientation="Horizontal" Spacing="8">
+                                    <Button x:Name="ElevateButton" Content="Nâng quyền Admin"
+                                            Click="OnElevateAdminClick"
+                                            Visibility="Collapsed" CornerRadius="8" Padding="12,6"/>
+                                    <Button x:Name="OrphanScanButton" Content="Kiểm tra hồ sơ lỗi"
+                                            Click="OnOrphanScanClick"
+                                            CornerRadius="8" Padding="12,6" IsEnabled="False"/>
+                                </StackPanel>
                             </StackPanel>
                         </Border>
                     </StackPanel>

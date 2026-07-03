@@ -22,6 +22,7 @@
             <Grid.ColumnDefinitions>
                 <ColumnDefinition Width="*"/>
                 <ColumnDefinition Width="Auto"/>
+                <ColumnDefinition Width="Auto"/>
             </Grid.ColumnDefinitions>
             <StackPanel Spacing="2" VerticalAlignment="Center">
                 <TextBlock Text="Hoạt động gần đây" FontSize="22" FontWeight="SemiBold"
@@ -31,8 +32,13 @@
             </StackPanel>
             <Button Grid.Column="1" Command="{x:Bind ViewModel.RefreshCommand}"
                     Background="Transparent" BorderThickness="0" Padding="8,4"
-                    VerticalAlignment="Center">
+                    VerticalAlignment="Center" ToolTipService.ToolTip="Làm mới">
                 <FontIcon Glyph="&#xE72C;" FontSize="14"/>
+            </Button>
+            <Button Grid.Column="2" Click="OnSwitchToEmailClick"
+                    Background="Transparent" BorderThickness="0" Padding="8,4"
+                    VerticalAlignment="Center" ToolTipService.ToolTip="Xem email giao việc">
+                <FontIcon Glyph="&#xE715;" FontSize="14"/>
             </Button>
         </Grid>
 
@@ -92,46 +98,49 @@
                             <ItemsRepeater ItemsSource="{x:Bind Mode=OneWay}">
                                 <ItemsRepeater.ItemTemplate>
                                     <DataTemplate x:DataType="models:ActivityModel">
-                                        <Border Padding="8,4,8,4" Margin="36,0,0,0" Tapped="OnActivityItemTapped">
-                                            <Grid ColumnSpacing="8">
-                                                <Grid.ColumnDefinitions>
-                                                    <ColumnDefinition Width="Auto"/>
-                                                    <ColumnDefinition Width="*"/>
-                                                    <ColumnDefinition Width="Auto"/>
-                                                    <ColumnDefinition Width="Auto"/>
-                                                </Grid.ColumnDefinitions>
+                                        <Grid Padding="8,4,8,4" Margin="36,0,0,0" Background="Transparent">
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="Auto"/>
+                                                <ColumnDefinition Width="*"/>
+                                                <ColumnDefinition Width="Auto"/>
+                                                <ColumnDefinition Width="Auto"/>
+                                            </Grid.ColumnDefinitions>
 
-                                                <!-- File type icon -->
-                                                <Image Grid.Column="0" Source="{x:Bind FileIcon}"
-                                                       Width="14" Height="14"
-                                                       VerticalAlignment="Top" Margin="0,4,0,0"/>
+                                            <!-- Vùng tap (icon + text) mở folder -->
+                                            <Border Grid.Column="0" Grid.ColumnSpan="2" Background="Transparent"
+                                                    Tapped="OnActivityItemTapped" Tag="{x:Bind}"/>
 
-                                                <!-- Folder name (bold) + action description -->
-                                                <StackPanel Grid.Column="1" Spacing="1">
-                                                    <TextBlock Text="{x:Bind FolderName}" FontWeight="SemiBold"
-                                                               FontSize="13" TextTrimming="CharacterEllipsis"
-                                                               Foreground="{ThemeResource TextFillColorPrimaryBrush}"/>
-                                                    <TextBlock Text="{x:Bind ActionDescription}" FontSize="11"
-                                                               TextTrimming="CharacterEllipsis"
-                                                               Foreground="{ThemeResource TextFillColorSecondaryBrush}"/>
-                                                </StackPanel>
+                                            <!-- File type icon -->
+                                            <Image Grid.Column="0" Source="{x:Bind FileIcon}" IsHitTestVisible="False"
+                                                   Width="14" Height="14"
+                                                   VerticalAlignment="Top" Margin="0,4,0,0"/>
 
-                                                <!-- Open folder button -->
-                                                <Button Grid.Column="2" Background="Transparent"
-                                                        BorderThickness="0" Padding="4"
-                                                        VerticalAlignment="Center"
-                                                        Click="OnOpenFolderClick"
-                                                        ToolTipService.ToolTip="Mở thư mục">
-                                                    <FontIcon Glyph="&#xE8B7;" FontSize="14"
-                                                              Foreground="{ThemeResource TextFillColorTertiaryBrush}"/>
-                                                </Button>
+                                            <!-- Folder name + action description -->
+                                            <StackPanel Grid.Column="1" Spacing="1" IsHitTestVisible="False" Margin="8,0,0,0">
+                                                <TextBlock Text="{x:Bind FolderName}" FontWeight="SemiBold"
+                                                           FontSize="13" TextTrimming="CharacterEllipsis"
+                                                           Foreground="{ThemeResource TextFillColorPrimaryBrush}"/>
+                                                <TextBlock Text="{x:Bind ActionDescription}" FontSize="11"
+                                                           TextTrimming="CharacterEllipsis"
+                                                           Foreground="{ThemeResource TextFillColorSecondaryBrush}"/>
+                                            </StackPanel>
 
-                                                <!-- Time -->
-                                                <TextBlock Grid.Column="3" Text="{x:Bind TimeAgo}" FontSize="11"
-                                                           Foreground="{ThemeResource TextFillColorTertiaryBrush}"
-                                                           VerticalAlignment="Center"/>
-                                            </Grid>
-                                        </Border>
+                                            <!-- Open folder button -->
+                                            <Button Grid.Column="2" Background="Transparent"
+                                                    BorderThickness="0" Padding="6"
+                                                    VerticalAlignment="Center"
+                                                    Click="OnOpenFolderClick"
+                                                    Tag="{x:Bind}"
+                                                    ToolTipService.ToolTip="Mở thư mục">
+                                                <FontIcon Glyph="&#xE8B7;" FontSize="14"
+                                                          Foreground="{ThemeResource TextFillColorTertiaryBrush}"/>
+                                            </Button>
+
+                                            <!-- Time -->
+                                            <TextBlock Grid.Column="3" Text="{x:Bind TimeAgo}" FontSize="11"
+                                                       Foreground="{ThemeResource TextFillColorTertiaryBrush}"
+                                                       VerticalAlignment="Center" Margin="8,0,0,0"/>
+                                        </Grid>
                                     </DataTemplate>
                                 </ItemsRepeater.ItemTemplate>
                             </ItemsRepeater>

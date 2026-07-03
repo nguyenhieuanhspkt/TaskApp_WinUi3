@@ -2,39 +2,29 @@
 ; SEE THE DOCUMENTATION FOR DETAILS ON CREATING INNO SETUP SCRIPT FILES!
 ; Non-commercial use only
 
-; --- SỬA TÊN HIỂN THỊ CỦA APP (Không nên để đuôi .iss ở tên app) ---
-#define MyAppName "TaskApp" 
+#define MyAppName "TaskApp"
 #define MyAppVersion "1.0"
 #define MyAppPublisher "ToThamDinh-VT4"
 #define MyAppURL "https://www.ToThamDinh-VT4.com/"
 #define MyAppExeName "TaskApp_WinUI3.exe"
 
+#include <idp.iss>
+
 [Setup]
-; NOTE: The value of AppId uniquely identifies this application. Do not use the same AppId value in installers for other applications.
-; (To generate a new GUID, click Tools | Generate GUID inside the IDE.)
 AppId={{13F79E40-2370-4695-9ACB-D17D6C1313E5}
 AppName={#MyAppName}
 AppVersion={#MyAppVersion}
-;AppVerName={#MyAppName} {#MyAppVersion}
 AppPublisher={#MyAppPublisher}
 AppPublisherURL={#MyAppURL}
 AppSupportURL={#MyAppURL}
 AppUpdatesURL={#MyAppURL}
 DefaultDirName={autopf}\{#MyAppName}
 UninstallDisplayIcon={app}\{#MyAppExeName}
-; "ArchitecturesAllowed=x64compatible" specifies that Setup cannot run
-; on anything but x64 and Windows 11 on Arm.
 ArchitecturesAllowed=x64compatible
-; "ArchitecturesInstallIn64BitMode=x64compatible" requests that the
-; install be done in "64-bit mode" on x64 or Windows 11 on Arm,
-; meaning it should use the native 64-bit Program Files directory and
-; the 64-bit view of the registry.
 ArchitecturesInstallIn64BitMode=x64compatible
 DisableProgramGroupPage=yes
-; Uncomment the following line to run in non administrative install mode (install for current user only).
-;PrivilegesRequired=lowest
 OutputDir=C:\Users\Admin\Desktop
-OutputBaseFilename=TaskApp_Setup_v2 
+OutputBaseFilename=TaskApp_Setup_v2
 SetupIconFile=D:\TaskApp_kiet\TaskApp_WinUi3\Publish\logo.ico
 Compression=lzma
 SolidCompression=yes
@@ -47,7 +37,6 @@ Name: "english"; MessagesFile: "compiler:Default.isl"
 Name: "desktopicon"; Description: "{cm:CreateDesktopIcon}"; GroupDescription: "{cm:AdditionalIcons}"; Flags: unchecked
 
 [Files]
-; --- SỬA THỨ TỰ VÀ LOẠI TRỪ TRÙNG LẶP CHO WINUI 3 ---
 Source: "D:\TaskApp_kiet\TaskApp_WinUi3\Publish\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
 
 [Icons]
@@ -55,4 +44,51 @@ Name: "{autoprograms}\{#MyAppName}"; Filename: "{app}\{#MyAppExeName}"
 Name: "{autodesktop}\{#MyAppName}"; Filename: "{app}\{#MyAppExeName}"; Tasks: desktopicon
 
 [Run]
+; --- CHẠY THÀNH PHẦN PHỤ THUỘC ĐÃ TẢI VỀ TRƯỚC KHI KHỞI CHẠY APP ---
+Filename: "{tmp}\windowsappruntimeinstall-x64.exe"; Parameters: "--quiet"; Flags: runhidden; Check: NeedsWindowsAppRuntime
+Filename: "{tmp}\vc_redist.x64.exe"; Parameters: "/quiet /norestart"; Flags: runhidden; Check: NeedsVCRedist
 Filename: "{app}\{#MyAppExeName}"; Description: "{cm:LaunchProgram,{#StringChange(MyAppName, '&', '&&')}}"; Flags: nowait postinstall skipifsilent
+
+[Code]
+var
+  DownloadWinAppRuntime: Boolean;
+  DownloadVCRedist: Boolean;
+
+// 1. Kiểm tra Windows App SDK 1.4+
+function NeedsWindowsAppRuntime: Boolean;
+begin
+  Result := not (RegKeyExists(HKLM, 'SOFTWARE\Microsoft\WindowsAppSDK\1.4') or 
+                 RegKeyExists(HKCU, 'SOFTWARE\Microsoft\WindowsAppSDK\1.4'));
+end;
+
+// 2. Kiểm tra Visual C++ 2015-2022 Redistributable (x64)
+function NeedsVCRedist: Boolean;
+var
+  Version: String;
+begin
+  // Kiểm tra key Registry phổ biến của VC++ 2015-2022 x64
+  if RegQueryStringValue(HKLM, 'SOFTWARE\Microsoft\VisualStudio\14.0\VC\Runtimes\x64', 'Version', Version) then
+    Result := False
+  else
+    Result := True;
+end;
+
+function InitializeSetup: Boolean;
+begin
+  DownloadWinAppRuntime := NeedsWindowsAppRuntime;
+  DownloadVCRedist := NeedsVCRedist;
+
+  // Cấu hình tiến trình tải xuống tự động nếu thiếu linh kiện
+  if DownloadWinAppRuntime or DownloadVCRedist then
+  begin
+    idpDownloadInterface.Show;
+    
+    if DownloadWinAppRuntime then
+      idpAddFile('https://aka.ms/windowsappsdk/1.4/1.4.240802/windowsappruntimeinstall-x64.exe', ExpandConstant('{tmp}\windowsappruntimeinstall-x64.exe'));
+      
+    if DownloadVCRedist then
+      idpAddFile('https://aka.ms/vs/17/release/vc_redist.x64.exe', ExpandConstant('{tmp}\vc_redist.x64.exe'));
+  end;
+  
+  Result := True;
+end;

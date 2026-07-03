@@ -40,9 +40,6 @@ namespace TaskApp_WinUI3.Views
     {
         private TaskListViewModel? _viewModel;
         private bool _isFilterByWeek = false; // Mặc định lọc theo tháng
-        private List<OrphanTaskInfo> _orphans = new();
-        private TaskHealthService _healthService = new();
-
         public DashboardPage()
         {
             InitializeComponent();
@@ -173,7 +170,6 @@ namespace TaskApp_WinUI3.Views
             TotalCountText.Text = $"Tổng số hồ sơ: {tasks.Count}";
             AdminStatusText.Text = $"Admin: {(_viewModel.IsAdmin ? "Có" : "Không")}";
             UserStatusText.Text = $"Người dùng: {(_viewModel.TaskService?.CurrentUser ?? "")}";
-            ElevateButton.Visibility = _viewModel.IsAdmin ? Visibility.Collapsed : Visibility.Visible;
 
             // Calculate date ranges
             DateTime today = DateTime.Today;
@@ -307,19 +303,6 @@ namespace TaskApp_WinUI3.Views
             }
 
             PerformanceListView.ItemsSource = perfItems.OrderByDescending(p => p.DoneCount).ToList();
-
-            // Scan orphans
-            _orphans = _healthService.FindOrphans(tasks, _viewModel.IsAdmin);
-            int missingCount = _orphans.Count(o => o.IssueType == "missing_folder" || o.IssueType == "orphan_folder");
-            if (missingCount > 0 && _viewModel.IsAdmin)
-            {
-                OrphanButton.Visibility = Visibility.Visible;
-                OrphanButtonText.Text = $"Hồ sơ lỗi ({missingCount})";
-            }
-            else
-            {
-                OrphanButton.Visibility = Visibility.Collapsed;
-            }
         }
 
         private class UserPerformanceData
@@ -331,97 +314,6 @@ namespace TaskApp_WinUI3.Views
             public double ExtDaysSum { get; set; }
             public int SentCountSum { get; set; }
             public int DoneWithReportCount { get; set; }
-        }
-
-        private async void OnOrphanButtonClick(object sender, RoutedEventArgs e)
-        {
-            if (_viewModel == null) return;
-
-            var dialog = new OrphanTaskDialog(
-                _orphans,
-                onRecycle: orphan => OpenRecycleBin(orphan),
-                onRecreate: orphan => RecreateFolder(orphan),
-                onDelete: async orphan => await DeleteOrphanTask(orphan),
-                onRecreateTask: async orphan => await RecreateOrphanTask(orphan)
-            );
-            dialog.XamlRoot = this.XamlRoot;
-            await dialog.ShowAsync();
-            RefreshData();
-        }
-
-        private void OpenRecycleBin(OrphanTaskInfo orphan)
-        {
-            string url = orphan.RecycleBinUrl;
-            if (string.IsNullOrEmpty(url))
-            {
-                url = ConfigLoader.SharedFolderUrl;
-                if (string.IsNullOrEmpty(url)) return;
-                var uri = new Uri(url);
-                string baseHost = $"{uri.Scheme}://{uri.Host}";
-                string sitePath = uri.AbsolutePath;
-                int idx = sitePath.IndexOf("/Shared Documents", StringComparison.OrdinalIgnoreCase);
-                if (idx >= 0)
-                    sitePath = sitePath[..idx];
-                else
-                {
-                    int docsIdx = sitePath.IndexOf("/Documents", StringComparison.OrdinalIgnoreCase);
-                    if (docsIdx >= 0)
-                        sitePath = sitePath[..docsIdx];
-                }
-                url = $"{baseHost}{sitePath}/_layouts/15/recyclebin.aspx";
-            }
-            Process.Start(new ProcessStartInfo { FileName = url, UseShellExecute = true });
-        }
-
-        private void RecreateFolder(OrphanTaskInfo orphan)
-        {
-            TaskHealthService.RecreateFolder(orphan.FolderPath);
-            RefreshData();
-        }
-        private async Task<bool> DeleteOrphanTask(OrphanTaskInfo orphan)
-        {
-            if (_viewModel?.TaskService == null) return false;
-
-            if (orphan.IssueType == "orphan_folder")
-            {
-                try
-                {
-                    if (Directory.Exists(orphan.FolderPath))
-                    {
-                        await Task.Run(() => Directory.Delete(orphan.FolderPath, true));
-                    }
-                    return true;
-                }
-                catch (Exception ex)
-                {
-                    await ShowErrorDialog("Lỗi xóa thư mục", $"Không thể xóa thư mục trên đĩa: {ex.Message}");
-                    return false;
-                }
-            }
-
-            var (success, _) = await _viewModel.TaskService.DeleteTaskAsync(orphan.Task, deleteFolderPermanently: true);
-            return success;
-        }
-
-        private async Task<bool> RecreateOrphanTask(OrphanTaskInfo orphan)
-        {
-            if (_viewModel?.TaskService == null) return false;
-
-            try
-            {
-                bool success = await _viewModel.TaskService.RecreateTaskFromOrphanAsync(
-                    orphan.Task.Year,
-                    orphan.Task.Folder,
-                    orphan.Task.IsPrivate,
-                    orphan.Task.TargetUser ?? ""
-                );
-                return success;
-            }
-            catch (Exception ex)
-            {
-                await ShowErrorDialog("Lỗi khôi phục hồ sơ", $"Không thể khôi phục hồ sơ từ thư mục mồ côi: {ex.Message}");
-                return false;
-            }
         }
 
         private void RefreshButton_Click(object sender, RoutedEventArgs e)
@@ -844,68 +736,6 @@ namespace TaskApp_WinUI3.Views
                 { "tuank", "Tuấn Kiệt" }
             };
             return map.TryGetValue(author, out var displayName) ? displayName : author;
-        }
-
-        private async void OnElevateAdminClick(object sender, RoutedEventArgs e)
-        {
-            var passwordBox = new PasswordBox
-            {
-                PlaceholderText = "Nhập mật khẩu Admin",
-                Width = 250,
-                Margin = new Thickness(0, 10, 0, 0)
-            };
-
-            var dialog = new ContentDialog
-            {
-                Title = "Xác nhận nâng quyền Admin",
-                Content = new StackPanel
-                {
-                    Children = {
-                        new TextBlock { Text = "Vui lòng nhập mật khẩu quản trị để kích hoạt quyền Admin cho phiên làm việc này:" },
-                        passwordBox
-                    }
-                },
-                PrimaryButtonText = "Xác nhận",
-                CloseButtonText = "Hủy",
-                DefaultButton = ContentDialogButton.Primary,
-                XamlRoot = this.XamlRoot
-            };
-
-            var result = await dialog.ShowAsync();
-            if (result == ContentDialogResult.Primary)
-            {
-                string password = passwordBox.Password;
-                if (_viewModel?.TaskService != null)
-                {
-                    bool ok = _viewModel.TaskService.ElevateToAdmin(password);
-                    if (ok)
-                    {
-                        // Nạp lại toàn bộ dữ liệu để tính toán lại CalculatedLocalPath dưới vai trò Admin
-                        await _viewModel.LoadTasksAsync();
-
-                        var successDialog = new ContentDialog
-                        {
-                            Title = "Thành công",
-                            Content = "Đã kích hoạt quyền Trưởng phòng (Admin) cho phiên chạy này.",
-                            CloseButtonText = "Đóng",
-                            XamlRoot = this.XamlRoot
-                        };
-                        await successDialog.ShowAsync();
-                        RefreshData();
-                    }
-                    else
-                    {
-                        var failDialog = new ContentDialog
-                        {
-                            Title = "Thất bại",
-                            Content = "Mật khẩu Admin không chính xác. Nâng quyền thất bại.",
-                            CloseButtonText = "Đóng",
-                            XamlRoot = this.XamlRoot
-                        };
-                        await failDialog.ShowAsync();
-                    }
-                }
-            }
         }
     }
 }

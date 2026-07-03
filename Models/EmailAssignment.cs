@@ -1,4 +1,6 @@
+using Microsoft.UI.Xaml;
 using System;
+using System.Collections.Generic;
 using System.Text.Json.Serialization;
 
 namespace TaskApp_WinUI3.Models
@@ -28,6 +30,23 @@ namespace TaskApp_WinUI3.Models
 
         [JsonPropertyName("isTaskCreated")]
         public bool IsTaskCreated { get; set; }
+
+        [JsonPropertyName("isDismissed")]
+        public bool IsDismissed { get; set; }
+
+        [JsonPropertyName("hasAttachments")]
+        public bool HasAttachments { get; set; }
+
+        [JsonPropertyName("attachmentNames")]
+        public List<string> AttachmentNames { get; set; } = new();
+
+        [JsonIgnore]
+        public Visibility AttachmentVisibility => HasAttachments ? Visibility.Visible : Visibility.Collapsed;
+
+        [JsonIgnore]
+        public string AttachmentDisplay => HasAttachments && AttachmentNames.Count > 0
+            ? AttachmentNames[0] + (AttachmentNames.Count > 1 ? $" (+{AttachmentNames.Count - 1} file)" : "")
+            : "";
 
         [JsonPropertyName("taskFolder")]
         public string? TaskFolder { get; set; }

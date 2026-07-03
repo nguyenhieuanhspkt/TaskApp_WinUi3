@@ -1,4 +1,5 @@
 using System;
+using System.IO;
 using System.Collections.Generic;
 using System.Collections.ObjectModel;
 using System.Diagnostics;
@@ -18,6 +19,12 @@ namespace TaskApp_WinUI3.ViewModels
         private readonly IActivityService _activityService;
         private ApiService? _apiService;
         private GraphApiService? _graphApiService;
+
+        /// <summary>
+        /// Callback để hiển thị ContentDialog lỗi từ code-behind.
+        /// ViewModel set, code-behind gán.
+        /// </summary>
+        public Func<string, string, Task>? ShowErrorAsync { get; set; }
 
         public ObservableCollection<UserActivityGroup> GroupedActivities { get; } = new();
 
@@ -195,6 +202,13 @@ namespace TaskApp_WinUI3.ViewModels
 
         public async Task OpenActivityFolderAsync(ActivityModel activity)
         {
+            Debug.WriteLine($"[RV] OpenActivityFolderAsync START: FolderName={activity?.FolderName}, RelativePath={activity?.RelativePath}, FolderName={activity?.FolderName}");
+            if (activity == null)
+            {
+                Debug.WriteLine("[RV] OpenActivityFolderAsync: activity is NULL, return");
+                return;
+            }
+
             try
             {
                 string folderPath = "";
@@ -204,6 +218,7 @@ namespace TaskApp_WinUI3.ViewModels
                     var (_, userSettings) = SettingsService.LoadSettings();
                     string localRoot = userSettings.LocalRootPath;
                     string privateRoot = userSettings.PrivateRootPath;
+                    Debug.WriteLine($"[RV] localRoot={localRoot}, privateRoot={privateRoot}");
 
                     bool isPrivate = false;
                     string normalizedPath = activity.RelativePath.Replace('\\', '/');
@@ -211,89 +226,117 @@ namespace TaskApp_WinUI3.ViewModels
 
                     foreach (var segment in segments)
                     {
-                        foreach (var pName in ConfigLoader.AllPrivateNames)
+                        if (ConfigLoader.AllPrivateNames.Any(pName => string.Equals(segment, pName, StringComparison.OrdinalIgnoreCase)))
                         {
-                            Debug.WriteLine($"[RecentActivity] Checking segment '{segment}' against private name '{pName}'");
-                            if (string.Equals(segment, pName, StringComparison.OrdinalIgnoreCase))
-                            {
-                                isPrivate = true;
-                                break;
-                            }
+                            isPrivate = true;
+                            break;
                         }
-                        if (isPrivate) break;
                     }
 
-                    if (isPrivate)
+                    Debug.WriteLine($"[RV] isPrivate={isPrivate}, RelativePath={activity.RelativePath}");
+
+                    if (isPrivate && !string.IsNullOrEmpty(privateRoot))
                     {
-                        if (!string.IsNullOrEmpty(privateRoot))
-                            folderPath = System.IO.Path.Combine(privateRoot, activity.RelativePath);
+                        folderPath = System.IO.Path.Combine(privateRoot, activity.RelativePath);
                     }
-                    else
+                    else if (!string.IsNullOrEmpty(localRoot))
                     {
-                        if (!string.IsNullOrEmpty(localRoot))
-                            folderPath = System.IO.Path.Combine(localRoot, activity.RelativePath);
+                        folderPath = System.IO.Path.Combine(localRoot, activity.RelativePath);
                     }
+                    Debug.WriteLine($"[RV] folderPath after Combine={folderPath}");
+                }
+                else
+                {
+                    Debug.WriteLine("[RV] RelativePath is empty, skip path building");
                 }
 
                 string folderToOpen = "";
                 if (!string.IsNullOrEmpty(folderPath))
                 {
-                    if (System.IO.Directory.Exists(folderPath))
+                    string cleanPath = Path.GetFullPath(folderPath);
+                    Debug.WriteLine($"[RV] cleanPath={cleanPath}, Directory.Exists={System.IO.Directory.Exists(cleanPath)}");
+
+                    if (System.IO.Directory.Exists(cleanPath))
                     {
-                        folderToOpen = folderPath;
+                        folderToOpen = cleanPath;
                     }
                     else
                     {
                         try
                         {
-                            string? parentDir = System.IO.Path.GetDirectoryName(folderPath);
+                            string? parentDir = System.IO.Path.GetDirectoryName(cleanPath);
+                            Debug.WriteLine($"[RV] parentDir={parentDir}, Directory.Exists={!string.IsNullOrEmpty(parentDir) && System.IO.Directory.Exists(parentDir)}");
                             if (!string.IsNullOrEmpty(parentDir) && System.IO.Directory.Exists(parentDir))
+                            {
                                 folderToOpen = parentDir;
+                            }
                         }
-                        catch { }
-                    }
-
-                    if (string.IsNullOrEmpty(folderToOpen))
-                    {
-                        try
+                        catch (Exception pathEx)
                         {
-                            folderToOpen = System.IO.Path.GetDirectoryName(folderPath) ?? "";
+                            Debug.WriteLine($"[RecentActivity] Lỗi phân tích thư mục cha: {pathEx.Message}");
                         }
-                        catch { }
                     }
                 }
 
                 if (!string.IsNullOrEmpty(folderToOpen) && System.IO.Directory.Exists(folderToOpen))
                 {
-                    System.Diagnostics.Process.Start("explorer.exe", $"\"{folderToOpen}\"");
-                    Debug.WriteLine($"[RecentActivity] Opened folder directly in Explorer: {folderToOpen}");
+                    Debug.WriteLine($"[RV] Opening Explorer: {folderToOpen}");
+                    var startInfo = new ProcessStartInfo
+                    {
+                        FileName = "explorer.exe",
+                        Arguments = $"\"{folderToOpen}\"",
+                        UseShellExecute = true
+                    };
+                    System.Diagnostics.Process.Start(startInfo);
+                    Debug.WriteLine($"[RV] Explorer started successfully");
                     return;
                 }
 
-                // Fallback: tìm task từ ApiService
-                if (_apiService == null || string.IsNullOrEmpty(activity.FolderName)) return;
+                // FALLBACK: tìm task từ API
+                Debug.WriteLine($"[RV] Fallback: _apiService={_apiService != null}, FolderName={activity?.FolderName}");
+                if (_apiService == null || string.IsNullOrEmpty(activity.FolderName))
+                {
+                    Debug.WriteLine("[RV] Fallback: không thể fallback, gọi ShowErrorAsync");
+                    if (ShowErrorAsync != null)
+                        await ShowErrorAsync("Không thể mở thư mục", $"Không tìm thấy thư mục '{activity.FolderName}' trên máy này.");
+                    return;
+                }
 
+                Debug.WriteLine($"[RV] Fallback: calling _apiService.GetTasksAsync()...");
                 var tasks = await _apiService.GetTasksAsync();
+                Debug.WriteLine($"[RV] Fallback: tasks.Count={tasks?.Count}");
                 var task = tasks.FirstOrDefault(t => string.Equals(t.Folder, activity.FolderName, StringComparison.OrdinalIgnoreCase));
+                Debug.WriteLine($"[RV] Fallback: task found={task != null}, CalculatedLocalPath={task?.CalculatedLocalPath}");
+
                 if (task != null && !string.IsNullOrEmpty(task.CalculatedLocalPath))
                 {
-                    string fallbackPath = task.CalculatedLocalPath;
+                    string fallbackPath = Path.GetFullPath(task.CalculatedLocalPath);
+                    Debug.WriteLine($"[RV] Fallback: fallbackPath={fallbackPath}, Directory.Exists={System.IO.Directory.Exists(fallbackPath)}");
                     if (System.IO.Directory.Exists(fallbackPath))
                     {
-                        System.Diagnostics.Process.Start("explorer.exe", $"\"{fallbackPath}\"");
-                        Debug.WriteLine($"[RecentActivity] Opened folder via fallback: {fallbackPath}");
+                        Debug.WriteLine($"[RV] Fallback: Opening Explorer: {fallbackPath}");
+                        var startInfo = new ProcessStartInfo
+                        {
+                            FileName = "explorer.exe",
+                            Arguments = $"\"{fallbackPath}\"",
+                            UseShellExecute = true
+                        };
+                        System.Diagnostics.Process.Start(startInfo);
+                        Debug.WriteLine($"[RV] Fallback: Explorer started successfully");
                         return;
                     }
-                    Debug.WriteLine($"[RecentActivity] Fallback path does not exist: {fallbackPath}");
+                    Debug.WriteLine("[RV] Fallback: fallbackPath không tồn tại trên đĩa");
                 }
-                else
-                {
-                    Debug.WriteLine($"[RecentActivity] Fallback task or path not found for folder: {activity.FolderName}");
-                }
+
+                Debug.WriteLine("[RV] Tất cả path đều không mở được, gọi ShowErrorAsync");
+                if (ShowErrorAsync != null)
+                    await ShowErrorAsync("Không thể mở thư mục", $"Thư mục '{activity.FolderName}' không tồn tại trên máy này.\nVui lòng kiểm tra OneDrive đã đồng bộ chưa.");
             }
             catch (Exception ex)
             {
-                Debug.WriteLine($"[RecentActivity] Error opening activity folder: {ex.Message}");
+                Debug.WriteLine($"[EXCEPTION] OpenActivityFolderAsync: {ex.Message}");
+                if (ShowErrorAsync != null)
+                    await ShowErrorAsync("Lỗi mở thư mục", ex.Message);
             }
         }
     }

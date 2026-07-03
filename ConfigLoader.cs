@@ -20,7 +20,7 @@ namespace TaskApp_WinUI3.Helpers
         public string ClientId { get; set; } = string.Empty;
         public string PrivateFolderUrl { get; set; } = string.Empty;
         public string AnchorIp { get; set; } = "192.168.1.200";
-        public int ApiPort { get; set; } = 9877;
+        public int ApiPort { get; set; } = 9876;
         public Dictionary<string, string> UserPaths { get; set; } = new(StringComparer.OrdinalIgnoreCase);
         public Dictionary<string, string> UserEmails { get; set; } = new(StringComparer.OrdinalIgnoreCase);
         public Dictionary<string, string> UserPrivateNames { get; set; } = new(StringComparer.OrdinalIgnoreCase);
@@ -44,7 +44,7 @@ namespace TaskApp_WinUI3.Helpers
 
         // 2b. Cấu hình LAN Anchor Protocol
         public static string AnchorIp { get; set; } = "192.168.1.200";
-        public static int ApiPort { get; set; } = 9877;
+        public static int ApiPort { get; set; } = 9876;
 
         // 3. Cache đường dẫn để tối ưu tốc độ
         private static Dictionary<string, string> _cachedPaths = new(StringComparer.OrdinalIgnoreCase);

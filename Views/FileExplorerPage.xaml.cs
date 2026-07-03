@@ -645,9 +645,12 @@ namespace TaskApp_WinUI3.Views
                 Frame.Navigate(typeof(TaskListPage));
         }
 
-        private void OnOpenFolderClick(object sender, RoutedEventArgs e)
+        private async void OnOpenFolderClick(object sender, RoutedEventArgs e)
         {
-            if (!string.IsNullOrEmpty(_rootPath) && Directory.Exists(_rootPath))
+            if (string.IsNullOrEmpty(_rootPath))
+                return;
+
+            if (Directory.Exists(_rootPath))
             {
                 try
                 {
@@ -661,6 +664,34 @@ namespace TaskApp_WinUI3.Views
                 catch (Exception ex)
                 {
                     Debug.WriteLine($"[FileExplorer] Lỗi mở Explorer: {ex.Message}");
+                }
+            }
+            else
+            {
+                var dialog = new ContentDialog
+                {
+                    Title = "Thư mục không tồn tại",
+                    Content = $"Thư mục không tìm thấy tại:\n{_rootPath}\n\nNguyên nhân: thư mục có thể đã bị xóa hoặc di chuyển.",
+                    PrimaryButtonText = "Tạo lại thư mục",
+                    CloseButtonText = "OK",
+                    XamlRoot = this.XamlRoot
+                };
+                if (await dialog.ShowAsync() == ContentDialogResult.Primary)
+                {
+                    try
+                    {
+                        Directory.CreateDirectory(_rootPath);
+                        Process.Start(new ProcessStartInfo
+                        {
+                            FileName = "explorer.exe",
+                            Arguments = $"\"{_rootPath}\"",
+                            UseShellExecute = true,
+                        });
+                    }
+                    catch (Exception ex)
+                    {
+                        Debug.WriteLine($"[FileExplorer] Lỗi tạo thư mục: {ex.Message}");
+                    }
                 }
             }
         }

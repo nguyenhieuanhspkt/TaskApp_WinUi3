@@ -12,6 +12,7 @@ namespace TaskApp_WinUI3.Views
     {
         public RecentActivityViewModel ViewModel { get; }
         private GraphApiService? _graphApi;
+        private TaskListViewModel? _mainViewModel;
 
         public RecentActivityView()
         {
@@ -24,18 +25,29 @@ namespace TaskApp_WinUI3.Views
             base.OnNavigatedTo(e);
             if (e.Parameter is TaskListViewModel mainViewModel)
             {
+                _mainViewModel = mainViewModel;
                 IntPtr hWnd = System.Diagnostics.Process.GetCurrentProcess().MainWindowHandle;
                 _graphApi = new GraphApiService(hWnd);
                 ViewModel.Initialize(mainViewModel.ApiService, _graphApi);
+
+                // Gán callback hiển thị lỗi từ code-behind (có UI context)
+                ViewModel.ShowErrorAsync = async (title, message) =>
+                {
+                    var dialog = new ContentDialog
+                    {
+                        Title = title,
+                        Content = message,
+                        CloseButtonText = "Đóng",
+                        XamlRoot = this.XamlRoot
+                    };
+                    await dialog.ShowAsync();
+                };
             }
         }
 
         private void OnActivityItemTapped(object sender, TappedRoutedEventArgs e)
         {
-            // Bỏ qua nếu tap từ Button (Button Click đã xử lý riêng)
-            if (e.OriginalSource is Button) return;
-
-            if (sender is FrameworkElement element && element.DataContext is ActivityModel activity)
+            if (sender is Border border && border.Tag is ActivityModel activity)
             {
                 _ = ViewModel.OpenActivityFolderAsync(activity);
                 e.Handled = true;
@@ -44,10 +56,16 @@ namespace TaskApp_WinUI3.Views
 
         private void OnOpenFolderClick(object sender, RoutedEventArgs e)
         {
-            if (sender is FrameworkElement element && element.DataContext is ActivityModel activity)
+            if (sender is Button button && button.Tag is ActivityModel activity)
             {
                 _ = ViewModel.OpenActivityFolderAsync(activity);
             }
+        }
+
+        private void OnSwitchToEmailClick(object sender, RoutedEventArgs e)
+        {
+            if (this.Frame != null)
+                this.Frame.Navigate(typeof(EmailView), _mainViewModel);
         }
     }
 }

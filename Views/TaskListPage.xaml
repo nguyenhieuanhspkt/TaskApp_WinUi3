@@ -7,7 +7,6 @@
     xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
     xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
     xmlns:models="using:TaskApp_WinUI3.Models"
-    xmlns:local="using:TaskApp_WinUI3.Views"
     mc:Ignorable="d"
     Background="{ThemeResource ApplicationPageBackgroundThemeBrush}">
 
@@ -169,24 +168,25 @@
                 <SplitView x:Name="ActivitySplitView"
                            PanePlacement="Right"
                            OpenPaneLength="400"
-                           DisplayMode="Inline"
+                           DisplayMode="Overlay"
                        IsPaneOpen="{x:Bind ViewModel.IsActivitySidebarOpen, Mode=TwoWay}">
                 <SplitView.Pane>
                     <Border BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
                             BorderThickness="1,0,0,0"
                             Background="{ThemeResource ApplicationPageBackgroundThemeBrush}">
                         <Grid>
-                            <Grid.ColumnDefinitions>
-                                <ColumnDefinition Width="6"/>
-                                <ColumnDefinition Width="*"/>
-                            </Grid.ColumnDefinitions>
-                            <local:DraggableControl x:Name="PaneResizeHandle" Grid.Column="0"
-                                    Background="Transparent"
-                                    Width="6" HorizontalAlignment="Stretch"
-                                    PointerPressed="OnPaneResizeHandle_PointerPressed"
-                                    PointerReleased="OnPaneResizeHandle_PointerReleased"
-                                    PointerMoved="OnPaneResizeHandle_PointerMoved"/>
-                            <Frame Grid.Column="1" x:Name="RecentActivityFrame"/>
+                            <Grid.RowDefinitions>
+                                <RowDefinition Height="Auto"/>
+                                <RowDefinition Height="*"/>
+                            </Grid.RowDefinitions>
+                            <Button Grid.Row="0" x:Name="CloseSidebarButton"
+                                    Click="OnCloseSidebarClick"
+                                    HorizontalAlignment="Right" Margin="0,8,8,0"
+                                    Background="Transparent" BorderThickness="0"
+                                    ToolTipService.ToolTip="Đóng sidebar">
+                                <FontIcon Glyph="&#xE711;" FontSize="14"/>
+                            </Button>
+                            <Frame Grid.Row="1" x:Name="RecentActivityFrame"/>
                         </Grid>
                     </Border>
                 </SplitView.Pane>
