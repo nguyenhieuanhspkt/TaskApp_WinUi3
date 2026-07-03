@@ -7,6 +7,7 @@
     xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
     xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
     xmlns:models="using:TaskApp_WinUI3.Models"
+    xmlns:local="using:TaskApp_WinUI3.Views"
     mc:Ignorable="d"
     Background="{ThemeResource ApplicationPageBackgroundThemeBrush}">
 
@@ -164,8 +165,35 @@
             </NavigationView.PaneFooter>
 
             <!-- ==================== MAIN CONTENT ==================== -->
-            <Grid Padding="28,0,28,28"
-                  SizeChanged="OnContentSizeChanged">
+            <Grid>
+                <SplitView x:Name="ActivitySplitView"
+                           PanePlacement="Right"
+                           OpenPaneLength="400"
+                           DisplayMode="Inline"
+                       IsPaneOpen="{x:Bind ViewModel.IsActivitySidebarOpen, Mode=TwoWay}">
+                <SplitView.Pane>
+                    <Border BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
+                            BorderThickness="1,0,0,0"
+                            Background="{ThemeResource ApplicationPageBackgroundThemeBrush}">
+                        <Grid>
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="6"/>
+                                <ColumnDefinition Width="*"/>
+                            </Grid.ColumnDefinitions>
+                            <local:DraggableControl x:Name="PaneResizeHandle" Grid.Column="0"
+                                    Background="Transparent"
+                                    Width="6" HorizontalAlignment="Stretch"
+                                    PointerPressed="OnPaneResizeHandle_PointerPressed"
+                                    PointerReleased="OnPaneResizeHandle_PointerReleased"
+                                    PointerMoved="OnPaneResizeHandle_PointerMoved"/>
+                            <Frame Grid.Column="1" x:Name="RecentActivityFrame"/>
+                        </Grid>
+                    </Border>
+                </SplitView.Pane>
+                <SplitView.Content>
+                    <Grid Padding="28,0,28,28"
+                          MinWidth="550"
+                          SizeChanged="OnContentSizeChanged">
 
                 <VisualStateManager.VisualStateGroups>
                     <VisualStateGroup x:Name="QuickInsertStates">
@@ -180,6 +208,7 @@
                 </VisualStateManager.VisualStateGroups>
 
                 <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto"/>
                     <RowDefinition Height="Auto"/>
                     <RowDefinition Height="Auto"/>
                     <RowDefinition Height="*"/>
@@ -210,6 +239,25 @@
                                     ToolTipService.ToolTip="Làm mới dữ liệu"
                                     CornerRadius="16" BorderThickness="0"
                                     Click="OnRefreshClick"/>
+                            <Button x:Name="EmailBellButton"
+                                    Width="32" Height="32" Padding="0"
+                                    CornerRadius="16" BorderThickness="0"
+                                    Click="OnEmailBellClick">
+                                <Grid>
+                                    <FontIcon Glyph="&#xEA17;" FontSize="13"/>
+                                    <InfoBadge x:Name="EmailBadge"
+                                               Value="{x:Bind ViewModel.EmailBadgeCount, Mode=OneWay}"
+                                               HorizontalAlignment="Right"
+                                               VerticalAlignment="Top"/>
+                                </Grid>
+                            </Button>
+                            <ToggleButton x:Name="ToggleActivitySidebarButton"
+                                          IsChecked="{x:Bind ViewModel.IsActivitySidebarOpen, Mode=TwoWay}"
+                                          Width="32" Height="32" Padding="0"
+                                          CornerRadius="16" BorderThickness="0"
+                                          ToolTipService.ToolTip="Hoạt động gần đây">
+                                <FontIcon Glyph="&#xE990;" FontSize="13"/>
+                            </ToggleButton>
                         </StackPanel>
                     </StackPanel>
                 </Grid>
@@ -226,7 +274,7 @@
                                    Foreground="{ThemeResource TextFillColorSecondaryBrush}"/>
 
                         <Grid x:Name="QuickInsertGrid"
-                              ColumnDefinitions="*,120,100,120,120,Auto" ColumnSpacing="8">
+                              ColumnDefinitions="*,120,100,120,120,80,Auto" ColumnSpacing="8">
 
                             <TextBox x:Name="QuickTitleInput"
                                      PlaceholderText="Tìm kiếm hoặc tên dự án mới..."
@@ -254,7 +302,21 @@
                                                 PlaceholderText="Hạn xử lý"
                                                 Height="36" VerticalAlignment="Stretch"/>
 
-                            <Button Grid.Column="5" Content="Lưu nhanh" Height="36" CornerRadius="8"
+                            <ToggleButton x:Name="QuickPrivateToggle" Grid.Column="5"
+                                          IsChecked="True" Height="36" CornerRadius="8"
+                                          Padding="8,0"
+                                          BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
+                                          Background="{ThemeResource LayerFillColorDefaultBrush}"
+                                          ToolTipService.ToolTip="Hồ sơ mật"
+                                          Checked="OnQuickPrivateToggleChanged"
+                                          Unchecked="OnQuickPrivateToggleChanged">
+                                <StackPanel Orientation="Horizontal" Spacing="4" VerticalAlignment="Center">
+                                    <TextBlock x:Name="QuickPrivateIcon" Text="🔒" FontSize="13"/>
+                                    <TextBlock x:Name="QuickPrivateLabel" Text="Mật" FontSize="12"/>
+                                </StackPanel>
+                            </ToggleButton>
+
+                            <Button Grid.Column="6" Content="Lưu nhanh" Height="36" CornerRadius="8"
                                     Style="{StaticResource AccentButtonStyle}"
                                     Click="OnQuickCreateClick"/>
                         </Grid>
@@ -270,6 +332,19 @@
                                      Height="36" CornerRadius="8"/>
                             <CalendarDatePicker x:Name="QuickReceiveDateStack" PlaceholderText="Ngày nhận" Height="36"/>
                             <CalendarDatePicker x:Name="QuickDeadlineDateStack" PlaceholderText="Hạn xử lý" Height="36"/>
+                            <ToggleButton x:Name="QuickPrivateToggleStack"
+                                          IsChecked="True" Height="36" CornerRadius="8"
+                                          Padding="8,0"
+                                          BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
+                                          Background="{ThemeResource LayerFillColorDefaultBrush}"
+                                          ToolTipService.ToolTip="Hồ sơ mật"
+                                          Checked="OnQuickPrivateToggleChanged"
+                                          Unchecked="OnQuickPrivateToggleChanged">
+                                <StackPanel Orientation="Horizontal" Spacing="4" VerticalAlignment="Center">
+                                    <TextBlock x:Name="QuickPrivateStackIcon" Text="🔒" FontSize="13"/>
+                                    <TextBlock x:Name="QuickPrivateStackLabel" Text="Mật" FontSize="12"/>
+                                </StackPanel>
+                            </ToggleButton>
                             <Button Content="Lưu nhanh" Height="36" CornerRadius="8"
                                     Style="{StaticResource AccentButtonStyle}"
                                     HorizontalAlignment="Stretch" Click="OnQuickCreateClickStack"/>
@@ -277,8 +352,19 @@
                     </StackPanel>
                 </Border>
 
+                <!-- NOTIFICATION BAR -->
+                <InfoBar x:Name="NotificationBar"
+                         Grid.Row="2"
+                         IsOpen="False"
+                         Severity="Success"
+                         Title=""
+                         Message=""
+                         IsClosable="True"
+                         VerticalAlignment="Top"
+                         Margin="0,0,0,8"/>
+
                 <!-- TASK LIST -->
-                <ListView Grid.Row="2"
+                <ListView Grid.Row="3"
                           ItemsSource="{x:Bind ViewModel.Tasks}"
                           SelectionMode="Single"
                           Background="Transparent"
@@ -417,7 +503,7 @@
                     </ListView>
 
                     <!-- PAGINATION -->
-                    <Border Grid.Row="3" Padding="0,12,0,0">
+                    <Border Grid.Row="4" Padding="0,12,0,0">
                         <StackPanel Orientation="Horizontal" HorizontalAlignment="Center" Spacing="8" VerticalAlignment="Center">
                             <Button x:Name="PrevPageButton" Content="‹ Trước"
                                     FontSize="13" Padding="12,6" CornerRadius="6"
@@ -439,7 +525,12 @@
                         </StackPanel>
                     </Border>
 
-                </Grid>
+                    </Grid>
+                </SplitView.Content>
+            </SplitView>
+            
+            <Frame x:Name="DashboardFrame" Visibility="Collapsed"/>
+        </Grid>
 
             </NavigationView>
 

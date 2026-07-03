@@ -7,8 +7,8 @@ using System.Net.Http.Json;
 using System.Text.Json;
 using System.Text.RegularExpressions;
 using System.Threading.Tasks;
-using TaskApp_WinUI3.Models;
 using TaskApp_WinUI3.Helpers;
+using TaskApp_WinUI3.Models;
 
 namespace TaskApp_WinUI3.Services
 {
@@ -25,6 +25,7 @@ namespace TaskApp_WinUI3.Services
         private List<TaskItem>? _tasksCache;
         private DateTime _cacheTimestamp = DateTime.MinValue;
         private static readonly TimeSpan CacheDuration = TimeSpan.FromSeconds(30);
+        private readonly Dictionary<int, int> _maxIdCache = new(); // year → maxId
 
         public ApiService(LeaderElectionService? leaderElection = null)
         {
@@ -41,10 +42,17 @@ namespace TaskApp_WinUI3.Services
         }
 
         public ApiMode CurrentMode => _mode;
+        public string HostBaseUrl => _hostBaseUrl;
+
+        public string? LastFolderError { get; set; }
+
+        public void ClearFolderError()
+        {
+            LastFolderError = null;
+        }
 
         public void SetLeaderElectionService(LeaderElectionService service)
         {
-            // Will update tracking to use this service
         }
 
         public void InvalidateCache()
@@ -83,6 +91,7 @@ namespace TaskApp_WinUI3.Services
             }
 
             _tasksCache = LoadTasksFromLocalJson();
+
             _cacheTimestamp = DateTime.Now;
             return _tasksCache;
         }
@@ -278,9 +287,6 @@ namespace TaskApp_WinUI3.Services
             }
         }
 
-        /// <summary>
-        /// Đọc trực tiếp các file tasks.json và tasks_legacy.json cục bộ và merge dữ liệu hiển thị
-        /// </summary>
         private List<TaskItem> LoadTasksFromLocalJson()
         {
             var allTasks = new List<TaskItem>();
@@ -293,19 +299,15 @@ namespace TaskApp_WinUI3.Services
                     return [];
                 }
 
-                // Quét qua các năm
                 foreach (int year in GetAvailableYears())
                 {
-                    // 1. Quét file tasks.json (công việc hiện hành)
                     string jsonPath = Path.Combine(oneDriveRoot, $"Năm {year}", "TaskApp", "tasks.json");
                     LoadTasksFromFile(jsonPath, year, allTasks);
 
-                    // 2. Quét file tasks_legacy.json (công việc lịch sử)
                     string legacyJsonPath = Path.Combine(oneDriveRoot, $"Năm {year}", "TaskApp", "tasks_legacy.json");
                     LoadTasksFromFile(legacyJsonPath, year, allTasks);
                 }
 
-                // Sắp xếp danh sách giống cơ chế cũ (Năm giảm dần, ID giảm dần)
                 allTasks.Sort((a, b) =>
                 {
                     int yearCompare = b.Year.CompareTo(a.Year);
@@ -313,7 +315,14 @@ namespace TaskApp_WinUI3.Services
                     return b.Id.CompareTo(a.Id);
                 });
 
-                System.Diagnostics.Debug.WriteLine($"[Offline Mode] Đã nạp thành công {allTasks.Count} hồ sơ từ JSON cục bộ.");
+                foreach (var t in allTasks)
+                {
+                    int max = _maxIdCache.GetValueOrDefault(t.Year, 0);
+                    if (t.Id > max)
+                        _maxIdCache[t.Year] = t.Id;
+                }
+
+                System.Diagnostics.Debug.WriteLine($"[Offline Mode] Đã nạp {allTasks.Count} hồ sơ từ JSON.");
             }
             catch (Exception ex)
             {
@@ -323,9 +332,6 @@ namespace TaskApp_WinUI3.Services
             return allTasks;
         }
 
-        /// <summary>
-        /// Đọc và giải tuần tự dữ liệu từ một file JSON cụ thể, xử lý ép kiểu số an toàn
-        /// </summary>
         private void LoadTasksFromFile(string jsonPath, int year, List<TaskItem> allTasks)
         {
             if (File.Exists(jsonPath))
@@ -334,20 +340,19 @@ namespace TaskApp_WinUI3.Services
                 {
                     System.Diagnostics.Debug.WriteLine($"[Offline Mode] Đang tải file JSON: {jsonPath}");
                     string jsonString = File.ReadAllText(jsonPath);
-                    
-                    var options = new JsonSerializerOptions 
-                    { 
+
+                    var options = new JsonSerializerOptions
+                    {
                         PropertyNameCaseInsensitive = true,
                         NumberHandling = System.Text.Json.Serialization.JsonNumberHandling.AllowReadingFromString
                     };
                     var tasks = JsonSerializer.Deserialize<List<TaskItem>>(jsonString, options);
-                    
+
                     if (tasks != null)
                     {
                         foreach (var t in tasks)
                         {
                             if (t.Year == 0) t.Year = year;
-                            // Đảm bảo không nạp trùng ID và Year
                             if (!allTasks.Any(existing => existing.Id == t.Id && existing.Year == t.Year))
                             {
                                 allTasks.Add(t);
@@ -362,9 +367,6 @@ namespace TaskApp_WinUI3.Services
             }
         }
 
-        /// <summary>
-        /// Lưu trữ danh sách tasks thuộc về một năm cụ thể xuống file tasks.json tương ứng
-        /// </summary>
         private async Task<bool> SaveTasksOfYearAsync(int year, List<TaskItem> allTasks)
         {
             try
@@ -383,11 +385,8 @@ namespace TaskApp_WinUI3.Services
 
                 string jsonPath = Path.Combine(taskAppDir, "tasks.json");
 
-                // Lọc chỉ lưu các task thuộc năm chỉ định và không phải dữ liệu lịch sử (legacy)
-                // Lưu ý: tệp tasks.json chỉ chứa dữ liệu active, tasks_legacy.json là file tĩnh không ghi đè
                 var tasksOfYear = allTasks.Where(t => t.Year == year).ToList();
 
-                // Loại bỏ bớt các task trùng khớp từ file legacy (nếu có nạp chung trong bộ nhớ)
                 string legacyJsonPath = Path.Combine(oneDriveRoot, $"Năm {year}", "TaskApp", "tasks_legacy.json");
                 if (File.Exists(legacyJsonPath))
                 {
@@ -396,10 +395,10 @@ namespace TaskApp_WinUI3.Services
                     tasksOfYear = tasksOfYear.Where(t => !legacyTasks.Any(l => l.Id == t.Id && l.Year == t.Year)).ToList();
                 }
 
-                var options = new JsonSerializerOptions 
-                { 
+                var options = new JsonSerializerOptions
+                {
                     WriteIndented = true,
-                    Encoder = System.Text.Encodings.Web.JavaScriptEncoder.UnsafeRelaxedJsonEscaping // Tiếng Việt có dấu chuẩn Json không bị escape
+                    Encoder = System.Text.Encodings.Web.JavaScriptEncoder.UnsafeRelaxedJsonEscaping
                 };
                 string jsonString = JsonSerializer.Serialize(tasksOfYear, options);
                 await File.WriteAllTextAsync(jsonPath, jsonString, new System.Text.UTF8Encoding(encoderShouldEmitUTF8Identifier: false));
@@ -412,9 +411,6 @@ namespace TaskApp_WinUI3.Services
             }
         }
 
-        /// <summary>
-        /// Lấy thư mục gốc OneDrive của User từ Settings hoặc ConfigLoader
-        /// </summary>
         private string? GetOneDriveRootPath()
         {
             string? oneDriveRoot = null;
@@ -436,17 +432,9 @@ namespace TaskApp_WinUI3.Services
         }
 
         // ──────────────────────────────────────────────
-        // Cloud operations (đã bỏ — app chỉ dùng local, OneDrive tự sync)
-        // ──────────────────────────────────────────────
-
-        // ──────────────────────────────────────────────
         // Folder operations (physical OneDrive folders)
         // ──────────────────────────────────────────────
 
-        /// <summary>
-        /// Tạo thư mục vật lý cho task mới. Trả về đường dẫn đầy đủ.
-        /// customRoot: đường dẫn đầy đủ (đã bao gồm Năm {year} và private name) — dùng cho private task.
-        /// </summary>
         public string CreateTaskFolder(string folderName, int year, string? customRoot = null)
         {
             string? root = customRoot ?? GetOneDriveRootPath();
@@ -460,49 +448,65 @@ namespace TaskApp_WinUI3.Services
             return path;
         }
 
-        /// <summary>
-        /// Quét tên folder local để tìm ID lớn nhất hiện có.
-        /// </summary>
-        public int GetMaxPhysicalIdAsync(int year)
+        public string? GetRootPath() => GetOneDriveRootPath();
+
+        public int GetNextTaskId(int year)
         {
-            return GetMaxPhysicalIdLocal(year);
+            if (!_maxIdCache.TryGetValue(year, out int currentMax))
+            {
+                currentMax = ScanFoldersForMaxId(year);
+                _maxIdCache[year] = currentMax;
+            }
+            int nextId = currentMax + 1;
+            _maxIdCache[year] = nextId;
+            return nextId;
         }
 
-        /// <summary>
-        /// Fallback: quét tên folder local để tìm ID lớn nhất.
-        /// </summary>
-        private int GetMaxPhysicalIdLocal(int year)
+        private int ScanFoldersForMaxId(int year)
         {
             string? root = GetOneDriveRootPath();
             if (string.IsNullOrEmpty(root)) return 0;
 
-            string basePath = Path.Combine(root, $"Năm {year}");
-            if (!Directory.Exists(basePath)) return 0;
-
             int maxId = 0;
-            foreach (string dir in Directory.GetDirectories(basePath))
+            string basePath = Path.Combine(root, $"Năm {year}");
+            if (Directory.Exists(basePath))
             {
-                string name = Path.GetFileName(dir);
-                var match = Regex.Match(name, @"Thẩm định (\d+)");
-                if (match.Success)
+                foreach (string dir in Directory.GetDirectories(basePath))
                 {
-                    int id = int.Parse(match.Groups[1].Value);
-                    if (id > maxId) maxId = id;
+                    string name = Path.GetFileName(dir);
+                    var match = Regex.Match(name, @"Thẩm định (\d+)");
+                    if (match.Success && int.TryParse(match.Groups[1].Value, out int id) && id > maxId)
+                        maxId = id;
                 }
             }
+
+            var (_, userSettings) = SettingsService.LoadSettings();
+            if (!string.IsNullOrEmpty(userSettings.PrivateRootPath))
+            {
+                string privateYearPath = Path.Combine(userSettings.PrivateRootPath, $"Năm {year}");
+                if (Directory.Exists(privateYearPath))
+                {
+                    foreach (string userDir in Directory.GetDirectories(privateYearPath))
+                    {
+                        foreach (string dir in Directory.GetDirectories(userDir))
+                        {
+                            var m = Regex.Match(Path.GetFileName(dir), @"Thẩm định (\d+)");
+                            if (m.Success && int.TryParse(m.Groups[1].Value, out int id) && id > maxId)
+                                maxId = id;
+                        }
+                    }
+                }
+            }
+
             return maxId;
         }
 
-        /// <summary>
-        /// Tìm folder _đã xóa trống và khôi phục để tái sử dụng.
-        /// Trả về tên folder (không có đường dẫn), hoặc "" nếu không có.
-        /// </summary>
-        public string ClaimDeletedFolder(int year)
+        public string ClaimDeletedFolder(int year, string? customRoot = null)
         {
-            string? root = GetOneDriveRootPath();
+            string? root = customRoot ?? GetOneDriveRootPath();
             if (string.IsNullOrEmpty(root)) return string.Empty;
 
-            string basePath = Path.Combine(root, $"Năm {year}");
+            string basePath = customRoot != null ? customRoot : Path.Combine(root, $"Năm {year}");
             if (!Directory.Exists(basePath)) return string.Empty;
 
             foreach (string dir in Directory.GetDirectories(basePath))
@@ -527,31 +531,156 @@ namespace TaskApp_WinUI3.Services
             return string.Empty;
         }
 
-        /// <summary>
-        /// Đổi tên thư mục thành {name}_đã xóa (xóa mềm).
-        /// </summary>
-        public bool MarkFolderDeleted(string folderName, int year)
+        public bool MarkFolderDeleted(TaskItem task)
         {
+            System.Diagnostics.Debug.WriteLine($"[ApiService] MarkFolderDeleted: task.Id={task.Id}, Folder='{task.Folder}', IsPrivate={task.IsPrivate}, TargetUser='{task.TargetUser}'");
+
             string? root = GetOneDriveRootPath();
-            if (string.IsNullOrEmpty(root)) return false;
+            System.Diagnostics.Debug.WriteLine($"[ApiService] MarkFolderDeleted: root='{root}'");
+            if (string.IsNullOrEmpty(root))
+            {
+                LastFolderError = "Đường dẫn OneDrive cục bộ trống hoặc chưa được cấu hình.";
+                System.Diagnostics.Debug.WriteLine($"[ApiService] MarkFolderDeleted FAIL: root null/empty");
+                return false;
+            }
 
-            string oldPath = Path.Combine(root, $"Năm {year}", folderName);
+            string oldPath;
+            if (task.IsPrivate && !string.IsNullOrEmpty(task.TargetUser))
+            {
+                var (_, userSettings) = SettingsService.LoadSettings();
+                string? privateRoot = userSettings.PrivateRootPath;
+                string? privateName = ConfigLoader.GetPrivateNameForUser(task.TargetUser);
+                System.Diagnostics.Debug.WriteLine($"[ApiService] MarkFolderDeleted private: privateRoot='{privateRoot}', privateName='{privateName}'");
+                if (string.IsNullOrEmpty(privateRoot) || string.IsNullOrEmpty(privateName))
+                {
+                    LastFolderError = "Không tìm thấy cấu hình thư mục Private hoặc tên thư mục riêng cho hồ sơ mật.";
+                    System.Diagnostics.Debug.WriteLine($"[ApiService] MarkFolderDeleted FAIL: privateRoot or privateName empty");
+                    return false;
+                }
+                oldPath = Path.Combine(privateRoot, $"Năm {task.Year}", privateName, task.Folder);
+            }
+            else
+            {
+                oldPath = Path.Combine(root, $"Năm {task.Year}", task.Folder);
+            }
+
             string deletedPath = oldPath + "_đã xóa";
+            System.Diagnostics.Debug.WriteLine($"[ApiService] MarkFolderDeleted: oldPath='{oldPath}'");
+            System.Diagnostics.Debug.WriteLine($"[ApiService] MarkFolderDeleted: Directory.Exists(oldPath)={Directory.Exists(oldPath)}, Directory.Exists(deletedPath)={Directory.Exists(deletedPath)}");
 
-            if (Directory.Exists(deletedPath)) return true;
-
-            if (!Directory.Exists(oldPath)) return false;
+            if (Directory.Exists(deletedPath))
+            {
+                System.Diagnostics.Debug.WriteLine($"[ApiService] MarkFolderDeleted: already deleted at {deletedPath}");
+                return true;
+            }
+            if (!Directory.Exists(oldPath))
+            {
+                LastFolderError = $"Không tìm thấy thư mục của hồ sơ trên ổ đĩa: {oldPath}";
+                System.Diagnostics.Debug.WriteLine($"[ApiService] MarkFolderDeleted FAIL: oldPath NOT FOUND on disk");
+                return false;
+            }
 
             try
             {
                 Directory.Move(oldPath, deletedPath);
-                System.Diagnostics.Debug.WriteLine($"[ApiService] Đã đánh dấu xóa folder: {oldPath}");
+                System.Diagnostics.Debug.WriteLine($"[ApiService] Đã đánh dấu xóa folder: {oldPath} -> {deletedPath}");
                 return true;
             }
             catch (Exception ex)
             {
+                LastFolderError = ex.Message;
                 System.Diagnostics.Debug.WriteLine($"[ApiService] Lỗi đánh dấu xóa folder {oldPath}: {ex.Message}");
                 return false;
+            }
+        }
+
+        public bool DeleteFolderPermanently(TaskItem task)
+        {
+            System.Diagnostics.Debug.WriteLine($"[ApiService] DeleteFolderPermanently: task.Id={task.Id}, Folder='{task.Folder}', IsPrivate={task.IsPrivate}, TargetUser='{task.TargetUser}'");
+
+            string? root = GetOneDriveRootPath();
+            if (string.IsNullOrEmpty(root))
+            {
+                LastFolderError = "Đường dẫn OneDrive cục bộ trống hoặc chưa được cấu hình.";
+                System.Diagnostics.Debug.WriteLine($"[ApiService] DeleteFolderPermanently FAIL: root null/empty");
+                return false;
+            }
+
+            string oldPath;
+            if (task.IsPrivate && !string.IsNullOrEmpty(task.TargetUser))
+            {
+                var (_, userSettings) = SettingsService.LoadSettings();
+                string? privateRoot = userSettings.PrivateRootPath;
+                string? privateName = ConfigLoader.GetPrivateNameForUser(task.TargetUser);
+                if (string.IsNullOrEmpty(privateRoot) || string.IsNullOrEmpty(privateName))
+                {
+                    LastFolderError = "Không tìm thấy cấu hình thư mục Private hoặc tên thư mục riêng cho hồ sơ mật.";
+                    System.Diagnostics.Debug.WriteLine($"[ApiService] DeleteFolderPermanently FAIL: privateRoot or privateName empty");
+                    return false;
+                }
+                oldPath = Path.Combine(privateRoot, $"Năm {task.Year}", privateName, task.Folder);
+            }
+            else
+            {
+                oldPath = Path.Combine(root, $"Năm {task.Year}", task.Folder);
+            }
+
+            System.Diagnostics.Debug.WriteLine($"[ApiService] DeleteFolderPermanently: path='{oldPath}'");
+
+            if (!Directory.Exists(oldPath))
+            {
+                System.Diagnostics.Debug.WriteLine($"[ApiService] DeleteFolderPermanently: Directory NOT FOUND on disk");
+                return true;
+            }
+
+            try
+            {
+                DeleteDirectoryRobust(oldPath);
+                System.Diagnostics.Debug.WriteLine($"[ApiService] Đã xóa vĩnh viễn folder: {oldPath}");
+                return true;
+            }
+            catch (Exception ex)
+            {
+                LastFolderError = ex.Message;
+                System.Diagnostics.Debug.WriteLine($"[ApiService] Lỗi xóa vĩnh viễn folder {oldPath}: {ex.Message}");
+                return false;
+            }
+        }
+
+        private static void DeleteDirectoryRobust(string targetDir)
+        {
+            if (!Directory.Exists(targetDir)) return;
+
+            string[] files = Directory.GetFiles(targetDir);
+            string[] dirs = Directory.GetDirectories(targetDir);
+
+            foreach (string file in files)
+            {
+                File.SetAttributes(file, FileAttributes.Normal);
+                File.Delete(file);
+            }
+
+            foreach (string dir in dirs)
+            {
+                DeleteDirectoryRobust(dir);
+            }
+
+            File.SetAttributes(targetDir, FileAttributes.Normal);
+
+            int retries = 3;
+            while (retries > 0)
+            {
+                try
+                {
+                    Directory.Delete(targetDir, false);
+                    return;
+                }
+                catch (IOException)
+                {
+                    retries--;
+                    if (retries == 0) throw;
+                    System.Threading.Thread.Sleep(100);
+                }
             }
         }
 

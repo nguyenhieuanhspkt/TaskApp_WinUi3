@@ -42,7 +42,7 @@ namespace TaskApp_WinUI3.Views
 
             PermissionsListView.ItemsSource = _permissions;
             LoadUsers();
-            _ = LoadPermissionsAsync();
+            this.Loaded += (sender, args) => { _ = LoadPermissionsAsync(); };
         }
 
         private void LoadUsers()
@@ -51,13 +51,12 @@ namespace TaskApp_WinUI3.Views
                 ? ConfigLoader.UserEmails 
                 : new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
                 {
-                    ["hieuna_3"] = "hieuna.vinhtan4tpp@evn.com.vn",
-                    ["Chinvn"] = "Chinvn.vinhtan4tpp@evn.com.vn",
-                    ["Hoangbh"] = "Hoangbh.vinhtan4tpp@evn.com.vn",
-                    ["Kietnht"] = "Kietnht.vinhtan4tpp@evn.com.vn",
+                    ["hieuna"] = "hieuna.vinhtan4tpp@evn.com.vn",
+                    ["chinvn"] = "chinvn.vinhtan4tpp@evn.com.vn",
+                    ["hoangbh"] = "hoangbh.vinhtan4tpp@evn.com.vn",
+                    ["kietnht"] = "kietnht.vinhtan4tpp@evn.com.vn",
                     ["tuank"] = "tuank.vinhtan4tpp@evn.com.vn",
                     ["vt4"] = "vt4.vinhtan4tpp@evn.com.vn",
-                    ["admin"] = "admin.vinhtan4tpp@evn.com.vn",
                 };
 
             foreach (var kvp in source)
@@ -84,11 +83,21 @@ namespace TaskApp_WinUI3.Views
             }
             catch (Exception ex)
             {
-                ShowInfoBar(InfoBarSeverity.Error, $"Lỗi tải danh sách: {ex.Message}");
+                HandleException(ex, "Lỗi tải danh sách");
             }
             finally
             {
                 SetBusy(false);
+            }
+        }
+
+        private void HandleException(Exception ex, string customMsgPrefix)
+        {
+            ShowInfoBar(InfoBarSeverity.Error, $"{customMsgPrefix}: {ex.Message}");
+            if (ex is InvalidOperationException && ex.Message.Contains("Chưa cấu hình"))
+            {
+                this.Hide();
+                MainWindow.Current?.NavigateTo(typeof(SettingsPage));
             }
         }
 
@@ -132,7 +141,7 @@ namespace TaskApp_WinUI3.Views
             }
             catch (Exception ex)
             {
-                ShowInfoBar(InfoBarSeverity.Error, $"Lỗi: {ex.Message}");
+                HandleException(ex, "Lỗi");
                 return false;
             }
             finally
@@ -191,7 +200,7 @@ namespace TaskApp_WinUI3.Views
             }
             catch (Exception ex)
             {
-                ShowInfoBar(InfoBarSeverity.Error, $"Lỗi: {ex.Message}");
+                HandleException(ex, "Lỗi");
             }
             finally
             {
@@ -245,16 +254,6 @@ namespace TaskApp_WinUI3.Views
 
     public class UserPermissionViewModel : ObservableObject
     {
-        private static readonly Dictionary<string, SolidColorBrush> _colorMap = new(StringComparer.OrdinalIgnoreCase)
-        {
-            ["Hoangbh"] = new SolidColorBrush(Color.FromArgb(255, 37, 99, 235)),
-            ["Kietnht"] = new SolidColorBrush(Color.FromArgb(255, 217, 119, 6)),
-            ["Chinvn"]  = new SolidColorBrush(Color.FromArgb(255, 5, 150, 105)),
-            ["hieuna_3"] = new SolidColorBrush(Color.FromArgb(255, 124, 58, 237)),
-            ["tuank"]   = new SolidColorBrush(Color.FromArgb(255, 220, 38, 38)),
-            ["vt4"]     = new SolidColorBrush(Color.FromArgb(255, 8, 145, 178)),
-        };
-
         public string Id { get; }
         public string Email { get; }
         public string DisplayName { get; }
@@ -288,12 +287,14 @@ namespace TaskApp_WinUI3.Views
             get
             {
                 string key = Email.Split('@')[0];
-                if (_colorMap.TryGetValue(key, out var brush))
+                var brush = ConfigLoader.GetUserColorBrush(key);
+                if (brush.Color != Color.FromArgb(255, 102, 102, 102))
                     return brush;
-                foreach (var kvp in _colorMap)
+                foreach (var username in ConfigLoader.GetAllUsernames())
                 {
-                    if (Email.StartsWith(kvp.Key, StringComparison.OrdinalIgnoreCase))
-                        return kvp.Value;
+                    if (key.StartsWith(username, StringComparison.OrdinalIgnoreCase) ||
+                        Email.StartsWith(username, StringComparison.OrdinalIgnoreCase))
+                        return ConfigLoader.GetUserColorBrush(username);
                 }
                 return new SolidColorBrush(Color.FromArgb(255, 102, 102, 102));
             }

@@ -260,6 +260,29 @@ Context menu → ViewModel.DeleteTaskAsync
 
 **Fix:** `RefreshCurrentFolderAsync()` rebuild cả TreeViewNode.Children từ ScanFolder mới, set `HasUnrealizedChildren` nếu có subfolder.
 
+## TODO: Fix dual host race condition (UDP Broadcast)
+
+### Vấn đề
+2+ máy cùng LAN cùng tự Host vì `leader_registry.json` qua OneDrive sync không kịp thời.
+
+### Giải pháp thay thế
+Bỏ phụ thuộc OneDrive cho election, dùng **UDP Broadcast** để discovery peers trong LAN.
+
+### File cần sửa
+| File | Thay đổi |
+|---|---|
+| `LeaderElectionService.cs` | Thêm UDP listener port 9878 + broadcast `{user}\|{ip}\|{port}` + bully algorithm (ping peers priority cao hơn) |
+| `ApiService.cs` | Start Flask API ở tất cả các mode (không chờ election) — ai nghe port 9877 đều phải phản hồi `/api/ping` |
+
+### Cơ chế
+```
+1. Mỗi máy start Flask API + UDP listener (port 9878)
+2. Broadcast "username|ip|9877" đến 255.255.255.255:9878
+3. Chờ 3s thu thập peer
+4. Ping HTTP từng peer priority cao hơn
+5. Có peer alive → Client, không ai → Host
+```
+
 ## Dependencies
 
 | Package | Version |

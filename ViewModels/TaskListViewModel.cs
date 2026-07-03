@@ -22,6 +22,7 @@ namespace TaskApp_WinUI3.ViewModels
     public class TaskListViewModel : ObservableObject
     {
         private readonly ApiService _apiService;
+        private readonly IEmailAssignmentService _emailService;
         private TaskService? _taskService;
         private DispatcherQueue? _dispatcherQueue;
         private Microsoft.UI.Xaml.Controls.Frame? _frame;
@@ -128,13 +129,64 @@ namespace TaskApp_WinUI3.ViewModels
             }
         }
 
+        private bool _isActivitySidebarOpen = false;
+        public bool IsActivitySidebarOpen
+        {
+            get => _isActivitySidebarOpen;
+            set
+            {
+                if (_isActivitySidebarOpen != value)
+                {
+                    _isActivitySidebarOpen = value;
+                    OnPropertyChanged(nameof(IsActivitySidebarOpen));
+                    System.Diagnostics.Debug.WriteLine($"[Sidebar Status] IsOpen: {value}");
+                }
+            }
+        }
+
+        public ObservableCollection<EmailAssignment> EmailAssignments { get; } = new();
+
+        private int _emailBadgeCount;
+        public int EmailBadgeCount
+        {
+            get => _emailBadgeCount;
+            set
+            {
+                if (SetProperty(ref _emailBadgeCount, value))
+                    OnPropertyChanged(nameof(HasEmailAssignments));
+            }
+        }
+        public bool HasEmailAssignments => EmailBadgeCount > 0;
+
+        public ICommand MarkEmailNoticedCommand { get; }
+        public ICommand CreateTaskFromEmailCommand { get; }
+
+        public event Action<EmailAssignment>? CreateTaskRequested;
+
         public TaskListViewModel()
         {
             _apiService = new ApiService();
+            _emailService = new EmailAssignmentService();
             OpenFolderCommand = new RelayCommand<TaskItem>(task =>
             {
                 if (task != null)
                     FolderService.OpenOneDriveFolder(task);
+            });
+
+            MarkEmailNoticedCommand = new RelayCommand<EmailAssignment>(assignment =>
+            {
+                if (assignment != null)
+                {
+                    _emailService.MarkNoticed(assignment.MessageId);
+                    assignment.IsNoticed = true;
+                    RefreshEmailBadge();
+                }
+            });
+
+            CreateTaskFromEmailCommand = new RelayCommand<EmailAssignment>(assignment =>
+            {
+                if (assignment != null)
+                    CreateTaskRequested?.Invoke(assignment);
             });
 
             WeakReferenceMessenger.Default.Register<FoldersUpdatedMessage>(this, (r, m) =>
@@ -151,7 +203,7 @@ namespace TaskApp_WinUI3.ViewModels
             _dispatcherQueue = dispatcherQueue;
             _frame = frame;
 
-            if (string.Equals(currentUser, "Hoangbh", StringComparison.OrdinalIgnoreCase))
+            if (string.Equals(currentUser, "hoangbh", StringComparison.OrdinalIgnoreCase))
                 ShowAllTasks = true;
         }
 
@@ -169,6 +221,60 @@ namespace TaskApp_WinUI3.ViewModels
         public void StopAutoRefresh()
         {
             _autoRefreshTimer?.Stop();
+        }
+
+        public async Task CheckEmailAssignmentsAsync()
+        {
+            try
+            {
+                string displayName = ConfigLoader.GetDisplayNameForUser(ConfigLoader.CurrentUser) ?? ConfigLoader.CurrentUser;
+                var detected = await _emailService.CheckNewAssignmentsAsync(
+                    ConfigLoader.CurrentUser, displayName, AllTasks);
+
+                if (detected.Count > 0)
+                {
+                    _dispatcherQueue?.TryEnqueue(() =>
+                    {
+                        foreach (var assignment in detected)
+                        {
+                            if (!EmailAssignments.Any(a => a.MessageId == assignment.MessageId))
+                                EmailAssignments.Add(assignment);
+                        }
+                        RefreshEmailBadge();
+                    });
+                }
+                else
+                {
+                    _dispatcherQueue?.TryEnqueue(() => RefreshEmailBadge());
+                }
+            }
+            catch (Exception ex)
+            {
+                System.Diagnostics.Debug.WriteLine($"[LỖI Email] {ex.Message}");
+            }
+        }
+
+        private void RefreshEmailBadge()
+        {
+            EmailBadgeCount = EmailAssignments.Count(a => !a.IsNoticed);
+        }
+
+        public void MarkEmailNoticed(EmailAssignment assignment)
+        {
+            if (assignment == null) return;
+            _emailService.MarkNoticed(assignment.MessageId);
+            assignment.IsNoticed = true;
+            RefreshEmailBadge();
+        }
+
+        public void MarkTaskCreatedFromEmail(EmailAssignment assignment, string taskFolder)
+        {
+            if (assignment == null) return;
+            _emailService.MarkTaskCreated(assignment.MessageId, taskFolder);
+            assignment.IsNoticed = true;
+            assignment.IsTaskCreated = true;
+            assignment.TaskFolder = taskFolder;
+            RefreshEmailBadge();
         }
 
         public bool IsAdmin => _taskService?.IsAdmin ?? false;
@@ -209,17 +315,17 @@ namespace TaskApp_WinUI3.ViewModels
             return success;
         }
 
-        public async Task<bool> DeleteTaskAsync(TaskItem task)
+        public async Task<(bool Success, string Message)> DeleteTaskAsync(TaskItem task, bool deleteFolderPermanently = false)
         {
-            if (_taskService == null) return false;
+            if (_taskService == null) return (false, "Dịch vụ TaskService chưa được khởi tạo.");
 
-            var (success, _) = await _taskService.DeleteTaskAsync(task);
+            var (success, msg) = await _taskService.DeleteTaskAsync(task, deleteFolderPermanently);
             if (success)
             {
                 _apiService.InvalidateCache();
                 await LoadTasksAsync();
             }
-            return success;
+            return (success, msg);
         }
 
         public void InvalidateCache() => _apiService.InvalidateCache();
@@ -422,32 +528,14 @@ namespace TaskApp_WinUI3.ViewModels
 
             if (string.Equals(taskAuthor, currentUser, StringComparison.OrdinalIgnoreCase)) return true;
 
-            if (!string.IsNullOrEmpty(userEmail) && 
-                (userEmail.StartsWith(taskAuthor, StringComparison.OrdinalIgnoreCase) || 
-                 userEmail.Contains(taskAuthor, StringComparison.OrdinalIgnoreCase)))
-            {
+            string suffix = ConfigLoader.GetFolderSuffix(currentUser);
+            if (!string.IsNullOrEmpty(suffix) && string.Equals(taskAuthor, suffix, StringComparison.OrdinalIgnoreCase))
                 return true;
-            }
 
-            if (string.Equals(currentUser, "Chinvn", StringComparison.OrdinalIgnoreCase))
-            {
-                if (string.Equals(taskAuthor, "Admins", StringComparison.OrdinalIgnoreCase) ||
-                    string.Equals(taskAuthor, "admins", StringComparison.OrdinalIgnoreCase))
-                    return true;
-            }
-
-            if (string.Equals(currentUser, "Kietnht", StringComparison.OrdinalIgnoreCase))
-            {
-                if (string.Equals(taskAuthor, "tuank", StringComparison.OrdinalIgnoreCase))
-                    return true;
-            }
-
-            if (string.Equals(currentUser, "hieuna_3", StringComparison.OrdinalIgnoreCase))
-            {
-                if (string.Equals(taskAuthor, "ADMIN", StringComparison.OrdinalIgnoreCase) ||
-                    string.Equals(taskAuthor, "admin", StringComparison.OrdinalIgnoreCase))
-                    return true;
-            }
+            if (!string.IsNullOrEmpty(userEmail) &&
+                (userEmail.StartsWith(taskAuthor, StringComparison.OrdinalIgnoreCase) ||
+                 userEmail.Contains(taskAuthor, StringComparison.OrdinalIgnoreCase)))
+                return true;
 
             return false;
         }
@@ -458,20 +546,6 @@ namespace TaskApp_WinUI3.ViewModels
             return title.Replace('\n', ' ').Replace('\r', ' ').Trim();
         }
 
-        public static string GetDatabaseAuthorForUser(string username)
-        {
-            if (string.IsNullOrEmpty(username)) return string.Empty;
 
-            if (string.Equals(username, "Chinvn", StringComparison.OrdinalIgnoreCase))
-                return "admins";
-            if (string.Equals(username, "Kietnht", StringComparison.OrdinalIgnoreCase))
-                return "tuank";
-            if (string.Equals(username, "hieuna_3", StringComparison.OrdinalIgnoreCase))
-                return "hieuna_3";
-            if (string.Equals(username, "tuank", StringComparison.OrdinalIgnoreCase))
-                return "tuank";
-
-            return username;
-        }
     }
 }

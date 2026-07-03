@@ -7,6 +7,8 @@ using System.Text.Json;
 using System.Diagnostics;
 using System.Linq;
 using Windows.ApplicationModel;
+using Microsoft.UI.Xaml.Media;
+using Windows.UI;
 
 namespace TaskApp_WinUI3.Helpers
 {
@@ -23,6 +25,10 @@ namespace TaskApp_WinUI3.Helpers
         public Dictionary<string, string> UserEmails { get; set; } = new(StringComparer.OrdinalIgnoreCase);
         public Dictionary<string, string> UserPrivateNames { get; set; } = new(StringComparer.OrdinalIgnoreCase);
         public Dictionary<string, string> UserPrivatePaths { get; set; } = new(StringComparer.OrdinalIgnoreCase);
+        public Dictionary<string, string> UserDisplayNames { get; set; } = new(StringComparer.OrdinalIgnoreCase);
+        public Dictionary<string, string> UserInitials { get; set; } = new(StringComparer.OrdinalIgnoreCase);
+        public Dictionary<string, string> FolderSuffixes { get; set; } = new(StringComparer.OrdinalIgnoreCase);
+        public Dictionary<string, string> UserColors { get; set; } = new(StringComparer.OrdinalIgnoreCase);
     }
 
     public static class ConfigLoader
@@ -37,14 +43,18 @@ namespace TaskApp_WinUI3.Helpers
         public static string ClientId { get; private set; } = string.Empty;
 
         // 2b. Cấu hình LAN Anchor Protocol
-        public static string AnchorIp { get; private set; } = "192.168.1.200";
-        public static int ApiPort { get; private set; } = 9877;
+        public static string AnchorIp { get; set; } = "192.168.1.200";
+        public static int ApiPort { get; set; } = 9877;
 
         // 3. Cache đường dẫn để tối ưu tốc độ
         private static Dictionary<string, string> _cachedPaths = new(StringComparer.OrdinalIgnoreCase);
         private static Dictionary<string, string> _cachedEmails = new(StringComparer.OrdinalIgnoreCase);
         private static Dictionary<string, string> _cachedPrivateNames = new(StringComparer.OrdinalIgnoreCase);
         private static Dictionary<string, string> _cachedPrivatePaths = new(StringComparer.OrdinalIgnoreCase);
+        private static Dictionary<string, string> _cachedDisplayNames = new(StringComparer.OrdinalIgnoreCase);
+        private static Dictionary<string, string> _cachedInitials = new(StringComparer.OrdinalIgnoreCase);
+        private static Dictionary<string, string> _cachedFolderSuffixes = new(StringComparer.OrdinalIgnoreCase);
+        private static Dictionary<string, string> _cachedUserColors = new(StringComparer.OrdinalIgnoreCase);
 
         private const int APPMODEL_ERROR_NO_PACKAGE = 15700;
 
@@ -139,6 +149,14 @@ namespace TaskApp_WinUI3.Helpers
                     _cachedPrivateNames = config.UserPrivateNames;
                 if (config.UserPrivatePaths != null)
                     _cachedPrivatePaths = config.UserPrivatePaths;
+                if (config.UserDisplayNames != null)
+                    _cachedDisplayNames = config.UserDisplayNames;
+                if (config.UserInitials != null)
+                    _cachedInitials = config.UserInitials;
+                if (config.FolderSuffixes != null)
+                    _cachedFolderSuffixes = config.FolderSuffixes;
+                if (config.UserColors != null)
+                    _cachedUserColors = config.UserColors;
             }
             Debug.WriteLine($"[INFO] Load cấu hình thành công với {_cachedPaths.Count} user. Folder URL: {SharedFolderUrl}");
         }
@@ -178,6 +196,8 @@ namespace TaskApp_WinUI3.Helpers
             return email;
         }
 
+        public static System.Collections.Generic.IReadOnlyCollection<string> AllPrivateNames => _cachedPrivateNames.Values;
+
         // 8. Lấy Private Folder Name cho một User cụ thể (VD: "Kietnht" → "Kiệt")
         public static string? GetPrivateNameForUser(string username)
         {
@@ -195,13 +215,60 @@ namespace TaskApp_WinUI3.Helpers
             return string.IsNullOrEmpty(path) ? null : path;
         }
 
-        // 10. Lấy danh sách tất cả username
+        // 10. Lấy tên hiển thị đầy đủ cho user (VD: "Kietnht" → "Nguyễn Huỳnh Tuấn Kiệt")
+        public static string? GetDisplayNameForUser(string username)
+        {
+            if (string.IsNullOrEmpty(username)) return null;
+            _cachedDisplayNames.TryGetValue(username, out string? name);
+            return name;
+        }
+
+        // 11. Lấy chữ cái đầu cho user (VD: "Kietnht" → "NK")
+        public static string? GetInitialsForUser(string username)
+        {
+            if (string.IsNullOrEmpty(username)) return null;
+            _cachedInitials.TryGetValue(username, out string? initials);
+            return initials;
+        }
+
+        // 12. Lấy danh sách tất cả username
         public static IEnumerable<string> GetAllUsernames()
         {
             return _cachedEmails.Keys;
         }
 
-        // 11. Lấy IP LAN của máy hiện tại
+        // 12. Lấy folder suffix cho user (VD: "kietnht" → "tuank", "chinvn" → "admins")
+        public static string GetFolderSuffix(string username)
+        {
+            if (string.IsNullOrEmpty(username)) return username;
+            if (_cachedFolderSuffixes.TryGetValue(username, out string? suffix) && !string.IsNullOrEmpty(suffix))
+                return suffix;
+            return username;
+        }
+
+        // 13. Lấy màu sắc cho user dạng hex (VD: "#2563EB")
+        public static string? GetUserColorHex(string username)
+        {
+            if (string.IsNullOrEmpty(username)) return null;
+            _cachedUserColors.TryGetValue(username, out string? color);
+            return color;
+        }
+
+        // 14. Lấy SolidColorBrush cho user
+        public static SolidColorBrush GetUserColorBrush(string username)
+        {
+            string? hex = GetUserColorHex(username);
+            if (!string.IsNullOrEmpty(hex) && hex.Length == 7 &&
+                byte.TryParse(hex[1..3], System.Globalization.NumberStyles.HexNumber, null, out var r) &&
+                byte.TryParse(hex[3..5], System.Globalization.NumberStyles.HexNumber, null, out var g) &&
+                byte.TryParse(hex[5..7], System.Globalization.NumberStyles.HexNumber, null, out var b))
+            {
+                return new SolidColorBrush(Color.FromArgb(255, r, g, b));
+            }
+            return new SolidColorBrush(Color.FromArgb(255, 102, 102, 102));
+        }
+
+        // 15. Lấy IP LAN của máy hiện tại
         public static string GetMyIp()
         {
             try
@@ -236,10 +303,16 @@ namespace TaskApp_WinUI3.Helpers
                     PrivateFolderUrl = PrivateFolderUrl,
                     TenantId = TenantId,
                     ClientId = ClientId,
+                    AnchorIp = AnchorIp,
+                    ApiPort = ApiPort,
                     UserPaths = new Dictionary<string, string>(_cachedPaths, StringComparer.OrdinalIgnoreCase),
                     UserEmails = new Dictionary<string, string>(_cachedEmails, StringComparer.OrdinalIgnoreCase),
                     UserPrivateNames = new Dictionary<string, string>(_cachedPrivateNames, StringComparer.OrdinalIgnoreCase),
                     UserPrivatePaths = new Dictionary<string, string>(_cachedPrivatePaths, StringComparer.OrdinalIgnoreCase),
+                    UserDisplayNames = new Dictionary<string, string>(_cachedDisplayNames, StringComparer.OrdinalIgnoreCase),
+                    UserInitials = new Dictionary<string, string>(_cachedInitials, StringComparer.OrdinalIgnoreCase),
+                    FolderSuffixes = new Dictionary<string, string>(_cachedFolderSuffixes, StringComparer.OrdinalIgnoreCase),
+                    UserColors = new Dictionary<string, string>(_cachedUserColors, StringComparer.OrdinalIgnoreCase),
                 };
 
                 var options = new JsonSerializerOptions { WriteIndented = true };

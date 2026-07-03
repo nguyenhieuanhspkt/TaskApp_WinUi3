@@ -99,10 +99,10 @@
                                 x:Name="UserComboBox"
                                 PlaceholderText="Chọn thành viên..."
                                 Style="{StaticResource PrimaryComboBoxStyle}">
-                                <ComboBoxItem Content="Hoangbh"/>
-                                <ComboBoxItem Content="Kietnht"/>
-                                <ComboBoxItem Content="Chinvn"/>
-                                <ComboBoxItem Content="hieuna_3"/>
+                                <ComboBoxItem Content="hoangbh"/>
+                                <ComboBoxItem Content="kietnht"/>
+                                <ComboBoxItem Content="chinvn"/>
+                                <ComboBoxItem Content="hieuna"/>
                             </ComboBox>
                         </StackPanel>
 

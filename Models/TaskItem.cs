@@ -206,20 +206,10 @@ namespace TaskApp_WinUI3.Models
             _          => new SolidColorBrush(Color.FromArgb(255, 107, 114, 128))
         };
 
-        private static readonly Dictionary<string, SolidColorBrush> UserColorBrushes = new(StringComparer.OrdinalIgnoreCase)
-        {
-            ["Hoangbh"] = new SolidColorBrush(Color.FromArgb(255, 37, 99, 235)),
-            ["Kietnht"] = new SolidColorBrush(Color.FromArgb(255, 217, 119, 6)),
-            ["Chinvn"]  = new SolidColorBrush(Color.FromArgb(255, 5, 150, 105)),
-            ["hieuna_3"] = new SolidColorBrush(Color.FromArgb(255, 124, 58, 237)),
-            ["tuank"]   = new SolidColorBrush(Color.FromArgb(255, 220, 38, 38)),
-            ["vt4"]     = new SolidColorBrush(Color.FromArgb(255, 8, 145, 178)),
-        };
-
         [JsonIgnore]
         public SolidColorBrush AuthorColorBrush =>
-            !string.IsNullOrEmpty(Author) && UserColorBrushes.TryGetValue(Author, out var brush)
-                ? brush
+            !string.IsNullOrEmpty(Author)
+                ? TaskApp_WinUI3.Helpers.ConfigLoader.GetUserColorBrush(Author)
                 : new SolidColorBrush(Color.FromArgb(255, 102, 102, 102));
 
         public static TaskItem FromDict(Dictionary<string, object> data)

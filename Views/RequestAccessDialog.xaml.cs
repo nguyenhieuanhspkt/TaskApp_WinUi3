@@ -24,7 +24,8 @@ namespace TaskApp_WinUI3.Views
             FolderText.Text = $"📁 {task.Folder} (Năm {task.Year})";
             TypeText.Text = $"Loại: {(task.IsActuallyPrivate ? "Riêng tư" : "Công khai")}";
 
-            string owner = task.IsActuallyPrivate ? "Hoangbh" : "hieuna_3";
+            string ownerName = task.IsActuallyPrivate ? "hoangbh" : "hieuna";
+            string owner = ConfigLoader.GetFolderSuffix(ownerName);
             string? email = ConfigLoader.GetEmailForUser(owner);
             OwnerText.Text = $"Chủ sở hữu: {owner} ({email ?? "N/A"})";
             PrimaryButtonClick += OnPrimaryButtonClick;

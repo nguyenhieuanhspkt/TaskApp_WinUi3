@@ -10,6 +10,7 @@ using System.Text.Json;
 using System.Text.RegularExpressions;
 using System.Threading.Tasks;
 using TaskApp_WinUI3.Helpers;
+using TaskApp_WinUI3.Models;
 using Windows.Security.Cryptography.DataProtection;
 using Windows.Storage.Streams;
 using System.Runtime.InteropServices.WindowsRuntime;
@@ -247,9 +248,12 @@ namespace TaskApp_WinUI3.Services
         {
             string? url = isPrivate ? ConfigLoader.PrivateFolderUrl : ConfigLoader.SharedFolderUrl;
             if (string.IsNullOrEmpty(url))
+            {
+                // Ném lỗi với thông báo cụ thể để UI bắt lấy
                 throw new InvalidOperationException(isPrivate
-                    ? "Chưa cấu hình Private Folder URL cho task mật. Vào Settings → Admin để thiết lập."
-                    : "Chưa cấu hình Shared Folder URL cho task thường. Vào Settings → Admin để thiết lập.");
+                    ? "Chưa cấu hình Private Folder URL. Hãy thiết lập trong Settings."
+                    : "Chưa cấu hình Shared Folder URL. Hãy thiết lập trong Settings.");
+            }
             return await ResolveDriveInfoFromUrlAsync(url);
         }
 
@@ -364,6 +368,372 @@ namespace TaskApp_WinUI3.Services
             string permUrl = $"https://graph.microsoft.com/v1.0/drives/{driveId}/items/{itemId}/permissions/{permissionId}";
             var deleteResponse = await client.DeleteAsync(permUrl);
             return deleteResponse.IsSuccessStatusCode;
+        }
+
+        public async Task<(List<ActivityModel> Activities, string NextDeltaLink)> GetRecentDriveItemsAsync(string? deltaLink = null)
+        {
+            var activities = new List<ActivityModel>();
+            string nextDeltaLink = "";
+
+            try
+            {
+                var client = await GetAuthenticatedClientAsync();
+                string requestUrl;
+
+                if (!string.IsNullOrEmpty(deltaLink))
+                {
+                    requestUrl = deltaLink;
+                }
+                else
+                {
+                    var driveInfo = await GetDriveInfoAsync(false);
+                    requestUrl = $"https://graph.microsoft.com/v1.0/drives/{driveInfo.DriveId}/items/{driveInfo.RootFolderId}/delta";
+                }
+
+                int pageCount = 0;
+                while (!string.IsNullOrEmpty(requestUrl) && pageCount < 15) // Giới hạn tối đa 15 trang để tránh lặp vô hạn
+                {
+                    pageCount++;
+                    System.Diagnostics.Debug.WriteLine($"[GraphApiService] Calling Delta Query page {pageCount}: {requestUrl}");
+                    WriteDiagnosticLog($"Calling Delta Query page {pageCount}: {requestUrl}");
+                    
+                    var response = await client.GetAsync(requestUrl);
+                    
+                    if (response.StatusCode == System.Net.HttpStatusCode.Gone)
+                    {
+                        System.Diagnostics.Debug.WriteLine("[GraphApiService] Delta link is gone/expired, restarting sync.");
+                        WriteDiagnosticLog("Delta link is gone/expired, restarting sync.");
+                        return (activities, "");
+                    }
+
+                    WriteDiagnosticLog($"Delta Query page {pageCount} HTTP status: {response.StatusCode}");
+                    response.EnsureSuccessStatusCode();
+                    string json = await response.Content.ReadAsStringAsync();
+                    using var doc = JsonDocument.Parse(json);
+                    var root = doc.RootElement;
+
+                    if (root.TryGetProperty("value", out var valueList) && valueList.ValueKind == JsonValueKind.Array)
+                    {
+                        WriteDiagnosticLog($"Delta Query page {pageCount} returned {valueList.GetArrayLength()} value items.");
+                        foreach (var item in valueList.EnumerateArray())
+                        {
+                            string debugName = item.TryGetProperty("name", out var nProp) ? nProp.GetString() ?? "" : "";
+                            bool isFile = item.TryGetProperty("file", out _);
+                            bool isFolder = item.TryGetProperty("folder", out _);
+                            System.Diagnostics.Debug.WriteLine($"[GraphApiService] Delta item parsed: name='{debugName}', isFile={isFile}, isFolder={isFolder}");
+                            WriteDiagnosticLog($"Delta item raw: '{debugName}' (isFile={isFile}, isFolder={isFolder})");
+
+                            if (isFile && !string.IsNullOrEmpty(debugName))
+                            {
+                                string fileName = debugName;
+                                if (fileName.EndsWith(".json")) continue;
+
+                                string id = item.TryGetProperty("id", out var idProp) ? idProp.GetString() ?? "" : "";
+                                
+                                // Gán về user hiện tại (người đang chạy app)
+                                 string modifierName = ConfigLoader.GetDisplayNameForUser(ConfigLoader.CurrentUser) ?? ConfigLoader.CurrentUser;
+                                 string initials = ConfigLoader.GetInitialsForUser(ConfigLoader.CurrentUser) ?? ConfigLoader.CurrentUser[..2].ToUpperInvariant();
+
+                                 // Tối ưu hóa thời gian: Lấy thời gian lớn nhất giữa ngày tạo (upload) và ngày sửa đổi
+                                 DateTime modTime = DateTime.Now;
+                                 DateTime parsedCreate = DateTime.MinValue;
+                                 DateTime parsedMod = DateTime.MinValue;
+
+                                 if (item.TryGetProperty("createdDateTime", out var createProp) && 
+                                     DateTime.TryParse(createProp.GetString(), out var cDate))
+                                 {
+                                     parsedCreate = cDate.ToLocalTime();
+                                 }
+                                 if (item.TryGetProperty("lastModifiedDateTime", out var dateProp) && 
+                                     DateTime.TryParse(dateProp.GetString(), out var mDate))
+                                 {
+                                     parsedMod = mDate.ToLocalTime();
+                                 }
+
+                                 if (parsedCreate != DateTime.MinValue || parsedMod != DateTime.MinValue)
+                                 {
+                                     modTime = parsedCreate > parsedMod ? parsedCreate : parsedMod;
+                                     System.Diagnostics.Debug.WriteLine($"[GraphApiService] Calculated Event Time: {modTime} (Create: {parsedCreate}, Mod: {parsedMod}) for file '{fileName}'");
+                                 }
+
+                                 // Skip items where both dates are too old (file was just copied into folder)
+                                 if (parsedCreate != DateTime.MinValue && parsedMod != DateTime.MinValue)
+                                 {
+                                     if (parsedMod < DateTime.Now.AddDays(-30) && parsedCreate < DateTime.Now.AddDays(-7))
+                                     {
+                                         System.Diagnostics.Debug.WriteLine($"[GraphApiService] SKIP old file '{fileName}' (Mod: {parsedMod}, Create: {parsedCreate})");
+                                         WriteDiagnosticLog($"SKIP old file '{fileName}' (Mod: {parsedMod}, Create: {parsedCreate})");
+                                         continue;
+                                     }
+                                 }
+
+                                 WriteDiagnosticLog($"Processing file: '{fileName}', ID: '{id}', Created: '{parsedCreate}', Modified: '{parsedMod}', FinalTime: '{modTime}'");
+
+                                string folderName = "";
+                                string relativePath = "";
+                                if (item.TryGetProperty("parentReference", out var parentEl))
+                                {
+                                    if (parentEl.TryGetProperty("name", out var pNameProp))
+                                    {
+                                        folderName = pNameProp.GetString() ?? "";
+                                    }
+                                    if (parentEl.TryGetProperty("path", out var pathProp))
+                                    {
+                                        string fullPathString = pathProp.GetString() ?? "";
+                                        int idx = fullPathString.IndexOf("root:/", StringComparison.OrdinalIgnoreCase);
+                                        if (idx >= 0)
+                                        {
+                                            relativePath = Uri.UnescapeDataString(fullPathString.Substring(idx + 6));
+                                        }
+                                        else
+                                        {
+                                            idx = fullPathString.IndexOf("root:", StringComparison.OrdinalIgnoreCase);
+                                            if (idx >= 0)
+                                            {
+                                                relativePath = Uri.UnescapeDataString(fullPathString.Substring(idx + 5));
+                                            }
+                                        }
+
+                                        if (!string.IsNullOrEmpty(relativePath))
+                                        {
+                                            string normalizedPath = relativePath.Replace('\\', '/');
+                                            string[] segments = normalizedPath.Split('/', StringSplitOptions.RemoveEmptyEntries);
+                                            int yearIndex = -1;
+                                            for (int i = 0; i < segments.Length; i++)
+                                            {
+                                                if (segments[i].StartsWith("Năm ", StringComparison.OrdinalIgnoreCase))
+                                                {
+                                                    yearIndex = i;
+                                                    break;
+                                                }
+                                            }
+                                            if (yearIndex >= 0 && yearIndex + 1 < segments.Length)
+                                            {
+                                                string nextSegment = segments[yearIndex + 1];
+                                                bool isPrivateUserFolder = false;
+                                                foreach (var pName in ConfigLoader.AllPrivateNames)
+                                                {
+                                                    if (string.Equals(nextSegment, pName, StringComparison.OrdinalIgnoreCase))
+                                                    {
+                                                        isPrivateUserFolder = true;
+                                                        break;
+                                                    }
+                                                }
+                                                if (isPrivateUserFolder && yearIndex + 2 < segments.Length)
+                                                {
+                                                    folderName = segments[yearIndex + 2];
+                                                }
+                                                else
+                                                {
+                                                    folderName = nextSegment;
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+
+                                string actionDesc = string.IsNullOrEmpty(folderName) 
+                                    ? $"đã cập nhật tệp tin \"{fileName}\""
+                                    : $"đã cập nhật tệp tin \"{fileName}\" trong thư mục \"{folderName}\"";
+
+                                activities.Add(new ActivityModel
+                                {
+                                    Id = id,
+                                    UserName = modifierName,
+                                    UserAvatar = initials,
+                                    ActionDescription = actionDesc,
+                                    Timestamp = modTime,
+                                    FolderName = folderName,
+                                    RelativePath = relativePath
+                                });
+                            }
+                        }
+                    }
+
+                    if (root.TryGetProperty("@odata.deltaLink", out var deltaLinkProp))
+                    {
+                        nextDeltaLink = deltaLinkProp.GetString() ?? "";
+                        requestUrl = ""; // Hoàn thành full sync, có deltaLink cho các lần gọi sau
+                    }
+                    else if (root.TryGetProperty("@odata.nextLink", out var nextLinkProp))
+                    {
+                        requestUrl = nextLinkProp.GetString() ?? "";
+                        nextDeltaLink = requestUrl; // Lưu nextLink để nếu giữa chừng lỗi thì gọi tiếp
+                    }
+                    else
+                    {
+                        requestUrl = "";
+                    }
+                }
+            }
+            catch (Exception ex)
+            {
+                System.Diagnostics.Debug.WriteLine($"[GraphApiService] Lỗi delta query: {ex.Message}");
+                WriteDiagnosticLog($"Lỗi delta query: {ex.Message}");
+            }
+
+            return (activities, nextDeltaLink);
+        }
+
+        public async Task<List<ActivityModel>> GetTaskFolderActivitiesAsync(
+            List<(string FolderName, int Year, string Author, bool IsPrivate, string TargetUser)> folders)
+        {
+            var activities = new List<ActivityModel>();
+            if (folders == null || folders.Count == 0) return activities;
+
+            var client = await GetAuthenticatedClientAsync();
+            var sharedDriveInfo = await GetDriveInfoAsync(false);
+
+            DriveInfoCache? privateDriveInfo = null;
+            try { privateDriveInfo = await GetDriveInfoAsync(true); }
+            catch { /* Private drive chưa cấu hình */ }
+
+            foreach (var (folderName, year, author, isPrivate, targetUser) in folders)
+            {
+                try
+                {
+                    DriveInfoCache driveInfo;
+                    string path;
+
+                    if (isPrivate && privateDriveInfo != null && !string.IsNullOrEmpty(targetUser))
+                    {
+                        driveInfo = privateDriveInfo;
+                        string? privateName = ConfigLoader.GetPrivateNameForUser(targetUser);
+                        string? privatePath = ConfigLoader.GetPrivatePathForUser(targetUser);
+                        if (string.IsNullOrEmpty(privateName)) continue;
+                        path = string.IsNullOrEmpty(privatePath)
+                            ? $"Năm {year}/{privateName}/{folderName}"
+                            : $"{privatePath}/Năm {year}/{privateName}/{folderName}";
+                    }
+                    else
+                    {
+                        driveInfo = sharedDriveInfo;
+                        path = $"Năm {year}/{folderName}";
+                    }
+
+                    string encodedPath = string.Join("/", path.Split('/').Select(Uri.EscapeDataString));
+                    string url = $"https://graph.microsoft.com/v1.0/drives/{driveInfo.DriveId}/items/{driveInfo.RootFolderId}:/{encodedPath}:/children?$select=name,lastModifiedBy,lastModifiedDateTime,file,id,createdDateTime";
+
+                    string? nextUrl = url;
+                    while (!string.IsNullOrEmpty(nextUrl))
+                    {
+                        var response = await client.GetAsync(nextUrl);
+                        response.EnsureSuccessStatusCode();
+                        string json = await response.Content.ReadAsStringAsync();
+                        using var doc = JsonDocument.Parse(json);
+                        var root = doc.RootElement;
+
+                        if (root.TryGetProperty("value", out var valueList) && valueList.ValueKind == JsonValueKind.Array)
+                        {
+                            foreach (var item in valueList.EnumerateArray())
+                            {
+                                // Only process files, skip folders
+                                if (!item.TryGetProperty("file", out _)) continue;
+
+                                string fileName = item.TryGetProperty("name", out var nProp) ? nProp.GetString() ?? "" : "";
+                                if (string.IsNullOrEmpty(fileName) || fileName.EndsWith(".json")) continue;
+                                if (fileName.StartsWith("~$")) continue;
+
+                                string id = item.TryGetProperty("id", out var idProp) ? idProp.GetString() ?? "" : "";
+
+                                // Parse lastModifiedBy → map to username
+                                string realUserName = "";
+                                if (item.TryGetProperty("lastModifiedBy", out var lastModBy) &&
+                                    lastModBy.TryGetProperty("user", out var userEl))
+                                {
+                                    string graphDisplayName = userEl.TryGetProperty("displayName", out var dnProp) ? dnProp.GetString() ?? "" : "";
+                                    string graphEmail = userEl.TryGetProperty("email", out var emProp) ? emProp.GetString() ?? "" : "";
+                                    realUserName = MapGraphUserToUsername(graphDisplayName, graphEmail);
+                                }
+
+                                if (string.IsNullOrEmpty(realUserName))
+                                    realUserName = author; // fallback to task author
+
+                                string modifierDisplayName = ConfigLoader.GetDisplayNameForUser(realUserName) ?? realUserName;
+                                string initials = ConfigLoader.GetInitialsForUser(realUserName) ?? realUserName[..2].ToUpperInvariant();
+
+                                // Parse lastModifiedDateTime
+                                DateTime timestamp = DateTime.Now;
+                                if (item.TryGetProperty("lastModifiedDateTime", out var dateProp) &&
+                                    DateTime.TryParse(dateProp.GetString(), out var mDate))
+                                {
+                                    timestamp = mDate.ToLocalTime();
+                                }
+
+                                // Only recent files (within 30 days)
+                                if (timestamp < DateTime.Now.AddDays(-30)) continue;
+
+                                string actionDesc = $"đã cập nhật \"{fileName}\"";
+
+                                activities.Add(new ActivityModel
+                                {
+                                    Id = id,
+                                    UserName = modifierDisplayName,
+                                    UserAvatar = initials,
+                                    ActionDescription = actionDesc,
+                                    Timestamp = timestamp,
+                                    FolderName = folderName,
+                                    RelativePath = path,
+                                    FileName = fileName
+                                });
+                            }
+                        }
+
+                        if (root.TryGetProperty("@odata.nextLink", out var nextLink))
+                            nextUrl = nextLink.GetString();
+                        else
+                            nextUrl = null;
+                    }
+                }
+                catch (Exception ex)
+                {
+                    System.Diagnostics.Debug.WriteLine($"[GraphApiService] Error scanning folder '{folderName}': {ex.Message}");
+                }
+            }
+
+            return activities;
+        }
+
+        private static string MapGraphUserToUsername(string graphDisplayName, string graphEmail)
+        {
+            foreach (var username in ConfigLoader.GetAllUsernames())
+            {
+                string? dn = ConfigLoader.GetDisplayNameForUser(username);
+                if (!string.IsNullOrEmpty(dn) && string.Equals(dn, graphDisplayName, StringComparison.OrdinalIgnoreCase))
+                    return username;
+
+                string? email = ConfigLoader.GetEmailForUser(username);
+                if (!string.IsNullOrEmpty(email) && string.Equals(email, graphEmail, StringComparison.OrdinalIgnoreCase))
+                    return username;
+            }
+
+            if (!string.IsNullOrEmpty(graphEmail))
+            {
+                string localPart = graphEmail.Split('@')[0];
+                foreach (var username in ConfigLoader.GetAllUsernames())
+                {
+                    string? email = ConfigLoader.GetEmailForUser(username);
+                    if (!string.IsNullOrEmpty(email) && email.StartsWith(localPart, StringComparison.OrdinalIgnoreCase))
+                        return username;
+                }
+            }
+
+            return "";
+        }
+
+        public static void WriteDiagnosticLog(string message)
+        {
+            try
+            {
+                string dir = System.IO.Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "TaskApp_WinUI3");
+                if (!System.IO.Directory.Exists(dir))
+                {
+                    System.IO.Directory.CreateDirectory(dir);
+                }
+                string path = System.IO.Path.Combine(dir, "diagnostic.log");
+                System.IO.File.AppendAllText(path, $"[{DateTime.Now:yyyy-MM-dd HH:mm:ss}] {message}{Environment.NewLine}");
+            }
+            catch {}
         }
 
         private static string BuildPath(string taskFolder, int year, bool isPrivate, string? targetUser)

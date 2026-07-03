@@ -160,6 +160,9 @@
                           SelectionMode="Single" Background="Transparent" BorderThickness="0"
                           DoubleTapped="FileList_DoubleTapped"
                           RightTapped="FileList_RightTapped"
+                          AllowDrop="True"
+                          DragOver="FileListView_DragOver"
+                          Drop="FileListView_Drop"
                           ItemContainerStyle="{StaticResource ExplorerListViewItem}"/>
 
                 <TextBlock x:Name="EmptyFolderText" Grid.Row="1"

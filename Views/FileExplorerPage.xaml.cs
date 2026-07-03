@@ -567,6 +567,76 @@ namespace TaskApp_WinUI3.Views
             }
         }
 
+        private void FileListView_DragOver(object sender, DragEventArgs e)
+        {
+            if (e.DataView.Contains(Windows.ApplicationModel.DataTransfer.StandardDataFormats.StorageItems))
+            {
+                e.AcceptedOperation = Windows.ApplicationModel.DataTransfer.DataPackageOperation.Copy;
+                e.DragUIOverride.Caption = "Sao chép vào thư mục hồ sơ";
+                e.DragUIOverride.IsCaptionVisible = true;
+                e.DragUIOverride.IsContentVisible = true;
+                e.DragUIOverride.IsGlyphVisible = true;
+            }
+        }
+
+        private async void FileListView_Drop(object sender, DragEventArgs e)
+        {
+            if (e.DataView.Contains(Windows.ApplicationModel.DataTransfer.StandardDataFormats.StorageItems))
+            {
+                var deferral = e.GetDeferral();
+                try
+                {
+                    var items = await e.DataView.GetStorageItemsAsync();
+                    if (items != null && items.Count > 0 && !string.IsNullOrEmpty(_currentPath) && Directory.Exists(_currentPath))
+                    {
+                        foreach (var item in items)
+                        {
+                            string sourcePath = item.Path;
+                            if (string.IsNullOrEmpty(sourcePath)) continue;
+
+                            string destPath = Path.Combine(_currentPath, item.Name);
+
+                            if (File.Exists(sourcePath))
+                            {
+                                File.Copy(sourcePath, destPath, true);
+                                Debug.WriteLine($"[FileExplorer] Drag & Drop: Copied file {sourcePath} to {destPath}");
+                            }
+                            else if (Directory.Exists(sourcePath))
+                            {
+                                CopyDirectoryRecursively(sourcePath, destPath);
+                                Debug.WriteLine($"[FileExplorer] Drag & Drop: Copied folder {sourcePath} to {destPath}");
+                            }
+                        }
+
+                        await RefreshCurrentFolderAsync();
+                    }
+                }
+                catch (Exception ex)
+                {
+                    Debug.WriteLine($"[FileExplorer] Lỗi xử lý kéo thả file: {ex.Message}");
+                }
+                finally
+                {
+                    deferral.Complete();
+                }
+            }
+        }
+
+        private void CopyDirectoryRecursively(string sourceDir, string destDir)
+        {
+            Directory.CreateDirectory(destDir);
+            foreach (string file in Directory.GetFiles(sourceDir))
+            {
+                string destFile = Path.Combine(destDir, Path.GetFileName(file));
+                File.Copy(file, destFile, true);
+            }
+            foreach (string subDir in Directory.GetDirectories(sourceDir))
+            {
+                string destSubDir = Path.Combine(destDir, Path.GetFileName(subDir));
+                CopyDirectoryRecursively(subDir, destSubDir);
+            }
+        }
+
         private void OnHomeClick(object sender, RoutedEventArgs e)
         {
             if (Frame.CanGoBack)

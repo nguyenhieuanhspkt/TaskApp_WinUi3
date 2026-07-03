@@ -67,7 +67,7 @@ namespace TaskApp_WinUI3.Views
                 bool navSuccess = this.Frame?.Navigate(typeof(TaskListPage)) ?? false;
                 if (navSuccess)
                 {
-                    MainWindow.Maximize();
+                    MainWindow.SetHalfScreen();
                 }
                 else
                 {
@@ -134,7 +134,7 @@ namespace TaskApp_WinUI3.Views
             // Hardcoded admin users
             var defaultAdmins = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
             {
-                "Hoangbh", "vt4"
+                "hoangbh", "vt4"
             };
             if (defaultAdmins.Contains(username)) return true;
 

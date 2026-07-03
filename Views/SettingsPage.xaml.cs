@@ -5,6 +5,9 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Threading.Tasks;
+using System.Diagnostics;
+using System.Text.Json;
+using System.Linq;
 using TaskApp_WinUI3.Services;
 using TaskApp_WinUI3.Helpers;
 using TaskApp_WinUI3.Messages;
@@ -23,6 +26,69 @@ namespace TaskApp_WinUI3.Views
         {
             base.OnNavigatedTo(e);
             LoadSavedSettings();
+            LoadEwsSettings();
+
+            // Nếu được navigate kèm tham số "user", chuyển sang tab User
+            if (e.Parameter is string tab && tab == "user")
+            {
+                NavView.SelectedItem = UserTab;
+            }
+        }
+
+        private void LoadEwsSettings()
+        {
+            var env = EnvLoader.Load(EmailAssignmentService.EnvPath);
+            if (env.TryGetValue("EWS_EMAIL", out var ewsEmail))
+                EwsEmailTextBox.Text = ewsEmail;
+            if (env.TryGetValue("EWS_PASS", out var ewsPass))
+                EwsPasswordBox.Password = ewsPass;
+            if (env.TryGetValue("EWS_URL", out var ewsUrl))
+                EwsUrlTextBox.Text = ewsUrl;
+            if (env.TryGetValue("EWS_MANAGER_EMAILS", out var ewsManager))
+                EwsManagerTextBox.Text = ewsManager;
+        }
+
+        private async void OnTestEwsClick(object sender, RoutedEventArgs e)
+        {
+            string email = EwsEmailTextBox.Text.Trim();
+            string pass = EwsPasswordBox.Password.Trim();
+            string url = EwsUrlTextBox.Text.Trim();
+
+            if (string.IsNullOrEmpty(email) || string.IsNullOrEmpty(pass) || string.IsNullOrEmpty(url))
+            {
+                EwsStatusText.Text = "⚠️ Vui lòng nhập đủ Email, Mật khẩu và EWS URL trước khi kiểm tra.";
+                EwsStatusText.Visibility = Visibility.Visible;
+                return;
+            }
+
+            TestEwsButton.IsEnabled = false;
+            EwsTestRing.Visibility = Visibility.Visible;
+            EwsTestRing.IsActive = true;
+            EwsStatusText.Visibility = Visibility.Collapsed;
+
+            var (success, msg) = await EmailAssignmentService.TestConnectionAsync(email, pass, url);
+
+            EwsStatusText.Text = msg;
+            EwsStatusText.Visibility = Visibility.Visible;
+            EwsTestRing.IsActive = false;
+            EwsTestRing.Visibility = Visibility.Collapsed;
+            TestEwsButton.IsEnabled = true;
+        }
+
+        private void SaveEwsSettings()
+        {
+            string dir = Path.GetDirectoryName(EmailAssignmentService.EnvPath);
+            if (!Directory.Exists(dir))
+                Directory.CreateDirectory(dir);
+
+            var lines = new List<string>
+            {
+                $"EWS_EMAIL={EwsEmailTextBox.Text.Trim()}",
+                $"EWS_PASS={EwsPasswordBox.Password.Trim()}",
+                $"EWS_URL={EwsUrlTextBox.Text.Trim()}",
+                $"EWS_MANAGER_EMAILS={EwsManagerTextBox.Text.Trim()}"
+            };
+            File.WriteAllLines(EmailAssignmentService.EnvPath, lines);
         }
 
         private void LoadSavedSettings()
@@ -42,6 +108,9 @@ namespace TaskApp_WinUI3.Views
                 SiteIdTextBox.Text = admin.SiteId;
                 ListIdTextBox.Text = admin.ListId;
                 ListNameTextBox.Text = string.IsNullOrEmpty(admin.ListName) ? "TaskApp_Database" : admin.ListName;
+
+                AnchorIpTextBox.Text = ConfigLoader.AnchorIp;
+                ApiPortTextBox.Text = ConfigLoader.ApiPort.ToString();
 
                 UserEmailTextBox.Text = user.UserEmail;
                 LocalPathTextBox.Text = user.LocalRootPath;
@@ -65,11 +134,20 @@ namespace TaskApp_WinUI3.Views
                 {
                     AdminPanel.Visibility = Visibility.Visible;
                     UserPanel.Visibility = Visibility.Collapsed;
+                    DiagnosticsPanel.Visibility = Visibility.Collapsed;
                 }
                 else if (tag == "user")
                 {
                     AdminPanel.Visibility = Visibility.Collapsed;
                     UserPanel.Visibility = Visibility.Visible;
+                    DiagnosticsPanel.Visibility = Visibility.Collapsed;
+                }
+                else if (tag == "diagnostics")
+                {
+                    AdminPanel.Visibility = Visibility.Collapsed;
+                    UserPanel.Visibility = Visibility.Collapsed;
+                    DiagnosticsPanel.Visibility = Visibility.Visible;
+                    LoadDiagnosticsData();
                 }
             }
         }
@@ -192,6 +270,9 @@ namespace TaskApp_WinUI3.Views
 
                 // Save PrivateFolderUrl to config.json
                 ConfigLoader.SetPrivateFolderUrl(inputPrivateFolderUrl);
+                ConfigLoader.AnchorIp = AnchorIpTextBox.Text.Trim();
+                if (int.TryParse(ApiPortTextBox.Text.Trim(), out int apiPort) && apiPort > 0)
+                    ConfigLoader.ApiPort = apiPort;
                 ConfigLoader.SaveConfig();
                 ConfigLoader.ReloadConfig();
 
@@ -214,6 +295,8 @@ namespace TaskApp_WinUI3.Views
 
                 SettingsService.SaveScannedFolders(folderPaths);
                 WeakReferenceMessenger.Default.Send(new FoldersUpdatedMessage(folderPaths));
+
+                SaveEwsSettings();
 
                 NavigateBack();
             }
@@ -254,6 +337,8 @@ namespace TaskApp_WinUI3.Views
             NavView.IsEnabled = enabled;
             TenantIdTextBox.IsEnabled = enabled;
             ClientIdTextBox.IsEnabled = enabled;
+            AnchorIpTextBox.IsEnabled = enabled;
+            ApiPortTextBox.IsEnabled = enabled;
             FolderUrlTextBox.IsEnabled = enabled;
             PrivateFolderUrlTextBox.IsEnabled = enabled;
             SiteIdTextBox.IsEnabled = enabled;
@@ -264,6 +349,11 @@ namespace TaskApp_WinUI3.Views
             PrivatePathTextBox.IsEnabled = enabled;
             BrowseFolderButton.IsEnabled = enabled;
             BrowsePrivateFolderButton.IsEnabled = enabled;
+            EwsEmailTextBox.IsEnabled = enabled;
+            EwsPasswordBox.IsEnabled = enabled;
+            EwsUrlTextBox.IsEnabled = enabled;
+            EwsManagerTextBox.IsEnabled = enabled;
+            TestEwsButton.IsEnabled = enabled;
             SaveButton.IsEnabled = enabled;
             CancelButton.IsEnabled = enabled;
             BackButton.IsEnabled = enabled;
@@ -349,6 +439,233 @@ namespace TaskApp_WinUI3.Views
                 XamlRoot = this.XamlRoot
             };
             await dialog.ShowAsync();
+        }
+
+        // ─── Diagnostics Data Loading & Connection Health Checks ─────────────
+        private void LoadDiagnosticsData()
+        {
+            try
+            {
+                var (admin, user) = SettingsService.LoadSettings();
+                string? oneDriveRoot = ConfigLoader.GetPathForCurrentUser();
+                int currentYear = DateTime.Now.Year;
+
+                // 1. User Profile
+                DiagUserTextBox.Text = ConfigLoader.CurrentUser;
+                DiagEmailTextBox.Text = user.UserEmail;
+
+                // 2. OneDrive Paths
+                DiagOneDriveRootTextBox.Text = string.IsNullOrEmpty(oneDriveRoot) ? "Chưa nhận diện" : oneDriveRoot;
+                DiagPrivateRootTextBox.Text = string.IsNullOrEmpty(user.PrivateRootPath) ? "Chưa cấu hình" : user.PrivateRootPath;
+
+                // 3. Database Paths
+                string localAppData = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
+                string dbPath = Path.Combine(localAppData, "TaskApp", $"tasks_{currentYear}.db");
+                bool dbExists = File.Exists(dbPath);
+                DiagDatabasePathTextBox.Text = dbExists
+                    ? $"{dbPath} — Đã tồn tại (ngoài OneDrive, chỉ Host dùng)"
+                    : $"{dbPath} — Chưa có file (chỉ Host tự động tạo)";
+
+                // 4. API Port & Anchor IP
+                DiagApiPortTextBox.Text = ConfigLoader.ApiPort.ToString();
+                DiagAnchorIpTextBox.Text = ConfigLoader.AnchorIp;
+
+                // 5. Check if OneDrive process is running
+                bool oneDriveRunning = Process.GetProcessesByName("OneDrive").Any();
+                DiagOneDriveStatusTextBox.Text = oneDriveRunning ? "Đang hoạt động (Running)" : "Đang đóng (Not running)";
+
+                // 6. Check local Flask Server (Port 9876 hoặc ApiPort)
+                int checkPort = ConfigLoader.ApiPort > 0 ? ConfigLoader.ApiPort : 9876;
+                bool flaskPortListening = IsPortListening(checkPort);
+                DiagFlaskStatusTextBox.Text = flaskPortListening ? $"Đang chạy (Listening on port {checkPort})" : "Đang đóng (Offline)";
+
+                // 7. Check current LAN Mode from ApiService or Registry
+                string modeStatus = "Đang kiểm tra...";
+                if (!flaskPortListening)
+                {
+                    modeStatus = "Standalone Mode (Ngoại tuyến - Không có API Host)";
+                }
+                else
+                {
+                    modeStatus = "Đang kết nối LAN API...";
+                }
+                DiagLanModeTextBox.Text = modeStatus;
+                DiagLanServerUrlTextBox.Text = $"http://{GetLocalIpAddress()}:{checkPort}";
+
+                // Bắt đầu kiểm tra bất đồng bộ trạng thái LAN
+                _ = CheckLanServerDetailsAsync(checkPort);
+
+                // Tải file log tương ứng
+                LoadSelectedLog();
+            }
+            catch (Exception ex)
+            {
+                System.Diagnostics.Debug.WriteLine($"[SettingsPage] Lỗi tải chẩn đoán: {ex.Message}");
+            }
+        }
+
+        private bool IsPortListening(int port)
+        {
+            try
+            {
+                var properties = System.Net.NetworkInformation.IPGlobalProperties.GetIPGlobalProperties();
+                var listeners = properties.GetActiveTcpListeners();
+                return listeners.Any(ep => ep.Port == port);
+            }
+            catch { return false; }
+        }
+
+        private async Task CheckLanServerDetailsAsync(int port)
+        {
+            try
+            {
+                using var client = new System.Net.Http.HttpClient { Timeout = TimeSpan.FromSeconds(2) };
+                client.DefaultRequestHeaders.Add("X-User-Name", ConfigLoader.CurrentUser);
+                string pingUrl = $"http://127.0.0.1:{port}/api/ping";
+                var response = await client.GetAsync(pingUrl);
+                if (response.IsSuccessStatusCode)
+                {
+                    string responseBody = await response.Content.ReadAsStringAsync();
+                    using var doc = JsonDocument.Parse(responseBody);
+                    string hostUser = doc.RootElement.TryGetProperty("host_user", out var prop) ? (prop.GetString() ?? string.Empty) : string.Empty;
+                    
+                    DispatcherQueue.TryEnqueue(() =>
+                    {
+                        if (hostUser.Equals(ConfigLoader.CurrentUser, StringComparison.OrdinalIgnoreCase))
+                        {
+                            DiagLanModeTextBox.Text = $"Host Mode (Máy này là máy chủ LAN)";
+                        }
+                        else
+                        {
+                            DiagLanModeTextBox.Text = $"Client Mode (Đang kết nối máy chủ: {hostUser})";
+                        }
+                        DiagFlaskStatusTextBox.Text = $"Đang chạy tốt (Phản hồi HTTP 200 từ /api/ping)";
+                    });
+                }
+                else
+                {
+                    DispatcherQueue.TryEnqueue(() =>
+                    {
+                        DiagLanModeTextBox.Text = "Không xác định (Phản hồi lỗi API)";
+                        DiagFlaskStatusTextBox.Text = $"Lỗi kết nối (HTTP {(int)response.StatusCode})";
+                    });
+                }
+            }
+            catch
+            {
+                DispatcherQueue.TryEnqueue(() =>
+                {
+                    bool listening = IsPortListening(port);
+                    if (listening)
+                    {
+                        DiagLanModeTextBox.Text = "Tranh chấp cổng";
+                        DiagFlaskStatusTextBox.Text = $"Cổng {port} bị chiếm dụng bởi tiến trình khác (không phải Flask API)";
+                    }
+                    else
+                    {
+                        DiagLanModeTextBox.Text = "Standalone Mode (Ngoại tuyến - Không có API Host)";
+                        DiagFlaskStatusTextBox.Text = "Đang đóng (Offline)";
+                    }
+                });
+            }
+        }
+
+        private string GetLocalIpAddress()
+        {
+            try
+            {
+                using var socket = new System.Net.Sockets.Socket(System.Net.Sockets.AddressFamily.InterNetwork, System.Net.Sockets.SocketType.Dgram, 0);
+                socket.Connect("8.8.8.8", 1);
+                var ep = socket.LocalEndPoint as System.Net.IPEndPoint;
+                return ep?.Address.ToString() ?? "127.0.0.1";
+            }
+            catch
+            {
+                return "127.0.0.1";
+            }
+        }
+
+        private void OnRefreshDiagClick(object sender, RoutedEventArgs e)
+        {
+            LoadDiagnosticsData();
+        }
+
+        // ─── Logs Viewer Actions & Helpers ───────────────────────────────────
+        private string ReadLogFileSafely(string filePath)
+        {
+            if (!File.Exists(filePath))
+                return $"[THÔNG BÁO] File nhật ký chưa được tạo tại: {filePath}";
+
+            try
+            {
+                using var fs = new FileStream(filePath, FileMode.Open, FileAccess.Read, FileShare.ReadWrite);
+                using var sr = new StreamReader(fs, System.Text.Encoding.UTF8);
+                string text = sr.ReadToEnd();
+                
+                // Nếu file quá dài, chỉ lấy 1000 dòng cuối để tránh lag UI
+                var lines = text.Split(new[] { '\r', '\n' }, StringSplitOptions.None);
+                if (lines.Length > 1000)
+                {
+                    return "[TRUNCATED - Chỉ hiển thị 1000 dòng cuối cùng]\n" + 
+                           string.Join(Environment.NewLine, lines.Skip(lines.Length - 1000));
+                }
+                return text;
+            }
+            catch (Exception ex)
+            {
+                return $"[LỖI] Không thể đọc file nhật ký: {ex.Message}";
+            }
+        }
+
+        private string GetSelectedLogPath()
+        {
+            string logFolder = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "TaskApp");
+            if (LogSourceComboBox != null && LogSourceComboBox.SelectedIndex == 1)
+            {
+                return Path.Combine(logFolder, "flask_server.log");
+            }
+            return Path.Combine(logFolder, "lan_service.log");
+        }
+
+        private void LoadSelectedLog()
+        {
+            if (DiagLogsTextBox == null) return;
+            string path = GetSelectedLogPath();
+            DiagLogsTextBox.Text = ReadLogFileSafely(path);
+            
+            // Tự động scroll xuống cuối cùng của TextBox
+            DiagLogsTextBox.Focus(FocusState.Programmatic);
+            DiagLogsTextBox.SelectionStart = DiagLogsTextBox.Text.Length;
+            DiagLogsTextBox.SelectionLength = 0;
+        }
+
+        private void OnLogSourceSelectionChanged(object sender, SelectionChangedEventArgs e)
+        {
+            LoadSelectedLog();
+        }
+
+        private void OnClearLogFileClick(object sender, RoutedEventArgs e)
+        {
+            string filePath = GetSelectedLogPath();
+            try
+            {
+                if (File.Exists(filePath))
+                {
+                    // Truncate file thay vì delete vì file có thể đang bị khóa ghi
+                    using var fs = new FileStream(filePath, FileMode.Create, FileAccess.Write, FileShare.ReadWrite);
+                    fs.SetLength(0);
+                }
+                LoadSelectedLog();
+            }
+            catch (Exception ex)
+            {
+                DiagLogsTextBox.Text = $"[LỖI] Không thể xóa nội dung log: {ex.Message}";
+            }
+        }
+
+        private void OnRefreshLogClick(object sender, RoutedEventArgs e)
+        {
+            LoadSelectedLog();
         }
     }
 }
