@@ -43,6 +43,14 @@
 
         <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto">
             <StackPanel>
+                <StackPanel x:Name="ConfigHint" Visibility="Collapsed" HorizontalAlignment="Center"
+                            Margin="0,40,0,0" Spacing="8">
+                    <TextBlock Text="Chưa cấu hình EWS — vào Cài đặt để thiết lập"
+                               FontSize="13" Foreground="{ThemeResource SystemAccentColor}"
+                               HorizontalAlignment="Center"/>
+                    <Button Content="Đi tới Cài đặt" Click="OnGoToSettingsClick"
+                            HorizontalAlignment="Center" Padding="16,6" CornerRadius="8"/>
+                </StackPanel>
                 <TextBlock x:Name="EmptyText" Text="Không có email giao việc mới"
                            Visibility="Collapsed" HorizontalAlignment="Center"
                            Margin="0,40,0,0" FontSize="13"
@@ -55,7 +63,8 @@
                             <Border Background="{ThemeResource CardBackgroundFillColorDefaultBrush}"
                                     BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
                                     BorderThickness="1" CornerRadius="8"
-                                    Padding="12" Margin="0,0,0,8">
+                                    Padding="12" Margin="0,0,0,8"
+                                    Opacity="{x:Bind CardOpacity, Mode=OneWay}">
                                 <StackPanel Spacing="6">
                                     <TextBlock FontWeight="SemiBold" FontSize="13" TextWrapping="Wrap"
                                                Foreground="{ThemeResource TextFillColorPrimaryBrush}">
@@ -80,8 +89,13 @@
                                     <Grid ColumnDefinitions="Auto,*,Auto,Auto">
                                         <TextBlock Text="{x:Bind TimeAgo}" FontSize="11" VerticalAlignment="Center"
                                                    Foreground="{ThemeResource TextFillColorTertiaryBrush}"/>
-                                        <Button Grid.Column="2" Content="Đã có task"
+                                        <TextBlock Grid.Column="2" Text="{x:Bind StatusText, Mode=OneWay}"
+                                                   Visibility="{x:Bind TaskCreatedBadgeVisibility, Mode=OneWay}"
+                                                   FontSize="12" VerticalAlignment="Center"
+                                                   Foreground="#059669" Margin="0,0,12,0"/>
+                                        <Button Grid.Column="2" Content="☑ Đã có task"
                                                 Tag="{x:Bind}" Click="OnDismissClick"
+                                                Visibility="{x:Bind CreateButtonVisibility, Mode=OneWay}"
                                                 CornerRadius="6" Padding="12,4"
                                                 FontSize="12" Height="28"
                                                 BorderBrush="{ThemeResource SystemControlErrorTextForegroundBrush}"
@@ -89,6 +103,7 @@
                                                 Background="Transparent" Margin="0,0,8,0"/>
                                         <Button Grid.Column="3" Content="Tạo Task"
                                                 Tag="{x:Bind}" Click="OnCreateTaskClick"
+                                                Visibility="{x:Bind CreateButtonVisibility, Mode=OneWay}"
                                                 CornerRadius="6" Padding="12,4"
                                                 FontSize="12" Height="28"/>
                                     </Grid>

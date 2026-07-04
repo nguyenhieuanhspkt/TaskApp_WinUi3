@@ -49,20 +49,16 @@ namespace TaskApp_WinUI3.Views
 
         private void LoadEwsSettings()
         {
-            var env = EnvLoader.Load(EmailAssignmentService.EnvPath);
-            if (env.TryGetValue("EWS_EMAIL", out var ewsEmail))
-                EwsEmailTextBox.Text = ewsEmail;
-            if (env.TryGetValue("EWS_PASS", out var ewsPass))
-                EwsPasswordBox.Password = ewsPass;
-            if (env.TryGetValue("EWS_URL", out var ewsUrl))
-                EwsUrlTextBox.Text = ewsUrl;
-            if (env.TryGetValue("EWS_MANAGER_EMAILS", out var ewsManager))
-                EwsManagerTextBox.Text = ewsManager;
-            if (env.TryGetValue("EWS_FOLDER", out var ewsFolder) && !string.IsNullOrEmpty(ewsFolder))
+            EwsEmailTextBox.Text = $"{ConfigLoader.CurrentUser}@vinhtan4tpp.evn.vn";
+            EwsPasswordBox.Password = ConfigLoader.EwsPass;
+            EwsUrlTextBox.Text = ConfigLoader.EwsUrl;
+            EwsManagerTextBox.Text = ConfigLoader.EwsManagerEmails;
+
+            if (!string.IsNullOrEmpty(ConfigLoader.EwsFolder))
             {
                 EwsFolderCombo.Items.Clear();
-                EwsFolderCombo.Items.Add(new ComboBoxItem { Content = "📥 Inbox (Hộp thư đến)", IsSelected = ewsFolder.Equals("Inbox", StringComparison.OrdinalIgnoreCase) });
-                EwsFolderCombo.Items.Add(new ComboBoxItem { Content = $"📁 {ewsFolder}", IsSelected = true });
+                EwsFolderCombo.Items.Add(new ComboBoxItem { Content = "📥 Inbox (Hộp thư đến)", IsSelected = ConfigLoader.EwsFolder.Equals("Inbox", StringComparison.OrdinalIgnoreCase) });
+                EwsFolderCombo.Items.Add(new ComboBoxItem { Content = $"📁 {ConfigLoader.EwsFolder}", IsSelected = true });
                 EwsFolderCombo.Visibility = Visibility.Visible;
             }
         }
@@ -106,27 +102,23 @@ namespace TaskApp_WinUI3.Views
 
         private void SaveEwsSettings()
         {
-            string dir = Path.GetDirectoryName(EmailAssignmentService.EnvPath);
-            if (!Directory.Exists(dir))
-                Directory.CreateDirectory(dir);
-
-            var lines = new List<string>
-            {
-                $"EWS_EMAIL={EwsEmailTextBox.Text.Trim()}",
-                $"EWS_PASS={EwsPasswordBox.Password.Trim()}",
-                $"EWS_URL={EwsUrlTextBox.Text.Trim()}",
-                $"EWS_MANAGER_EMAILS={EwsManagerTextBox.Text.Trim()}"
-            };
+            ConfigLoader.EwsUrl = EwsUrlTextBox.Text.Trim();
+            ConfigLoader.EwsManagerEmails = EwsManagerTextBox.Text.Trim();
+            ConfigLoader.EwsPass = EwsPasswordBox.Password.Trim();
 
             if (EwsFolderCombo.Visibility == Visibility.Visible && EwsFolderCombo.SelectedIndex > 0)
             {
                 string selected = (EwsFolderCombo.SelectedItem as ComboBoxItem)?.Content?.ToString() ?? "";
                 if (selected.StartsWith("📁 "))
                     selected = selected[2..];
-                lines.Add($"EWS_FOLDER={selected}");
+                ConfigLoader.EwsFolder = selected.Trim();
+            }
+            else
+            {
+                ConfigLoader.EwsFolder = "";
             }
 
-            File.WriteAllLines(EmailAssignmentService.EnvPath, lines);
+            ConfigLoader.SaveConfig();
         }
 
         private void LoadSavedSettings()
@@ -154,6 +146,8 @@ namespace TaskApp_WinUI3.Views
                 LocalPathTextBox.Text = user.LocalRootPath;
                 PrivatePathTextBox.Text = user.PrivateRootPath;
                 UserPrivateFolderUrlTextBox.Text = ConfigLoader.PrivateFolderUrl;
+                DuToanDeadlineBox.Value = user.DefaultDeadlineDuToan;
+                KhacDeadlineBox.Value = user.DefaultDeadlineKhac;
                 UpdateAdminUI();
             }
             catch (Exception ex)
@@ -511,7 +505,9 @@ namespace TaskApp_WinUI3.Views
                 {
                     UserEmail = userEmail,
                     LocalRootPath = localRootPath,
-                    PrivateRootPath = inputPrivatePath
+                    PrivateRootPath = inputPrivatePath,
+                    DefaultDeadlineDuToan = (int)(DuToanDeadlineBox.Value),
+                    DefaultDeadlineKhac = (int)(KhacDeadlineBox.Value)
                 };
 
                 SettingsService.SaveSettings(admin, user);

@@ -229,7 +229,7 @@ namespace TaskApp_WinUI3.ViewModels
             {
                 string displayName = ConfigLoader.GetDisplayNameForUser(ConfigLoader.CurrentUser) ?? ConfigLoader.CurrentUser;
                 var detected = await _emailService.CheckNewAssignmentsAsync(
-                    ConfigLoader.CurrentUser, displayName, AllTasks);
+                    ConfigLoader.CurrentUser, displayName);
 
                 if (detected.Count > 0)
                 {
@@ -256,7 +256,7 @@ namespace TaskApp_WinUI3.ViewModels
 
         private void RefreshEmailBadge()
         {
-            EmailBadgeCount = EmailAssignments.Count(a => !a.IsNoticed && !a.IsDismissed);
+            EmailBadgeCount = EmailAssignments.Count(a => !a.IsNoticed && !a.IsTaskCreated);
         }
 
         public void MarkEmailNoticed(EmailAssignment assignment)
@@ -265,6 +265,15 @@ namespace TaskApp_WinUI3.ViewModels
             _emailService.MarkNoticed(assignment.MessageId);
             assignment.IsNoticed = true;
             RefreshEmailBadge();
+        }
+
+        public void MarkManualTaskCreated(EmailAssignment assignment)
+        {
+            if (assignment == null) return;
+            _emailService.MarkTaskCreated(assignment.MessageId, string.Empty);
+            assignment.IsNoticed = true;
+            assignment.IsTaskCreated = true;
+            _dispatcherQueue?.TryEnqueue(() => RefreshEmailBadge());
         }
 
         public void DismissEmailAssignment(EmailAssignment assignment)

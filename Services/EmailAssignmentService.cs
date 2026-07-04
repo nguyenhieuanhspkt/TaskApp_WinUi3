@@ -16,8 +16,7 @@ namespace TaskApp_WinUI3.Services
     {
         System.Threading.Tasks.Task<List<EmailAssignment>> CheckNewAssignmentsAsync(
             string currentUserName,
-            string currentUserDisplayName,
-            List<TaskItem> existingTasks);
+            string currentUserDisplayName);
 
         List<EmailAssignment> GetUnnoticed();
         void MarkNoticed(string messageId);
@@ -32,7 +31,6 @@ namespace TaskApp_WinUI3.Services
         private static readonly string StateDir = Path.Combine(
             Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "TaskApp");
         private static readonly string StateFile = Path.Combine(StateDir, "email_assignments.json");
-        internal static readonly string EnvPath = Path.Combine(StateDir, ".env");
         private static readonly string LogPath = Path.Combine(StateDir, "lan_service.log");
 
         private static void WriteLog(string message)
@@ -47,10 +45,7 @@ namespace TaskApp_WinUI3.Services
 
         public static bool HasConfig()
         {
-            if (!File.Exists(EnvPath))
-                return false;
-            var env = EnvLoader.Load(EnvPath);
-            return env.ContainsKey("EWS_EMAIL") && env.ContainsKey("EWS_PASS") && env.ContainsKey("EWS_URL");
+            return !string.IsNullOrEmpty(ConfigLoader.EwsPass) && !string.IsNullOrEmpty(ConfigLoader.EwsUrl);
         }
 
         public static async System.Threading.Tasks.Task<List<string>> GetSubfoldersAsync(
@@ -90,13 +85,25 @@ namespace TaskApp_WinUI3.Services
         {
             try
             {
-                ServicePointManager.ServerCertificateValidationCallback += (_, _, _, _) => true;
+                // Force TLS 1.2 — EWS server yêu cầu, .NET 8 mặc định không bật
+                ServicePointManager.SecurityProtocol = SecurityProtocolType.Tls12;
+
+                // Ghi đè callback (=) thay vì cộng dồn (+=) — tránh tích luỹ multicast delegate
+                ServicePointManager.ServerCertificateValidationCallback = (_, _, _, _) => true;
+
+                // Validate URL hợp lệ trước khi tạo kết nối
+                if (!Uri.TryCreate(ewsUrl, UriKind.Absolute, out var uri)
+                    || (uri.Scheme != "http" && uri.Scheme != "https"))
+                {
+                    return (false, "❌ URL EWS không hợp lệ. Vui lòng kiểm tra lại địa chỉ máy chủ Exchange.");
+                }
 
                 var service = new ExchangeService(ExchangeVersion.Exchange2013_SP1)
                 {
                     Credentials = new WebCredentials(ewsEmail, ewsPass),
-                    Url = new Uri(ewsUrl),
-                    UseDefaultCredentials = false
+                    Url = uri,
+                    UseDefaultCredentials = false,
+                    Timeout = 5000,
                 };
 
                 var view = new ItemView(1);
@@ -106,9 +113,40 @@ namespace TaskApp_WinUI3.Services
                 WriteLog($"TestConnection: Inbox có {results.TotalCount} email (không filter)");
                 return (true, $"✅ Kết nối thành công! Hộp thư đến có {results.TotalCount} email.");
             }
+            catch (UriFormatException)
+            {
+                return (false, "❌ URL EWS không đúng định dạng. VD: https://vinhtan4tpp.evn.vn/EWS/Exchange.asmx");
+            }
+            catch (Microsoft.Exchange.WebServices.Data.ServiceRequestException ex)
+            {
+                WriteLog($"TestConnection ServiceRequestException: {ex}");
+                return (false, $"❌ Lỗi từ máy chủ Exchange: {ex.Message}");
+            }
+            catch (System.Net.WebException ex) when (
+                ex.Status == System.Net.WebExceptionStatus.ConnectFailure ||
+                ex.Status == System.Net.WebExceptionStatus.NameResolutionFailure)
+            {
+                return (false, "❌ Không thể kết nối tới máy chủ Exchange. Kiểm tra URL hoặc kết nối mạng.");
+            }
+            catch (System.Net.WebException ex) when (
+                ex.Status == System.Net.WebExceptionStatus.Timeout)
+            {
+                return (false, "❌ Quá thời gian chờ kết nối (5s). Máy chủ Exchange có thể quá tải hoặc không khả dụng.");
+            }
+            catch (System.Net.WebException ex) when (
+                ex.Status == System.Net.WebExceptionStatus.SecureChannelFailure)
+            {
+                return (false, "❌ Lỗi SSL/TLS. Không thể thiết lập kênh bảo mật với máy chủ Exchange.");
+            }
+            catch (System.Net.WebException ex)
+            {
+                WriteLog($"TestConnection WebException: {ex}");
+                return (false, $"❌ Lỗi mạng: {ex.Message}");
+            }
             catch (Exception ex)
             {
-                return (false, $"❌ Lỗi kết nối: {ex.Message}");
+                WriteLog($"TestConnection Exception: {ex}");
+                return (false, $"❌ Lỗi không xác định: {ex.Message}");
             }
         }
 
@@ -121,25 +159,23 @@ namespace TaskApp_WinUI3.Services
 
         public async System.Threading.Tasks.Task<List<EmailAssignment>> CheckNewAssignmentsAsync(
             string currentUserName,
-            string currentUserDisplayName,
-            List<TaskItem> existingTasks)
+            string currentUserDisplayName)
         {
             try
             {
-                var env = EnvLoader.Load(EnvPath);
-                if (!env.ContainsKey("EWS_EMAIL") || !env.ContainsKey("EWS_PASS") || !env.ContainsKey("EWS_URL"))
+                if (!HasConfig())
                 {
-                    WriteLog("Thiếu cấu hình EWS trong .env → return 0");
+                    WriteLog("Thiếu cấu hình EWS trong config → return 0");
                     return new List<EmailAssignment>();
                 }
 
-                string ewsEmail = env["EWS_EMAIL"];
-                string ewsPass = env["EWS_PASS"];
-                string ewsUrl = env["EWS_URL"];
-                string ewsFolder = env.TryGetValue("EWS_FOLDER", out var f) ? f : "";
-                string[] managerEmails = env.TryGetValue("EWS_MANAGER_EMAILS", out var managers)
-                    ? managers.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
-                    : Array.Empty<string>();
+                string ewsEmail = $"{ConfigLoader.CurrentUser}@vinhtan4tpp.evn.vn";
+                string ewsPass = ConfigLoader.EwsPass;
+                string ewsUrl = ConfigLoader.EwsUrl;
+                string ewsFolder = ConfigLoader.EwsFolder;
+                string[] managerEmails = string.IsNullOrEmpty(ConfigLoader.EwsManagerEmails)
+                    ? Array.Empty<string>()
+                    : ConfigLoader.EwsManagerEmails.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
 
                 if (managerEmails.Length == 0)
                 {
@@ -149,10 +185,10 @@ namespace TaskApp_WinUI3.Services
 
                 WriteLog($"Manager emails: [{string.Join(", ", managerEmails)}] | folder='{(string.IsNullOrEmpty(ewsFolder) ? "Inbox" : ewsFolder)}'");
 
-                var emails = await FetchEmailsAsync(ewsEmail, ewsPass, ewsUrl, managerEmails, ewsFolder);
+                var emails = await FetchEmailsAsync(ewsEmail, ewsPass, ewsUrl, managerEmails, ewsFolder?.Trim() ?? "");
                 WriteLog($"FetchEmailsAsync trả về {emails.Count} email");
 
-                var detected = ParseAssignments(emails, currentUserName, currentUserDisplayName, existingTasks);
+                var detected = ParseAssignments(emails, currentUserName, currentUserDisplayName);
 
                 MergeAndSave(detected);
                 return detected;
@@ -300,25 +336,24 @@ namespace TaskApp_WinUI3.Services
             return text.Trim();
         }
 
-        private static bool IsAlreadyHasTask(string emailSubject, List<string> taskTitles)
-        {
-            string clean = Regex.Replace(emailSubject, @"^(Re|FW|Fwd)\s*:\s*", "", RegexOptions.IgnoreCase).Trim();
-            if (string.IsNullOrEmpty(clean)) return false;
-
-            foreach (var title in taskTitles)
-            {
-                if (string.IsNullOrEmpty(title)) continue;
-                if (title.Contains(clean, StringComparison.OrdinalIgnoreCase)) return true;
-                if (clean.Contains(title, StringComparison.OrdinalIgnoreCase)) return true;
-            }
-            return false;
-        }
+        // Không còn auto-dismiss — user tự quyết
+        // private static bool IsAlreadyHasTask(string emailSubject, List<string> taskTitles)
+        // {
+        //     string clean = Regex.Replace(emailSubject, @"^(Re|FW|Fwd)\s*:\s*", "", RegexOptions.IgnoreCase).Trim();
+        //     if (string.IsNullOrEmpty(clean)) return false;
+        //     foreach (var title in taskTitles)
+        //     {
+        //         if (string.IsNullOrEmpty(title)) continue;
+        //         if (title.Contains(clean, StringComparison.OrdinalIgnoreCase)) return true;
+        //         if (clean.Contains(title, StringComparison.OrdinalIgnoreCase)) return true;
+        //     }
+        //     return false;
+        // }
 
         private List<EmailAssignment> ParseAssignments(
             List<EmailMessage> emails,
             string currentUserName,
-            string currentUserDisplayName,
-            List<TaskItem> existingTasks)
+            string currentUserDisplayName)
         {
             var result = new List<EmailAssignment>();
 
@@ -336,12 +371,6 @@ namespace TaskApp_WinUI3.Services
             string? privateName = ConfigLoader.GetPrivateNameForUser(currentUserName);
             if (!string.IsNullOrEmpty(privateName))
                 userNamesToFind = userNamesToFind.Append(privateName).ToArray();
-
-            // Cross-reference titles
-            List<string> taskTitles = existingTasks?
-                .Select(t => t.Title?.Trim() ?? "")
-                .Where(t => !string.IsNullOrEmpty(t))
-                .ToList() ?? new();
 
             foreach (var msg in emails)
             {
@@ -365,9 +394,7 @@ namespace TaskApp_WinUI3.Services
                 if (!nameMatch)
                     continue;
 
-                bool alreadyHasTask = IsAlreadyHasTask(subject, taskTitles);
-                if (alreadyHasTask)
-                    WriteLog($"Auto-dismiss (trùng task): '{Truncate(subject, 60)}'");
+                // Không còn auto-dismiss — user tự quyết đã có task hay chưa
 
                 string[] attachmentNames;
                 if (msg.Attachments != null && msg.Attachments.Count > 0)
@@ -392,7 +419,7 @@ namespace TaskApp_WinUI3.Services
                     BodyPreview = Truncate(body, 300),
                     IsNoticed = false,
                     IsTaskCreated = false,
-                    IsDismissed = alreadyHasTask,
+                    IsDismissed = false,
                     HasAttachments = attachmentNames.Length > 0,
                     AttachmentNames = attachmentNames.ToList(),
                     TaskFolder = string.IsNullOrEmpty(folderHint) ? null : folderHint
@@ -486,16 +513,16 @@ namespace TaskApp_WinUI3.Services
         {
             try
             {
-                var env = EnvLoader.Load(EnvPath);
-                if (!env.ContainsKey("EWS_EMAIL") || !env.ContainsKey("EWS_PASS") || !env.ContainsKey("EWS_URL"))
+                if (string.IsNullOrEmpty(ConfigLoader.EwsPass) || string.IsNullOrEmpty(ConfigLoader.EwsUrl))
                     return;
 
                 ServicePointManager.ServerCertificateValidationCallback += (_, _, _, _) => true;
 
+                string ewsEmail = $"{ConfigLoader.CurrentUser}@vinhtan4tpp.evn.vn";
                 var service = new ExchangeService(ExchangeVersion.Exchange2013_SP1)
                 {
-                    Credentials = new WebCredentials(env["EWS_EMAIL"], env["EWS_PASS"]),
-                    Url = new Uri(env["EWS_URL"]),
+                    Credentials = new WebCredentials(ewsEmail, ConfigLoader.EwsPass),
+                    Url = new Uri(ConfigLoader.EwsUrl),
                     UseDefaultCredentials = false
                 };
 

@@ -8,6 +8,45 @@ namespace TaskApp_WinUI3.Services
 {
     public static class FolderService
     {
+        public static string ResolveFolderPath(TaskItem task)
+        {
+            if (task == null || string.IsNullOrEmpty(task.Folder))
+                return string.Empty;
+
+            string fullPath = string.Empty;
+
+            if (task.IsPrivate && !string.IsNullOrEmpty(task.TargetUser))
+            {
+                var (_, userSettings) = SettingsService.LoadSettings();
+                string? privateRoot = userSettings.PrivateRootPath;
+                if (!string.IsNullOrEmpty(privateRoot))
+                {
+                    fullPath = Path.Combine(privateRoot, "Năm " + task.Year, task.Folder.TrimStart('\\', '/'));
+                }
+            }
+
+            if (string.IsNullOrEmpty(fullPath) && !string.IsNullOrEmpty(task.CalculatedLocalPath))
+            {
+                fullPath = task.CalculatedLocalPath;
+            }
+
+            if (string.IsNullOrEmpty(fullPath))
+            {
+                fullPath = SettingsService.GetCalculatedPath(task.Folder);
+            }
+
+            if (string.IsNullOrEmpty(fullPath))
+            {
+                string? oneDriveRoot = ConfigLoader.GetPathForCurrentUser();
+                if (!string.IsNullOrEmpty(oneDriveRoot))
+                {
+                    fullPath = Path.Combine(oneDriveRoot, "Năm " + task.Year, task.Folder.TrimStart('\\', '/'));
+                }
+            }
+
+            return fullPath;
+        }
+
         public static (string? Error, string? FullPath) OpenOneDriveFolder(TaskItem selectedTask)
         {
             if (!ConfigLoader.IsOneDriveRunning())
@@ -16,37 +55,7 @@ namespace TaskApp_WinUI3.Services
             if (selectedTask == null || string.IsNullOrEmpty(selectedTask.Folder))
                 return ("Thông tin hồ sơ không hợp lệ.", null);
 
-            string fullPath = string.Empty;
-
-            if (selectedTask.IsPrivate && !string.IsNullOrEmpty(selectedTask.TargetUser))
-            {
-                var (_, userSettings) = SettingsService.LoadSettings();
-                string? privateRoot = userSettings.PrivateRootPath;
-                if (!string.IsNullOrEmpty(privateRoot))
-                {
-                    fullPath = Path.Combine(privateRoot, "Năm " + selectedTask.Year, selectedTask.Folder.TrimStart('\\', '/'));
-                }
-            }
-
-            if (string.IsNullOrEmpty(fullPath) && !string.IsNullOrEmpty(selectedTask.CalculatedLocalPath))
-            {
-                fullPath = selectedTask.CalculatedLocalPath;
-            }
-
-            if (string.IsNullOrEmpty(fullPath))
-            {
-                fullPath = SettingsService.GetCalculatedPath(selectedTask.Folder);
-            }
-
-            if (string.IsNullOrEmpty(fullPath))
-            {
-                string? oneDriveRoot = ConfigLoader.GetPathForCurrentUser();
-                if (!string.IsNullOrEmpty(oneDriveRoot))
-                {
-                    fullPath = Path.Combine(oneDriveRoot, "Năm " + selectedTask.Year, selectedTask.Folder.TrimStart('\\', '/'));
-                }
-            }
-
+            string fullPath = ResolveFolderPath(selectedTask);
             return ExecuteOpenFolder(fullPath);
         }
 

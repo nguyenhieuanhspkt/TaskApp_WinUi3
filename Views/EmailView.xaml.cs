@@ -36,25 +36,34 @@ namespace TaskApp_WinUI3.Views
             LoadingRing.Visibility = Visibility.Visible;
             LoadingRing.IsActive = true;
             EmptyText.Visibility = Visibility.Collapsed;
+            ConfigHint.Visibility = Visibility.Collapsed;
 
             try
             {
+                if (!EmailAssignmentService.HasConfig())
+                {
+                    ConfigHint.Visibility = Visibility.Visible;
+                    EmptyText.Visibility = Visibility.Collapsed;
+                    return;
+                }
+
                 if (_viewModel != null)
                     await _viewModel.CheckEmailAssignmentsAsync();
 
-                var unseen = _viewModel?.EmailAssignments
-                    .Where(a => !a.IsNoticed && !a.IsDismissed)
+                var items = _viewModel?.EmailAssignments
                     .OrderByDescending(a => a.ReceivedAt)
                     .ToList() ?? new List<EmailAssignment>();
 
                 Emails.Clear();
-                foreach (var email in unseen)
+                foreach (var email in items)
                     Emails.Add(email);
 
                 EmptyText.Visibility = Emails.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
-                SummaryText.Text = Emails.Count > 0
-                    ? $"Tổng cộng: {Emails.Count} email chưa xử lý"
-                    : string.Empty;
+                int pending = items.Count(e => !e.IsTaskCreated);
+                int done = items.Count(e => e.IsTaskCreated);
+                SummaryText.Text = done > 0
+                    ? $"Tổng: {items.Count} · {pending} chưa xử lý · {done} đã xử lý"
+                    : $"Tổng: {items.Count} email · {pending} chưa xử lý";
             }
             catch (Exception ex)
             {
@@ -73,10 +82,18 @@ namespace TaskApp_WinUI3.Views
         {
             if (sender is Button btn && btn.Tag is EmailAssignment email && _viewModel != null)
             {
+                if (email.IsTaskCreated) return;
                 var form = new NewTaskForm();
                 form.TitleInput.Text = email.Subject;
                 form.ReceiveDateInput.Date = DateTimeOffset.Now;
-                form.DeadlineInput.Date = DateTimeOffset.Now.AddDays(3);
+                string defaultCat = MapCategoryFromUI(form.CategoryInput);
+                form.DeadlineInput.Date = DateTimeOffset.Now.AddDays(SettingsService.GetDefaultDeadlineDays(defaultCat));
+
+                form.CategoryInput.SelectionChanged += (_, _) =>
+                {
+                    string cat = MapCategoryFromUI(form.CategoryInput);
+                    form.DeadlineInput.Date = DateTimeOffset.Now.AddDays(SettingsService.GetDefaultDeadlineDays(cat));
+                };
 
                 ContentDialog dialog = new()
                 {
@@ -100,8 +117,7 @@ namespace TaskApp_WinUI3.Views
                         return;
                     }
 
-                    string display = (form.CategoryInput.SelectedItem as ComboBoxItem)?.Content?.ToString() ?? "Khác";
-                    string category = MapCategoryFromUI(display);
+                    string category = MapCategoryFromUI(form.CategoryInput);
                     string groupId = form.GroupCodeInput.Text?.Trim() ?? string.Empty;
 
                     if ((category == "dau_thau" || category == "tham_tra") && string.IsNullOrEmpty(groupId))
@@ -113,7 +129,8 @@ namespace TaskApp_WinUI3.Views
 
                     DateTime receiveDate = form.ReceiveDateInput.Date?.DateTime ?? DateTime.Today;
                     DateTime dueDate = receiveDate.AddDays(1);
-                    DateTime deadline = form.DeadlineInput.Date?.DateTime ?? receiveDate.AddDays(3);
+                    string cat = MapCategoryFromUI(form.CategoryInput);
+                    DateTime deadline = form.DeadlineInput.Date?.DateTime ?? receiveDate.AddDays(SettingsService.GetDefaultDeadlineDays(cat));
 
                     dialog.IsPrimaryButtonEnabled = false;
 
@@ -161,11 +178,15 @@ namespace TaskApp_WinUI3.Views
         {
             if (sender is Button btn && btn.Tag is EmailAssignment email && _viewModel != null)
             {
-                _viewModel.DismissEmailAssignment(email);
-                Emails.Remove(email);
-                SummaryText.Text = Emails.Count > 0
-                    ? $"Tổng cộng: {Emails.Count} email chưa xử lý"
-                    : string.Empty;
+                _viewModel.MarkManualTaskCreated(email);
+                // Cập nhật lại để badge/opacity thay đổi trong UI
+                var idx = Emails.IndexOf(email);
+                if (idx >= 0)
+                {
+                    Emails.RemoveAt(idx);
+                    Emails.Insert(idx, email);
+                }
+                SummaryText.Text = $"{Emails.Count(e => !e.IsTaskCreated)} chưa xử lý · {Emails.Count(e => e.IsTaskCreated)} đã xử lý";
             }
         }
 
@@ -185,16 +206,21 @@ namespace TaskApp_WinUI3.Views
             }
         }
 
-        private static string MapCategoryFromUI(string? input)
+        private static string MapCategoryFromUI(ComboBox comboBox)
         {
-            return input switch
+            string display = (comboBox.SelectedItem as ComboBoxItem)?.Content?.ToString() ?? "Khác";
+            return display switch
             {
                 "Dự toán" => "du_toan",
                 "Đấu thầu" => "dau_thau",
                 "Thẩm tra" => "tham_tra",
-                "Quyết toán" => "quyet_toan",
-                _ => "du_toan"
+                _ => "khac"
             };
+        }
+
+        private void OnGoToSettingsClick(object sender, RoutedEventArgs e)
+        {
+            this.Frame?.Navigate(typeof(SettingsPage), "user");
         }
     }
 }

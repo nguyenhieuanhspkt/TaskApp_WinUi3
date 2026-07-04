@@ -26,6 +26,8 @@ namespace TaskApp_WinUI3.Services
         public string UserEmail { get; set; } = string.Empty;
         public string LocalRootPath { get; set; } = string.Empty;
         public string PrivateRootPath { get; set; } = string.Empty;
+        public int DefaultDeadlineDuToan { get; set; } = 2;
+        public int DefaultDeadlineKhac { get; set; } = 3;
     }
 
     public static class SettingsService
@@ -47,6 +49,8 @@ namespace TaskApp_WinUI3.Services
         private const string KeyUserEmail = "UserEmail";
         private const string KeyLocalRootPath = "LocalRootPath";
         private const string KeyPrivateRootPath = "PrivateRootPath";
+        private const string KeyDefaultDeadlineDuToan = "DefaultDeadlineDuToan";
+        private const string KeyDefaultDeadlineKhac = "DefaultDeadlineKhac";
         private const string KeyTokenCache = "TokenCache";
         private const string KeyTokenExpiry = "TokenExpiry";
         private const string KeyAdminTokenCache = "AdminTokenCache";
@@ -165,6 +169,8 @@ namespace TaskApp_WinUI3.Services
             SetSettingString(KeyUserEmail, user.UserEmail, saveImmediately: false);
             SetSettingString(KeyLocalRootPath, user.LocalRootPath, saveImmediately: false);
             SetSettingString(KeyPrivateRootPath, user.PrivateRootPath, saveImmediately: false);
+            SetSettingString(KeyDefaultDeadlineDuToan, user.DefaultDeadlineDuToan.ToString(), saveImmediately: false);
+            SetSettingString(KeyDefaultDeadlineKhac, user.DefaultDeadlineKhac.ToString(), saveImmediately: false);
             SaveUnpackagedSettings();
         }
 
@@ -186,11 +192,16 @@ namespace TaskApp_WinUI3.Services
                 ListName = string.IsNullOrEmpty(GetSettingString(KeyListName)) ? "TaskApp_Database" : GetSettingString(KeyListName)
             };
 
+            int TryParseInt(string s, int fallback) =>
+                int.TryParse(s, out var val) ? val : fallback;
+
             var user = new UserSettings
             {
                 UserEmail = GetSettingString(KeyUserEmail),
                 LocalRootPath = GetSettingString(KeyLocalRootPath),
-                PrivateRootPath = GetSettingString(KeyPrivateRootPath)
+                PrivateRootPath = GetSettingString(KeyPrivateRootPath),
+                DefaultDeadlineDuToan = TryParseInt(GetSettingString(KeyDefaultDeadlineDuToan), 2),
+                DefaultDeadlineKhac = TryParseInt(GetSettingString(KeyDefaultDeadlineKhac), 3)
             };
 
             return (admin, user);
@@ -482,6 +493,16 @@ namespace TaskApp_WinUI3.Services
                 return path;
             }
             return string.Empty;
+        }
+
+        public static int GetDefaultDeadlineDays(string category)
+        {
+            var settings = LoadSettings();
+            return category switch
+            {
+                "du_toan" => settings.user.DefaultDeadlineDuToan,
+                _ => settings.user.DefaultDeadlineKhac
+            };
         }
     }
 }

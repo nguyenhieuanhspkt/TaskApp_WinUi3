@@ -63,5 +63,20 @@ namespace TaskApp_WinUI3.Models
                 return $"{(int)span.TotalDays} ngày trước";
             }
         }
+
+        [JsonIgnore]
+        public Visibility CreateButtonVisibility =>
+            IsTaskCreated ? Visibility.Collapsed : Visibility.Visible;
+
+        [JsonIgnore]
+        public Visibility TaskCreatedBadgeVisibility =>
+            IsTaskCreated ? Visibility.Visible : Visibility.Collapsed;
+
+        [JsonIgnore]
+        public double CardOpacity => IsTaskCreated ? 0.55 : 1.0;
+
+        [JsonIgnore]
+        public string StatusText =>
+            IsTaskCreated ? "✅ Đã tạo hồ sơ" : "";
     }
 }

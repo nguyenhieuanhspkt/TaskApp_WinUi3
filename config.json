@@ -53,5 +53,9 @@
   },
   "PrivateFolderUrl": "",
   "AnchorIp": "10.156.42.201",
-  "ApiPort": 9876
+  "ApiPort": 9876,
+  "EwsUrl": "https://mail.vinhtan4tpp.evn.vn/EWS/Exchange.asmx",
+  "EwsManagerEmails": "hoangbh@vinhtan4tpp.evn.vn",
+  "EwsPass": "",
+  "EwsFolder": ""
 }

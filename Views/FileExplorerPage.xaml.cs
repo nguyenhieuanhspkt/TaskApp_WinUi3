@@ -70,23 +70,7 @@ namespace TaskApp_WinUI3.Views
         {
             if (_task == null) return;
 
-            if (!string.IsNullOrEmpty(_task.CalculatedLocalPath) && Directory.Exists(_task.CalculatedLocalPath))
-            {
-                _rootPath = _task.CalculatedLocalPath;
-            }
-            else
-            {
-                _rootPath = SettingsService.GetCalculatedPath(_task.Folder);
-            }
-
-            if (string.IsNullOrEmpty(_rootPath) || !Directory.Exists(_rootPath))
-            {
-                string? oneDriveRoot = ConfigLoader.GetPathForCurrentUser();
-                if (!string.IsNullOrEmpty(oneDriveRoot))
-                {
-                    _rootPath = Path.Combine(oneDriveRoot, $"Năm {_task.Year}", _task.Folder.TrimStart('\\', '/'));
-                }
-            }
+            _rootPath = FolderService.ResolveFolderPath(_task);
 
             if (string.IsNullOrEmpty(_rootPath) || !Directory.Exists(_rootPath))
             {
