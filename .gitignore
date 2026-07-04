@@ -37,6 +37,10 @@ Backend/*.db
 build/
 Tools/transfer_server.exe
 
+# Publish artifacts
+Publish/
+Publish.rar
+
 # Temp / debug output
 *.out.txt
 *.err.txt
