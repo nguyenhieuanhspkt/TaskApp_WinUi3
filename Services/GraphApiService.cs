@@ -244,15 +244,14 @@ namespace TaskApp_WinUI3.Services
             return info;
         }
 
-        private async Task<DriveInfoCache> GetDriveInfoAsync(bool isPrivate)
+        private async Task<DriveInfoCache?> GetDriveInfoAsync(bool isPrivate)
         {
             string? url = isPrivate ? ConfigLoader.PrivateFolderUrl : ConfigLoader.SharedFolderUrl;
+
+            // Thay vì ném lỗi, ta trả về null để báo hiệu thiếu cấu hình
             if (string.IsNullOrEmpty(url))
             {
-                // Ném lỗi với thông báo cụ thể để UI bắt lấy
-                throw new InvalidOperationException(isPrivate
-                    ? "Chưa cấu hình Private Folder URL. Hãy thiết lập trong Settings."
-                    : "Chưa cấu hình Shared Folder URL. Hãy thiết lập trong Settings.");
+                return null;
             }
             return await ResolveDriveInfoFromUrlAsync(url);
         }
@@ -599,11 +598,8 @@ namespace TaskApp_WinUI3.Services
                     {
                         driveInfo = privateDriveInfo;
                         string? privateName = ConfigLoader.GetPrivateNameForUser(targetUser);
-                        string? privatePath = ConfigLoader.GetPrivatePathForUser(targetUser);
                         if (string.IsNullOrEmpty(privateName)) continue;
-                        path = string.IsNullOrEmpty(privatePath)
-                            ? $"Năm {year}/{privateName}/{folderName}"
-                            : $"{privatePath}/Năm {year}/{privateName}/{folderName}";
+                        path = $"Năm {year}/{folderName}";
                     }
                     else
                     {
@@ -738,13 +734,52 @@ namespace TaskApp_WinUI3.Services
 
         private static string BuildPath(string taskFolder, int year, bool isPrivate, string? targetUser)
         {
-            if (isPrivate && !string.IsNullOrEmpty(targetUser))
-            {
-                string? privateName = ConfigLoader.GetPrivateNameForUser(targetUser);
-                if (!string.IsNullOrEmpty(privateName))
-                    return $"Năm {year}/{privateName}/{taskFolder}";
-            }
             return $"Năm {year}/{taskFolder}";
+        }
+
+        /// <summary>
+        /// Tự động tìm URL của private folder từ insights/shared.
+        /// Filter: resourceVisualization.title == tên (VD: "Kiệt")
+        ///      && resourceVisualization.containerDisplayName == "Bùi Huy Hoàng"
+        /// Return: resourceReference.webUrl
+        /// </summary>
+        public async Task<string?> ResolvePrivateFolderUrlFromSharedAsync(string targetFolderName)
+        {
+            try
+            {
+                var client = await GetAuthenticatedClientAsync();
+                var response = await client.GetAsync(
+                    "https://graph.microsoft.com/v1.0/me/insights/shared?$select=resourceVisualization,resourceReference");
+                response.EnsureSuccessStatusCode();
+                string json = await response.Content.ReadAsStringAsync();
+                using var doc = JsonDocument.Parse(json);
+
+                foreach (var item in doc.RootElement.GetProperty("value").EnumerateArray())
+                {
+                    if (!item.TryGetProperty("resourceVisualization", out var vis)) continue;
+
+                    // Filter theo tên folder
+                    if (!vis.TryGetProperty("title", out var titleProp) ||
+                        !string.Equals(titleProp.GetString(), targetFolderName, StringComparison.OrdinalIgnoreCase))
+                        continue;
+
+                    // Filter theo người share: Bùi Huy Hoàng
+                    if (!vis.TryGetProperty("containerDisplayName", out var ownerProp) ||
+                        !string.Equals(ownerProp.GetString(), "Bùi Huy Hoàng", StringComparison.OrdinalIgnoreCase))
+                        continue;
+
+                    if (item.TryGetProperty("resourceReference", out var refProp) &&
+                        refProp.TryGetProperty("webUrl", out var urlProp))
+                    {
+                        return urlProp.GetString();
+                    }
+                }
+            }
+            catch (Exception ex)
+            {
+                System.Diagnostics.Debug.WriteLine($"[GraphApi] Lỗi ResolvePrivateFolderUrlFromSharedAsync: {ex.Message}");
+            }
+            return null;
         }
 
         private static string? DecodePermissionId(string permissionId)

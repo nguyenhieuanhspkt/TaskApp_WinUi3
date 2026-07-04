@@ -43,7 +43,7 @@ namespace TaskApp_WinUI3.Helpers
         public static string ClientId { get; private set; } = string.Empty;
 
         // 2b. Cấu hình LAN Anchor Protocol
-        public static string AnchorIp { get; set; } = "192.168.1.200";
+        public static string AnchorIp { get; set; } = "10.156.42.201";
         public static int ApiPort { get; set; } = 9876;
 
         // 3. Cache đường dẫn để tối ưu tốc độ

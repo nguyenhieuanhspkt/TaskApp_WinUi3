@@ -44,7 +44,21 @@ namespace TaskApp_WinUI3.Views
                 if (!string.IsNullOrEmpty(resolvedEmail))
                     user.UserEmail = resolvedEmail;
                 if (!string.IsNullOrEmpty(resolvedLocalPath))
+                {
                     user.LocalRootPath = resolvedLocalPath;
+                    // Auto-derive PrivateRootPath từ UserPrivatePaths
+                    string? privateSuffix = ConfigLoader.GetPrivatePathForUser(selectedUser);
+                    if (!string.IsNullOrEmpty(privateSuffix))
+                    {
+                        string? parentDir = Path.GetDirectoryName(resolvedLocalPath);
+                        if (!string.IsNullOrEmpty(parentDir))
+                        {
+                            string derivedPath = System.IO.Path.Combine(parentDir, privateSuffix);
+                            if (Directory.Exists(derivedPath))
+                                user.PrivateRootPath = derivedPath;
+                        }
+                    }
+                }
 
                 SettingsService.SaveSettings(admin, user);
                 ConfigLoader.CurrentUser = selectedUser;

@@ -211,10 +211,9 @@ namespace TaskApp_WinUI3.Services
             {
                 var (_, userSettings) = SettingsService.LoadSettings();
                 string? privateRoot = userSettings.PrivateRootPath;
-                string? privateName = ConfigLoader.GetPrivateNameForUser(targetUser!);
-                if (!string.IsNullOrEmpty(privateRoot) && !string.IsNullOrEmpty(privateName))
+                if (!string.IsNullOrEmpty(privateRoot))
                 {
-                    string customRoot = Path.Combine(privateRoot, $"Năm {CurrentYear}", privateName);
+                    string customRoot = Path.Combine(privateRoot, $"Năm {CurrentYear}");
                     reused = _apiService.ClaimDeletedFolder(CurrentYear, customRoot);
                 }
             }
@@ -242,12 +241,11 @@ namespace TaskApp_WinUI3.Services
             {
                 var (_, userSettings) = SettingsService.LoadSettings();
                 string? privateRoot = userSettings.PrivateRootPath;
-                string? privateName = ConfigLoader.GetPrivateNameForUser(targetUser!);
-                if (string.IsNullOrEmpty(privateRoot) || string.IsNullOrEmpty(privateName))
+                if (string.IsNullOrEmpty(privateRoot))
                 {
                     return (false, null, "Chưa cấu hình thư mục hồ sơ mật.");
                 }
-                string customRoot = System.IO.Path.Combine(privateRoot, $"Năm {CurrentYear}", privateName);
+                string customRoot = Path.Combine(privateRoot, $"Năm {CurrentYear}");
                 
                 string taskPath = Path.Combine(customRoot, folderName);
                 if (!Directory.Exists(taskPath))

@@ -22,10 +22,9 @@ namespace TaskApp_WinUI3.Services
             {
                 var (_, userSettings) = SettingsService.LoadSettings();
                 string? privateRoot = userSettings.PrivateRootPath;
-                string? privateName = ConfigLoader.GetPrivateNameForUser(selectedTask.TargetUser);
-                if (!string.IsNullOrEmpty(privateRoot) && !string.IsNullOrEmpty(privateName))
+                if (!string.IsNullOrEmpty(privateRoot))
                 {
-                    fullPath = Path.Combine(privateRoot, "Năm " + selectedTask.Year, privateName, selectedTask.Folder.TrimStart('\\', '/'));
+                    fullPath = Path.Combine(privateRoot, "Năm " + selectedTask.Year, selectedTask.Folder.TrimStart('\\', '/'));
                 }
             }
 

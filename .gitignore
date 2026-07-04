@@ -40,6 +40,8 @@ Tools/transfer_server.exe
 # Publish artifacts
 Publish/
 Publish.rar
+publish_folder/
+publish_new/
 
 # Temp / debug output
 *.out.txt

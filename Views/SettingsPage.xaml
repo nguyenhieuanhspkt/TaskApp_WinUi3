@@ -65,9 +65,18 @@
                                         <Run Text="URL OneDrive chia sẻ (của Hoàng - task mật)"/>
                                         <Run Text="💡 chỉ cần nhập 1 lần, app tự ghi nhớ" FontSize="10" Foreground="{ThemeResource SystemAccentColor}"/>
                                     </TextBlock>
-                                    <TextBox x:Name="PrivateFolderUrlTextBox" PlaceholderText="Dán URL OneDrive của Hoàng..."/>
+                                    <StackPanel Orientation="Horizontal" Spacing="8">
+                                        <TextBox x:Name="PrivateFolderUrlTextBox" PlaceholderText="Dán URL OneDrive của Hoàng..." Width="400" VerticalAlignment="Center"/>
+                                        <Button x:Name="AutoResolvePrivateUrlBtn"
+                                                Click="OnAutoResolvePrivateUrlClick"
+                                                ToolTipService.ToolTip="Tự động tìm từ OneDrive shared items"
+                                                Width="36" Height="36" CornerRadius="18" Padding="0"
+                                                VerticalAlignment="Center">
+                                            <FontIcon Glyph="&#xE72C;" FontSize="14"/>
+                                        </Button>
+                                    </StackPanel>
                                     <TextBlock FontSize="11" Foreground="{ThemeResource TextFillColorTertiaryBrush}" TextWrapping="Wrap"
-                                               Text="Đây là URL folder chung của Hoàng. Mỗi user sẽ có 1 folder riêng trong folder này (VD: .../Năm 2026/kietnht, .../Năm 2026/Chinvn)"/>
+                                               Text="Nhập URL thủ công hoặc bấm nút 🔄 để tự động tìm từ OneDrive shared items của bạn."/>
                                 </StackPanel>
 
                                 <!-- Cấu hình nâng cao -->
@@ -163,6 +172,22 @@
                                             </StackPanel>
                                         </Button>
                                     </Grid>
+                                </StackPanel>
+
+                                <StackPanel Spacing="6">
+                                    <TextBlock Text="URL OneDrive hồ sơ mật" FontSize="12" Foreground="{ThemeResource TextFillColorSecondaryBrush}"/>
+                                    <StackPanel Orientation="Horizontal" Spacing="8">
+                                        <TextBox x:Name="UserPrivateFolderUrlTextBox" PlaceholderText="URL OneDrive folder hồ sơ mật (tự động resolve hoặc dán thủ công)..." Width="400" VerticalAlignment="Center"/>
+                                        <Button x:Name="UserAutoResolvePrivateBtn"
+                                                Click="OnUserAutoResolvePrivateUrlClick"
+                                                ToolTipService.ToolTip="Tự động tìm từ OneDrive shared items"
+                                                Width="36" Height="36" CornerRadius="18" Padding="0"
+                                                VerticalAlignment="Center">
+                                            <FontIcon Glyph="&#xE72C;" FontSize="14"/>
+                                        </Button>
+                                    </StackPanel>
+                                    <TextBlock FontSize="11" Foreground="{ThemeResource TextFillColorTertiaryBrush}" TextWrapping="Wrap"
+                                               Text="Nhập URL thủ công hoặc bấm nút 🔄 để tự động tìm từ OneDrive shared items của bạn."/>
                                 </StackPanel>
                             </StackPanel>
                         </Border>
@@ -299,6 +324,26 @@
                                         <TextBlock Text="Làm mới thông tin"/>
                                     </StackPanel>
                                 </Button>
+                            </StackPanel>
+                        </Border>
+
+                        <!-- Test Card: Resolve Private URL từ sharedWithMe -->
+                        <Border Background="{ThemeResource CardBackgroundFillColorDefaultBrush}" BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}" BorderThickness="1" CornerRadius="8" Padding="20">
+                            <StackPanel Spacing="12">
+                                <TextBlock Text="Kiểm tra Private Folder URL" FontSize="16" FontWeight="SemiBold"/>
+                                <TextBlock FontSize="12" Foreground="{ThemeResource TextFillColorSecondaryBrush}" TextWrapping="Wrap"
+                                           Text="Thử resolve PrivateFolderUrl từ sharedWithMe Graph API dùng UserPrivateNames (VD: Kiệt, Chi, Hiếu)."/>
+                                <StackPanel Orientation="Horizontal" Spacing="8">
+                                    <Button x:Name="TestResolvePrivateUrlBtn" Click="OnTestResolvePrivateUrlClick"
+                                            Padding="12,6" CornerRadius="8">
+                                        <StackPanel Orientation="Horizontal" Spacing="6">
+                                            <FontIcon Glyph="&#xE72C;" FontSize="14"/>
+                                            <TextBlock Text="Kiểm tra resolve URL"/>
+                                        </StackPanel>
+                                    </Button>
+                                    <ProgressRing x:Name="TestResolvePrivateUrlRing" Width="20" Height="20" IsActive="False" Visibility="Collapsed"/>
+                                </StackPanel>
+                                <TextBlock x:Name="TestResolvePrivateUrlResult" FontSize="12" TextWrapping="Wrap" Visibility="Collapsed"/>
                             </StackPanel>
                         </Border>
 

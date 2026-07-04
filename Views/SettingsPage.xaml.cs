@@ -8,6 +8,7 @@ using System.Threading.Tasks;
 using System.Diagnostics;
 using System.Text.Json;
 using System.Linq;
+using System.Text;
 using TaskApp_WinUI3.Services;
 using TaskApp_WinUI3.Helpers;
 using TaskApp_WinUI3.Messages;
@@ -152,6 +153,7 @@ namespace TaskApp_WinUI3.Views
                 UserEmailTextBox.Text = user.UserEmail;
                 LocalPathTextBox.Text = user.LocalRootPath;
                 PrivatePathTextBox.Text = user.PrivateRootPath;
+                UserPrivateFolderUrlTextBox.Text = ConfigLoader.PrivateFolderUrl;
                 UpdateAdminUI();
             }
             catch (Exception ex)
@@ -236,6 +238,214 @@ namespace TaskApp_WinUI3.Views
             return hWnd;
         }
 
+        private async void OnTestResolvePrivateUrlClick(object sender, RoutedEventArgs e)
+        {
+            TestResolvePrivateUrlBtn.IsEnabled = false;
+            TestResolvePrivateUrlRing.IsActive = true;
+            TestResolvePrivateUrlRing.Visibility = Visibility.Visible;
+            TestResolvePrivateUrlResult.Visibility = Visibility.Collapsed;
+
+            try
+            {
+                string? userName = ConfigLoader.CurrentUser;
+                string? privateName = ConfigLoader.GetPrivateNameForUser(userName);
+
+                var sb = new StringBuilder();
+                sb.AppendLine($"User hiện tại: {userName}");
+                sb.AppendLine($"PrivateName: {privateName ?? "(null)"}");
+
+                if (string.IsNullOrEmpty(privateName))
+                {
+                    // Thử tất cả user
+                    sb.AppendLine();
+                    sb.AppendLine("Không tìm thấy PrivateName cho user hiện tại.");
+                    sb.AppendLine("Thử từng user có trong cấu hình:");
+
+                    var graphApi = new GraphApiService();
+                    foreach (string user in ConfigLoader.GetAllUsernames())
+                    {
+                        string? pn = ConfigLoader.GetPrivateNameForUser(user);
+                        if (string.IsNullOrEmpty(pn)) continue;
+
+                        sb.AppendLine();
+                        sb.AppendLine($"  User: {user} → PrivateName: \"{pn}\"");
+                        try
+                        {
+                            string? url = await graphApi.ResolvePrivateFolderUrlFromSharedAsync(pn);
+                            if (!string.IsNullOrEmpty(url))
+                                sb.AppendLine($"  ✅ Tìm thấy: {url}");
+                            else
+                                sb.AppendLine($"  ❌ Không tìm thấy folder \"{pn}\" của Hoàng");
+                        }
+                        catch (Exception ex)
+                        {
+                            sb.AppendLine($"  ❌ Lỗi API: {ex.Message}");
+                        }
+                    }
+                }
+                else
+                {
+                    sb.AppendLine();
+                    sb.AppendLine($"Đang tìm folder \"{privateName}\" của Hoàng từ insights/shared...");
+
+                    var graphApi = new GraphApiService();
+                    string? url = await graphApi.ResolvePrivateFolderUrlFromSharedAsync(privateName);
+
+                    if (!string.IsNullOrEmpty(url))
+                    {
+                        sb.AppendLine($"✅ THÀNH CÔNG!");
+                        sb.AppendLine($"URL: {url}");
+                        sb.AppendLine();
+                        sb.AppendLine("Gợi ý: Nếu URL này đúng, copy vào ô PrivateFolderUrl ở tab Admin.");
+                    }
+                    else
+                    {
+                        sb.AppendLine($"❌ KHÔNG TÌM THẤY folder \"{privateName}\" của Hoàng.");
+                        sb.AppendLine();
+                        sb.AppendLine("Nguyên nhân có thể:");
+                        sb.AppendLine("  1. Folder chưa được share với bạn");
+                        sb.AppendLine("  2. Bạn chưa đăng nhập tài khoản OneDrive tương ứng");
+                        sb.AppendLine("  3. Tên folder trên OneDrive khác với UserPrivateNames");
+                    }
+                }
+
+                TestResolvePrivateUrlResult.Text = sb.ToString();
+            }
+            catch (Exception ex)
+            {
+                TestResolvePrivateUrlResult.Text = $"LỖI: {ex.Message}\n{ex}";
+            }
+
+            TestResolvePrivateUrlResult.Visibility = Visibility.Visible;
+            TestResolvePrivateUrlBtn.IsEnabled = true;
+            TestResolvePrivateUrlRing.IsActive = false;
+            TestResolvePrivateUrlRing.Visibility = Visibility.Collapsed;
+        }
+
+        private async void OnAutoResolvePrivateUrlClick(object sender, RoutedEventArgs e)
+        {
+            AutoResolvePrivateUrlBtn.IsEnabled = false;
+            AutoResolvePrivateUrlBtn.Content = new ProgressRing
+            {
+                IsActive = true,
+                Width = 16,
+                Height = 16
+            };
+
+            try
+            {
+                string? targetName = ConfigLoader.GetPrivatePathForUser(ConfigLoader.CurrentUser);
+                if (string.IsNullOrEmpty(targetName))
+                {
+                    // Fallback: lấy giá trị của user đầu tiên
+                    targetName = ConfigLoader.GetAllUsernames()
+                        .Select(u => ConfigLoader.GetPrivatePathForUser(u))
+                        .FirstOrDefault(p => !string.IsNullOrEmpty(p));
+                }
+
+                if (string.IsNullOrEmpty(targetName))
+                {
+                    await ShowMessageDialog("Không tìm thấy cấu hình",
+                        "Không có tên folder mục tiêu nào trong cấu hình. Vui lòng kiểm tra UserPrivatePaths trong config.json.");
+                    return;
+                }
+
+                var graphApi = new GraphApiService();
+                string? url = await graphApi.ResolvePrivateFolderUrlFromSharedAsync(targetName);
+
+                if (!string.IsNullOrEmpty(url))
+                {
+                    PrivateFolderUrlTextBox.Text = url;
+                    ConfigLoader.SetPrivateFolderUrl(url);
+                    SavePrivateConfigOnly();
+
+                    await ShowMessageDialog("Thành công",
+                        $"Đã tìm thấy URL cho folder \"{targetName}\" và tự động lưu.");
+                }
+                else
+                {
+                    await ShowMessageDialog("Không tìm thấy",
+                        $"Không tìm thấy folder \"{targetName}\" trong OneDrive shared với bạn.\n\n" +
+                        "Kiểm tra:\n" +
+                        "1. Folder đã được share với bạn chưa?\n" +
+                        "2. Bạn đã đăng nhập tài khoản OneDrive tương ứng chưa?\n" +
+                        "3. Hoặc nhập URL thủ công.");
+                }
+            }
+            catch (Exception ex)
+            {
+                System.Diagnostics.Debug.WriteLine($"[SettingsPage] Lỗi auto-resolve: {ex.Message}");
+                await ShowMessageDialog("Lỗi", $"Không thể truy vấn OneDrive: {ex.Message}");
+            }
+            finally
+            {
+                AutoResolvePrivateUrlBtn.IsEnabled = true;
+                AutoResolvePrivateUrlBtn.Content = new FontIcon { Glyph = "\uE72C", FontSize = 14 };
+            }
+        }
+
+        private async void OnUserAutoResolvePrivateUrlClick(object sender, RoutedEventArgs e)
+        {
+            UserAutoResolvePrivateBtn.IsEnabled = false;
+            UserAutoResolvePrivateBtn.Content = new ProgressRing
+            {
+                IsActive = true,
+                Width = 16,
+                Height = 16
+            };
+
+            try
+            {
+                string? privateName = ConfigLoader.GetPrivateNameForUser(ConfigLoader.CurrentUser);
+                if (string.IsNullOrEmpty(privateName))
+                {
+                    await ShowMessageDialog("Không tìm thấy cấu hình",
+                        "Không có tên thư mục riêng nào trong cấu hình. Vui lòng kiểm tra UserPrivatePaths trong config.json.");
+                    return;
+                }
+
+                var graphApi = new GraphApiService();
+                string? url = await graphApi.ResolvePrivateFolderUrlFromSharedAsync(privateName);
+
+                if (!string.IsNullOrEmpty(url))
+                {
+                    UserPrivateFolderUrlTextBox.Text = url;
+                    ConfigLoader.SetPrivateFolderUrl(url);
+                    ConfigLoader.SaveConfig();
+
+                    await ShowMessageDialog("Thành công",
+                        $"Đã tìm thấy URL cho folder \"{privateName}\" và tự động lưu.");
+                }
+                else
+                {
+                    await ShowMessageDialog("Không tìm thấy",
+                        $"Không tìm thấy folder \"{privateName}\" trong OneDrive shared với bạn.\n\n" +
+                        "Kiểm tra:\n" +
+                        "1. Folder đã được share với bạn chưa?\n" +
+                        "2. Bạn đã đăng nhập tài khoản OneDrive tương ứng chưa?\n" +
+                        "3. Hoặc nhập URL thủ công.");
+                }
+            }
+            catch (Exception ex)
+            {
+                System.Diagnostics.Debug.WriteLine($"[SettingsPage] Lỗi user auto-resolve: {ex.Message}");
+                await ShowMessageDialog("Lỗi", $"Không thể truy vấn OneDrive: {ex.Message}");
+            }
+            finally
+            {
+                UserAutoResolvePrivateBtn.IsEnabled = true;
+                UserAutoResolvePrivateBtn.Content = new FontIcon { Glyph = "\uE72C", FontSize = 14 };
+            }
+        }
+
+        /// <summary>
+        /// Lưu riêng PrivateFolderUrl vào config.json (không save toàn bộ settings)
+        /// </summary>
+        private void SavePrivateConfigOnly()
+        {
+            ConfigLoader.SaveConfig();
+        }
+
         private async void OnSaveClick(object sender, RoutedEventArgs e)
         {
             var (oldAdmin, oldUser) = SettingsService.LoadSettings();
@@ -307,7 +517,9 @@ namespace TaskApp_WinUI3.Views
                 SettingsService.SaveSettings(admin, user);
 
                 // Save PrivateFolderUrl to config.json
-                ConfigLoader.SetPrivateFolderUrl(inputPrivateFolderUrl);
+                string userPrivateFolderUrl = UserPrivateFolderUrlTextBox.Text.Trim();
+                string effectivePrivateFolderUrl = string.IsNullOrEmpty(userPrivateFolderUrl) ? inputPrivateFolderUrl : userPrivateFolderUrl;
+                ConfigLoader.SetPrivateFolderUrl(effectivePrivateFolderUrl);
                 ConfigLoader.AnchorIp = AnchorIpTextBox.Text.Trim();
                 if (int.TryParse(ApiPortTextBox.Text.Trim(), out int apiPort) && apiPort > 0)
                     ConfigLoader.ApiPort = apiPort;
@@ -385,6 +597,8 @@ namespace TaskApp_WinUI3.Views
             UserEmailTextBox.IsEnabled = enabled;
             LocalPathTextBox.IsEnabled = enabled;
             PrivatePathTextBox.IsEnabled = enabled;
+            UserPrivateFolderUrlTextBox.IsEnabled = enabled;
+            UserAutoResolvePrivateBtn.IsEnabled = enabled;
             BrowseFolderButton.IsEnabled = enabled;
             BrowsePrivateFolderButton.IsEnabled = enabled;
             EwsEmailTextBox.IsEnabled = enabled;

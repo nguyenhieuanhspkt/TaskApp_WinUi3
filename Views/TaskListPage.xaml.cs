@@ -7,6 +7,7 @@ using Microsoft.UI.Xaml.Navigation;
 using Windows.UI.Text;
 using System;
 using System.Collections.Generic;
+using System.IO;
 using System.Linq;
 using System.Threading.Tasks;
 using TaskApp_WinUI3.Models;
@@ -275,51 +276,16 @@ namespace TaskApp_WinUI3.Views
         {
             string currentUser = ConfigLoader.CurrentUser;
 
-            // 1. Kiểm tra / hỏi PrivateRootPath nếu chưa có
+            // 1. Kiểm tra PrivateRootPath (đã được auto-derive ở LoginPage)
             var (_, userSettings) = SettingsService.LoadSettings();
-            bool hasPrivatePath = !string.IsNullOrEmpty(userSettings.PrivateRootPath);
+            bool hasPrivatePath = !string.IsNullOrEmpty(userSettings.PrivateRootPath) 
+                && Directory.Exists(userSettings.PrivateRootPath);
 
             if (!hasPrivatePath)
             {
-                var pathTextBox = new TextBox
-                {
-                    Header = "Đường dẫn thư mục hồ sơ mật",
-                    PlaceholderText = "VD: D:\\onedrive_bh\\OneDrive - EVN\\Tổ thẩm định",
-                    Text = "D:\\onedrive_bh\\OneDrive - EVN\\Tổ thẩm định",
-                    AcceptsReturn = false,
-                    Width = 400
-                };
-
-                var pathPanel = new StackPanel { Spacing = 8 };
-                pathPanel.Children.Add(new TextBlock
-                {
-                    Text = "Nhập đường dẫn thư mục gốc chứa hồ sơ mật trên OneDrive của Hoàng.\n" +
-                           "Có thể bỏ qua nếu chưa muốn tạo hồ sơ mật.",
-                    TextWrapping = TextWrapping.Wrap
-                });
-                pathPanel.Children.Add(pathTextBox);
-
-                var pathDialog = new ContentDialog
-                {
-                    Title = "Thiết lập thư mục hồ sơ mật",
-                    PrimaryButtonText = "Lưu",
-                    CloseButtonText = "Bỏ qua",
-                    DefaultButton = ContentDialogButton.Primary,
-                    Content = pathPanel,
-                    XamlRoot = this.XamlRoot
-                };
-
-                if (await pathDialog.ShowAsync() == ContentDialogResult.Primary)
-                {
-                    string enteredPath = pathTextBox.Text.Trim();
-                    if (!string.IsNullOrEmpty(enteredPath))
-                    {
-                        var (admin, us) = SettingsService.LoadSettings();
-                        us.PrivateRootPath = enteredPath;
-                        SettingsService.SaveSettings(admin, us);
-                        hasPrivatePath = true;
-                    }
-                }
+                await ShowErrorDialog("Chưa cấu hình hồ sơ mật",
+                    "Không tìm thấy thư mục hồ sơ mật.\nVui lòng vào Cài đặt để kiểm tra đường dẫn.");
+                return;
             }
 
             // 2. Tạo form nhập task
@@ -422,53 +388,16 @@ namespace TaskApp_WinUI3.Views
                 return;
             }
 
-            // Chỉ hỏi PrivateRootPath khi tạo hồ sơ mật
+            // Kiểm tra PrivateRootPath (đã được auto-derive ở LoginPage)
             if (_quickIsPrivate)
             {
                 var (_, userSettings) = SettingsService.LoadSettings();
-                bool hasPrivatePath = !string.IsNullOrEmpty(userSettings.PrivateRootPath);
-
-                if (!hasPrivatePath)
+                if (string.IsNullOrEmpty(userSettings.PrivateRootPath) 
+                    || !Directory.Exists(userSettings.PrivateRootPath))
                 {
-                    var pathTextBox = new TextBox
-                    {
-                        Header = "Đường dẫn thư mục hồ sơ mật",
-                        PlaceholderText = "VD: D:\\onedrive_bh\\OneDrive - EVN\\Tổ thẩm định",
-                        Text = "D:\\onedrive_bh\\OneDrive - EVN\\Tổ thẩm định",
-                        AcceptsReturn = false,
-                        Width = 400
-                    };
-
-                    var pathPanel = new StackPanel { Spacing = 8 };
-                    pathPanel.Children.Add(new TextBlock
-                    {
-                        Text = "Nhập đường dẫn thư mục gốc chứa hồ sơ mật trên OneDrive của Hoàng.\n" +
-                               "Có thể bỏ qua nếu chưa muốn tạo hồ sơ mật.",
-                        TextWrapping = TextWrapping.Wrap
-                    });
-                    pathPanel.Children.Add(pathTextBox);
-
-                    var pathDialog = new ContentDialog
-                    {
-                        Title = "Thiết lập thư mục hồ sơ mật",
-                        PrimaryButtonText = "Lưu",
-                        CloseButtonText = "Bỏ qua",
-                        DefaultButton = ContentDialogButton.Primary,
-                        Content = pathPanel,
-                        XamlRoot = this.XamlRoot
-                    };
-
-                    if (await pathDialog.ShowAsync() == ContentDialogResult.Primary)
-                    {
-                        string enteredPath = pathTextBox.Text.Trim();
-                        if (!string.IsNullOrEmpty(enteredPath))
-                        {
-                            var (admin, us) = SettingsService.LoadSettings();
-                            us.PrivateRootPath = enteredPath;
-                            SettingsService.SaveSettings(admin, us);
-                            hasPrivatePath = true;
-                        }
-                    }
+                    await ShowErrorDialog("Chưa cấu hình hồ sơ mật",
+                        "Không tìm thấy thư mục hồ sơ mật.\nVui lòng vào Cài đặt để kiểm tra đường dẫn.");
+                    return;
                 }
             }
 

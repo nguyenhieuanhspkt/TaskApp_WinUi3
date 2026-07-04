@@ -549,15 +549,13 @@ namespace TaskApp_WinUI3.Services
             {
                 var (_, userSettings) = SettingsService.LoadSettings();
                 string? privateRoot = userSettings.PrivateRootPath;
-                string? privateName = ConfigLoader.GetPrivateNameForUser(task.TargetUser);
-                System.Diagnostics.Debug.WriteLine($"[ApiService] MarkFolderDeleted private: privateRoot='{privateRoot}', privateName='{privateName}'");
-                if (string.IsNullOrEmpty(privateRoot) || string.IsNullOrEmpty(privateName))
+                if (string.IsNullOrEmpty(privateRoot))
                 {
-                    LastFolderError = "Không tìm thấy cấu hình thư mục Private hoặc tên thư mục riêng cho hồ sơ mật.";
-                    System.Diagnostics.Debug.WriteLine($"[ApiService] MarkFolderDeleted FAIL: privateRoot or privateName empty");
+                    LastFolderError = "Không tìm thấy cấu hình thư mục Private cho hồ sơ mật.";
+                    System.Diagnostics.Debug.WriteLine($"[ApiService] MarkFolderDeleted FAIL: privateRoot empty");
                     return false;
                 }
-                oldPath = Path.Combine(privateRoot, $"Năm {task.Year}", privateName, task.Folder);
+                oldPath = Path.Combine(privateRoot, $"Năm {task.Year}", task.Folder);
             }
             else
             {
@@ -611,14 +609,13 @@ namespace TaskApp_WinUI3.Services
             {
                 var (_, userSettings) = SettingsService.LoadSettings();
                 string? privateRoot = userSettings.PrivateRootPath;
-                string? privateName = ConfigLoader.GetPrivateNameForUser(task.TargetUser);
-                if (string.IsNullOrEmpty(privateRoot) || string.IsNullOrEmpty(privateName))
+                if (string.IsNullOrEmpty(privateRoot))
                 {
-                    LastFolderError = "Không tìm thấy cấu hình thư mục Private hoặc tên thư mục riêng cho hồ sơ mật.";
-                    System.Diagnostics.Debug.WriteLine($"[ApiService] DeleteFolderPermanently FAIL: privateRoot or privateName empty");
+                    LastFolderError = "Không tìm thấy cấu hình thư mục Private cho hồ sơ mật.";
+                    System.Diagnostics.Debug.WriteLine($"[ApiService] DeleteFolderPermanently FAIL: privateRoot empty");
                     return false;
                 }
-                oldPath = Path.Combine(privateRoot, $"Năm {task.Year}", privateName, task.Folder);
+                oldPath = Path.Combine(privateRoot, $"Năm {task.Year}", task.Folder);
             }
             else
             {
