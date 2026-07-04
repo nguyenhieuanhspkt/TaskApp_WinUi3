@@ -29,6 +29,10 @@ namespace TaskApp_WinUI3.Helpers
         public Dictionary<string, string> UserInitials { get; set; } = new(StringComparer.OrdinalIgnoreCase);
         public Dictionary<string, string> FolderSuffixes { get; set; } = new(StringComparer.OrdinalIgnoreCase);
         public Dictionary<string, string> UserColors { get; set; } = new(StringComparer.OrdinalIgnoreCase);
+        public string EwsUrl { get; set; } = "https://vinhtan4tpp.evn.vn/EWS/Exchange.asmx";
+        public string EwsManagerEmails { get; set; } = "hoangbh@vinhtan4tpp.evn.vn";
+        public string EwsPass { get; set; } = string.Empty;
+        public string EwsFolder { get; set; } = string.Empty;
     }
 
     public static class ConfigLoader
@@ -45,6 +49,12 @@ namespace TaskApp_WinUI3.Helpers
         // 2b. Cấu hình LAN Anchor Protocol
         public static string AnchorIp { get; set; } = "10.156.42.201";
         public static int ApiPort { get; set; } = 9876;
+
+        // 2c. Cấu hình EWS (Exchange Web Services)
+        public static string EwsUrl { get; set; } = "https://vinhtan4tpp.evn.vn/EWS/Exchange.asmx";
+        public static string EwsManagerEmails { get; set; } = "hoangbh@vinhtan4tpp.evn.vn";
+        public static string EwsPass { get; set; } = string.Empty;
+        public static string EwsFolder { get; set; } = string.Empty;
 
         // 3. Cache đường dẫn để tối ưu tốc độ
         private static Dictionary<string, string> _cachedPaths = new(StringComparer.OrdinalIgnoreCase);
@@ -157,6 +167,12 @@ namespace TaskApp_WinUI3.Helpers
                     _cachedFolderSuffixes = config.FolderSuffixes;
                 if (config.UserColors != null)
                     _cachedUserColors = config.UserColors;
+                if (!string.IsNullOrEmpty(config.EwsUrl))
+                    EwsUrl = config.EwsUrl;
+                if (!string.IsNullOrEmpty(config.EwsManagerEmails))
+                    EwsManagerEmails = config.EwsManagerEmails;
+                EwsPass = config.EwsPass ?? string.Empty;
+                EwsFolder = config.EwsFolder ?? string.Empty;
             }
             Debug.WriteLine($"[INFO] Load cấu hình thành công với {_cachedPaths.Count} user. Folder URL: {SharedFolderUrl}");
         }
@@ -268,7 +284,41 @@ namespace TaskApp_WinUI3.Helpers
             return new SolidColorBrush(Color.FromArgb(255, 102, 102, 102));
         }
 
-        // 15. Lấy IP LAN của máy hiện tại
+        // 15. Lấy 6 ký tự đầu MAC address (dùng cho NodeId unique)
+        public static string GetMacHash()
+        {
+            try
+            {
+                string myIp = GetMyIp();
+                var nics = System.Net.NetworkInformation.NetworkInterface.GetAllNetworkInterfaces()
+                    .Where(n => n.OperationalStatus == System.Net.NetworkInformation.OperationalStatus.Up
+                             && n.NetworkInterfaceType != System.Net.NetworkInformation.NetworkInterfaceType.Loopback)
+                    .ToList();
+
+                foreach (var nic in nics)
+                {
+                    var props = nic.GetIPProperties();
+                    var addr = props.UnicastAddresses
+                        .FirstOrDefault(a => a.Address.ToString() == myIp);
+                    if (addr != null)
+                    {
+                        string mac = nic.GetPhysicalAddress().ToString();
+                        return mac.Length >= 6 ? mac[..6] : mac.PadRight(6, '0');
+                    }
+                }
+
+                if (nics.Count > 0)
+                {
+                    string mac = nics[0].GetPhysicalAddress().ToString();
+                    return mac.Length >= 6 ? mac[..6] : mac.PadRight(6, '0');
+                }
+            }
+            catch { }
+
+            return "000000";
+        }
+
+        // 16. Lấy IP LAN của máy hiện tại
         public static string GetMyIp()
         {
             try
@@ -313,6 +363,10 @@ namespace TaskApp_WinUI3.Helpers
                     UserInitials = new Dictionary<string, string>(_cachedInitials, StringComparer.OrdinalIgnoreCase),
                     FolderSuffixes = new Dictionary<string, string>(_cachedFolderSuffixes, StringComparer.OrdinalIgnoreCase),
                     UserColors = new Dictionary<string, string>(_cachedUserColors, StringComparer.OrdinalIgnoreCase),
+                    EwsUrl = EwsUrl,
+                    EwsManagerEmails = EwsManagerEmails,
+                    EwsPass = EwsPass,
+                    EwsFolder = EwsFolder,
                 };
 
                 var options = new JsonSerializerOptions { WriteIndented = true };

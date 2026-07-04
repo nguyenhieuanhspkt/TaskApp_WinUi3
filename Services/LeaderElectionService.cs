@@ -1,34 +1,56 @@
 using System;
+using System.Collections.Generic;
 using System.Diagnostics;
-using System.IO;
 using System.Linq;
 using System.Net.Http;
 using System.Net.NetworkInformation;
-using System.Text.Json;
 using System.Threading;
 using System.Threading.Tasks;
-using TaskApp_WinUI3.Models;
 using TaskApp_WinUI3.Helpers;
+using TaskApp_WinUI3.Models;
 
 namespace TaskApp_WinUI3.Services
 {
     public class LeaderElectionService
     {
         public static LeaderElectionService? Current { get; private set; }
+        public static string CurrentNodeId { get; private set; } = "";
 
-        private readonly PeerTracker _peerTracker = new();
         private static readonly Random _rng = new();
 
-        public LeaderElectionService()
-        {
-            Current = this;
-        }
-        private static readonly string RegistryFileName = "leader_registry.json";
+        private readonly PeerTracker _peerTracker = new();
+        private LeaderFileService? _fileService;
+        private CancellationTokenSource? _loopCts;
+        private bool _loopRunning;
+        private readonly SemaphoreSlim _reconcileLock = new(1, 1);
+
+        private int _lanCheckCounter;
+        private string _startedAt = "";
 
         public bool IsLanConnected { get; private set; }
         public bool IsHost { get; private set; }
         public string Mode { get; private set; } = "standalone";
         public string? HostBaseUrl { get; private set; }
+
+        public event Action<string>? ModeChanged;
+
+        public List<NodeInfo> LastNodeSnapshot { get; private set; } = [];
+
+        private readonly string _myNodeId;
+        private readonly string _myUserName;
+        private readonly string _myMachineName;
+        private readonly string _myIp;
+
+        public LeaderElectionService()
+        {
+            Current = this;
+            _myUserName = ConfigLoader.CurrentUser;
+            _myMachineName = Environment.MachineName;
+            _myIp = ConfigLoader.GetMyIp();
+            string macHash = ConfigLoader.GetMacHash();
+            _myNodeId = $"{_myUserName}_{_myMachineName}_{macHash}";
+            CurrentNodeId = _myNodeId;
+        }
 
         public async Task InitializeAsync()
         {
@@ -36,225 +58,236 @@ namespace TaskApp_WinUI3.Services
             if (!IsLanConnected)
             {
                 Mode = "standalone";
+                IsHost = false;
+                HostBaseUrl = null;
                 return;
             }
 
-            string? registryPath = GetRegistryPath();
-            if (registryPath == null)
+            string? root = GetOneDriveRootPath();
+            if (root == null)
             {
                 Mode = "standalone";
                 return;
             }
 
-            var registry = ReadRegistry(registryPath);
-            if (registry != null && registry.Status == "electing")
-            {
-                // Registry còn sót "electing" từ lần chạy trước (crash)
-                // Nếu là claim của mình -> tiếp tục, nếu của người khác -> xử lý
-                if (!string.Equals(registry.CurrentHost, ConfigLoader.CurrentUser, StringComparison.OrdinalIgnoreCase))
-                    Debug.WriteLine($"[LeaderElection] Registry còn 'electing' từ {registry.CurrentHost}, chờ sync...");
-            }
+            _fileService = new LeaderFileService(root);
 
-            if (registry == null || registry.Status == "electing")
-            {
-                await BecomeHostAsync(registryPath);
-                return;
-            }
+            NodeInfo myNode = BuildSelfNode("active");
 
-            if (registry.Status == "active")
-            {
-                // Nếu chính mình là host đang active (từ lần trước), refresh
-                if (string.Equals(registry.CurrentHost, ConfigLoader.CurrentUser, StringComparison.OrdinalIgnoreCase))
-                {
-                    string myIp = ConfigLoader.GetMyIp();
-                    string myHostPort = $"{myIp}:{ConfigLoader.ApiPort}";
-                    IsHost = true;
-                    Mode = "host";
-                    HostBaseUrl = $"http://{myHostPort}";
-                    registry.CurrentHostIp = myHostPort;
-                    registry.UpdatedAt = DateTime.Now.ToString("o");
-                    WriteRegistry(registryPath, registry);
-                    Debug.WriteLine($"[LeaderElection] Tiếp tục làm HOST (từ registry cũ)");
-                    return;
-                }
+            await _fileService.WriteSelfNodeAsync(myNode);
+            await Task.Delay(500);
+            await _fileService.WriteSelfNodeAsync(myNode);
 
-                bool hostAlive = await PingHostAsync(registry.CurrentHostIp);
-                if (hostAlive)
-                {
-                    Mode = "client";
-                    IsHost = false;
-                    HostBaseUrl = $"http://{registry.CurrentHostIp}";
-                    Debug.WriteLine($"[LeaderElection] Kết nối HOST ({registry.CurrentHost}) thành công → Client");
-                    return;
-                }
-                Debug.WriteLine($"[LeaderElection] Host {registry.CurrentHost} không phản hồi, tiến hành bầu cử...");
-            }
+            var alive = await _fileService.GetAliveNodesAsync();
+            var leader = ResolveLeader(alive);
+            ApplyMode(leader);
 
-            if (registry.Status == "shutdown" && !string.IsNullOrEmpty(registry.NextHostIp))
-            {
-                bool successorAlive = await PingHostAsync(registry.NextHostIp);
-                if (successorAlive)
-                {
-                    Mode = "client";
-                    IsHost = false;
-                    HostBaseUrl = $"http://{registry.NextHostIp}";
-                    Debug.WriteLine($"[LeaderElection] Kết nối successor ({registry.NextHost}) thành công → Client");
-                    return;
-                }
-            }
-
-            await BecomeHostAsync(registryPath);
+            StartReconciliationLoop();
         }
 
         public async Task PrepareShutdownAsync()
         {
-            if (!IsHost) return;
-
-            string? successor = _peerTracker.GetBestSuccessor(ConfigLoader.CurrentUser);
-            string? successorIp = successor != null ? _peerTracker.GetClientIp(successor) : null;
-
-            string? registryPath = GetRegistryPath();
-            if (registryPath == null) return;
-
-            var registry = new LeaderRegistry
+            if (_loopRunning)
             {
-                CurrentHost = ConfigLoader.CurrentUser,
-                CurrentHostIp = $"{ConfigLoader.GetMyIp()}:{ConfigLoader.ApiPort}",
-                Status = "shutdown",
-                NextHost = successor ?? "",
-                NextHostIp = successorIp != null ? $"{successorIp}:{ConfigLoader.ApiPort}" : "",
-                UpdatedAt = DateTime.Now.ToString("o"),
-                ActiveClients = _peerTracker.Snapshot()
-                    .ToDictionary(kvp => kvp.Key, kvp => new Models.ClientInfo
-                    {
-                        Ip = kvp.Value.Ip,
-                        LastSeen = kvp.Value.LastSeen.ToString("o")
-                    })
-            };
+                _loopCts?.Cancel();
+                await Task.Delay(200);
+                _loopRunning = false;
+            }
 
-            WriteRegistry(registryPath, registry);
-            await Task.CompletedTask;
+            if (_fileService != null && !string.IsNullOrEmpty(_myNodeId))
+            {
+                await _fileService.MarkShutdownAsync(_myNodeId);
+            }
         }
 
         public void RecordClientActivity(string username, string ip)
         {
             _peerTracker.RecordActivity(username, ip);
+
+            if (_fileService != null && IsLanConnected)
+            {
+                NodeInfo node = BuildSelfNode("active");
+                _ = _fileService.WriteSelfNodeAsync(node);
+            }
         }
 
         public void UpdateRegistryActiveClients()
         {
-            string? registryPath = GetRegistryPath();
-            if (registryPath == null) return;
-
-            var registry = ReadRegistry(registryPath);
-            if (registry == null) return;
-
-            var activeClients = _peerTracker.GetActiveClients();
-            registry.ActiveClients = _peerTracker.Snapshot()
-                .ToDictionary(kvp => kvp.Key, kvp => new Models.ClientInfo
-                {
-                    Ip = kvp.Value.Ip,
-                    LastSeen = kvp.Value.LastSeen.ToString("o")
-                });
-            registry.UpdatedAt = DateTime.Now.ToString("o");
-            WriteRegistry(registryPath, registry);
         }
 
-        private async Task BecomeHostAsync(string registryPath)
+        public async Task ReconcileNowAsync()
         {
-            string myIp = ConfigLoader.GetMyIp();
-            string myHostPort = $"{myIp}:{ConfigLoader.ApiPort}";
-            string myUser = ConfigLoader.CurrentUser;
+            if (!IsLanConnected || _fileService == null) return;
 
-            // Phase 1: Write "electing" claim — báo hiệu cho máy khác biết ta đang ứng cử
-            Debug.WriteLine($"[LeaderElection] Phase 1: Ghi 'electing' cho {myUser} @ {myHostPort}");
-            WriteRegistry(registryPath, new LeaderRegistry
+            await _reconcileLock.WaitAsync();
+            try
             {
-                CurrentHost = myUser,
-                CurrentHostIp = myHostPort,
-                Status = "electing",
-                StartedAt = DateTime.Now.ToString("o"),
-                UpdatedAt = DateTime.Now.ToString("o")
-            });
-
-            // Phase 2: Chờ OneDrive sync + random jitter (2-5s) để tránh race
-            int jitter = _rng.Next(2000, 5001);
-            Debug.WriteLine($"[LeaderElection] Phase 2: Chờ {jitter}ms cho OneDrive sync...");
-            await Task.Delay(jitter);
-
-            // Phase 3: Đọc lại registry sau khi chờ sync
-            var registry = ReadRegistry(registryPath);
-
-            if (registry != null)
+                var alive = await _fileService.GetAliveNodesAsync();
+                LastNodeSnapshot = alive;
+                var leader = ResolveLeader(alive);
+                ApplyMode(leader);
+            }
+            finally
             {
-                // Nếu có máy khác đã ghi "active" trước → làm Client
-                if (registry.Status == "active" &&
-                    !string.Equals(registry.CurrentHost, myUser, StringComparison.OrdinalIgnoreCase))
+                _reconcileLock.Release();
+            }
+        }
+
+        private void StartReconciliationLoop()
+        {
+            _loopCts?.Cancel();
+            _loopCts = new CancellationTokenSource();
+            _loopRunning = true;
+            var token = _loopCts.Token;
+
+            bool first = true;
+
+            _ = Task.Run(async () =>
+            {
+                while (!token.IsCancellationRequested)
                 {
-                    IsHost = false;
-                    Mode = "client";
-                    HostBaseUrl = $"http://{registry.CurrentHostIp}";
-                    Debug.WriteLine($"[LeaderElection] Phase 3: Phát hiện HOST ({registry.CurrentHost}) đã active, chuyển Client");
-                    return;
-                }
-
-                // Kiểm tra: claim này có phải của chính mình không?
-                string regIp = registry.CurrentHostIp?.Split(':')[0] ?? "";
-                bool isMyClaim = string.Equals(registry.CurrentHost, myUser, StringComparison.OrdinalIgnoreCase)
-                              && string.Equals(regIp, myIp, StringComparison.Ordinal);
-
-                if (!isMyClaim)
-                {
-                    // Có máy khác đang electing → so sánh priority để quyết định
-                    bool shouldYield;
-                    int myPriority = GetHostPriority(myUser);
-                    int otherPriority = GetHostPriority(registry.CurrentHost);
-                    if (myPriority != otherPriority)
+                    try
                     {
-                        shouldYield = myPriority > otherPriority;
-                    }
-                    else
-                    {
-                        // Cùng user → so sánh IP (IP thấp hơn ưu tiên)
-                        shouldYield = string.Compare(myIp, registry.CurrentHostIp.Split(':')[0], StringComparison.Ordinal) > 0;
-                    }
-
-                    if (shouldYield)
-                    {
-                        Debug.WriteLine($"[LeaderElection] Phase 3: {registry.CurrentHost} được ưu tiên hơn, nhường...");
-                        await Task.Delay(3000);
-                        registry = ReadRegistry(registryPath);
-                        if (registry != null && registry.Status == "active")
+                        if (_fileService != null)
                         {
-                            IsHost = false;
-                            Mode = "client";
-                            HostBaseUrl = $"http://{registry.CurrentHostIp}";
-                            Debug.WriteLine($"[LeaderElection] Phase 3: {registry.CurrentHost} đã lên HOST, chuyển Client");
-                            return;
+                            NodeInfo node = BuildSelfNode("active");
+                            await _fileService.WriteSelfNodeAsync(node);
+                        }
+
+                        _lanCheckCounter++;
+                        if (_lanCheckCounter % 5 == 0)
+                        {
+                            bool lanOk = await PingAnchorAsync();
+                            if (!lanOk)
+                            {
+                                Debug.WriteLine($"[LeaderElection] Mất LAN, chuyển standalone");
+                                if (_fileService != null)
+                                    await _fileService.MarkShutdownAsync(_myNodeId);
+                                StopReconciliationLoop();
+                                ApplyMode(null);
+                                return;
+                            }
+                        }
+
+                        await _reconcileLock.WaitAsync(token);
+                        try
+                        {
+                            if (_fileService != null)
+                            {
+                                var alive = await _fileService.GetAliveNodesAsync();
+                                LastNodeSnapshot = alive;
+                                var leader = ResolveLeader(alive);
+                                ApplyMode(leader);
+                            }
+                        }
+                        finally
+                        {
+                            _reconcileLock.Release();
                         }
                     }
-                    // else: ta có tên thấp hơn → tiếp tục lên host
-                }
-            }
+                    catch (OperationCanceledException)
+                    {
+                        break;
+                    }
+                    catch (Exception ex)
+                    {
+                        Debug.WriteLine($"[LeaderElection] Loop error: {ex.Message}");
+                    }
 
-            // Phase 4: Ghi "active" — chính thức trở thành HOST
-            IsHost = true;
-            Mode = "host";
-            HostBaseUrl = $"http://{myIp}:{ConfigLoader.ApiPort}";
-            WriteRegistry(registryPath, new LeaderRegistry
-            {
-                CurrentHost = myUser,
-                CurrentHostIp = myHostPort,
-                Status = "active",
-                StartedAt = DateTime.Now.ToString("o"),
-                UpdatedAt = DateTime.Now.ToString("o")
-            });
-            Debug.WriteLine($"[LeaderElection] Phase 4: {myUser} chính thức trở thành HOST @ {myHostPort}");
+                    int delay = first ? 2000 : 3000 + _rng.Next(0, 1001);
+                    first = false;
+
+                    try
+                    {
+                        await Task.Delay(delay, token);
+                    }
+                    catch (OperationCanceledException)
+                    {
+                        break;
+                    }
+                }
+
+                _loopRunning = false;
+            }, token);
         }
 
-        private static int GetHostPriority(string username)
+        private void StopReconciliationLoop()
         {
-            // Priority càng thấp (số nhỏ) càng ưu tiên làm host
+            _loopCts?.Cancel();
+            _loopRunning = false;
+            _fileService?.InvalidateCache();
+        }
+
+        private void ApplyMode(NodeInfo? leader)
+        {
+            string newMode;
+            bool newIsHost;
+            string? newHostUrl;
+
+            if (leader == null)
+            {
+                newMode = "standalone";
+                newIsHost = false;
+                newHostUrl = null;
+            }
+            else if (leader.NodeId == _myNodeId)
+            {
+                newMode = "host";
+                newIsHost = true;
+                newHostUrl = $"http://{_myIp}:{ConfigLoader.ApiPort}";
+            }
+            else
+            {
+                newMode = "client";
+                newIsHost = false;
+                newHostUrl = $"http://{leader.Ip}:{ConfigLoader.ApiPort}";
+            }
+
+            if (newMode == Mode && newIsHost == IsHost && newHostUrl == HostBaseUrl)
+                return;
+
+            string oldMode = Mode;
+
+            if (newMode == "host" && oldMode != "host")
+                Debug.WriteLine($"[LeaderElection] {_myNodeId} trở thành HOST");
+            else if (newMode == "client" && oldMode == "host")
+                Debug.WriteLine($"[LeaderElection] {_myNodeId} tự demotion → CLIENT");
+            else if (newMode != oldMode)
+                Debug.WriteLine($"[LeaderElection] {_myNodeId}: {oldMode} → {newMode}");
+
+            Mode = newMode;
+            IsHost = newIsHost;
+            HostBaseUrl = newHostUrl;
+            ModeChanged?.Invoke(newMode);
+        }
+
+        public bool IsStillLeader(List<NodeInfo> alive)
+        {
+            var leader = ResolveLeader(alive);
+            return leader?.NodeId == _myNodeId;
+        }
+
+        public static NodeInfo? ResolveLeader(List<NodeInfo> alive)
+        {
+            var reps = alive
+                .Where(n => n.CanHost && n.Status != "shutdown")
+                .GroupBy(n => n.UserName, StringComparer.OrdinalIgnoreCase)
+                .Select(g => g
+                    .OrderBy(n => n.DevicePriority)
+                    .ThenBy(n => n.Ip, StringComparer.Ordinal)
+                    .ThenBy(n => n.NodeId, StringComparer.Ordinal)
+                    .First())
+                .ToList();
+
+            return reps
+                .OrderBy(n => GetUserPriority(n.UserName))
+                .ThenBy(n => n.Ip, StringComparer.Ordinal)
+                .ThenBy(n => n.NodeId, StringComparer.Ordinal)
+                .FirstOrDefault();
+        }
+
+        public static int GetUserPriority(string username)
+        {
             return username?.ToLowerInvariant() switch
             {
                 "hieuna" => 1,
@@ -262,6 +295,28 @@ namespace TaskApp_WinUI3.Services
                 "hoangbh" => 3,
                 "kietnht" => 4,
                 _ => 99
+            };
+        }
+
+        private NodeInfo BuildSelfNode(string status)
+        {
+            if (string.IsNullOrEmpty(_startedAt))
+                _startedAt = DateTime.UtcNow.ToString("o");
+
+            string now = DateTime.UtcNow.ToString("o");
+            return new NodeInfo
+            {
+                NodeId = _myNodeId,
+                UserName = _myUserName,
+                MachineName = _myMachineName,
+                Ip = _myIp,
+                Status = status,
+                LastSeen = now,
+                LeaseExpire = DateTime.UtcNow.AddSeconds(10).ToString("o"),
+                CanHost = true,
+                DevicePriority = 1,
+                StartedAt = _startedAt,
+                UpdatedAt = now
             };
         }
 
@@ -282,7 +337,7 @@ namespace TaskApp_WinUI3.Services
             }
         }
 
-        private static async Task<bool> PingHostAsync(string hostIpPort)
+        public static async Task<bool> PingHostAsync(string hostIpPort)
         {
             if (string.IsNullOrEmpty(hostIpPort)) return false;
 
@@ -306,72 +361,17 @@ namespace TaskApp_WinUI3.Services
             }
         }
 
-        private static string? GetRegistryPath()
-        {
-            string? root = GetOneDriveRootPath();
-            return root != null ? Path.Combine(root, RegistryFileName) : null;
-        }
-
         private static string? GetOneDriveRootPath()
         {
             try
             {
                 var (_, userSettings) = SettingsService.LoadSettings();
-                if (!string.IsNullOrEmpty(userSettings.LocalRootPath) && Directory.Exists(userSettings.LocalRootPath))
+                if (!string.IsNullOrEmpty(userSettings.LocalRootPath) && System.IO.Directory.Exists(userSettings.LocalRootPath))
                     return userSettings.LocalRootPath;
             }
             catch { }
 
             return ConfigLoader.GetPathForCurrentUser();
-        }
-
-        private static readonly int RegistryRetryCount = 3;
-        private static readonly int RegistryRetryDelayMs = 200;
-
-        private static LeaderRegistry? ReadRegistry(string path)
-        {
-            if (!File.Exists(path)) return null;
-            for (int i = 0; i < RegistryRetryCount; i++)
-            {
-                try
-                {
-                    string json = File.ReadAllText(path);
-                    return JsonSerializer.Deserialize<LeaderRegistry>(json);
-                }
-                catch (IOException) when (i < RegistryRetryCount - 1)
-                {
-                    Thread.Sleep(RegistryRetryDelayMs);
-                }
-                catch
-                {
-                    return null;
-                }
-            }
-            return null;
-        }
-
-        private static void WriteRegistry(string path, LeaderRegistry registry)
-        {
-            string json = JsonSerializer.Serialize(registry, new JsonSerializerOptions { WriteIndented = true });
-            for (int i = 0; i < RegistryRetryCount; i++)
-            {
-                try
-                {
-                    string? dir = Path.GetDirectoryName(path);
-                    if (!string.IsNullOrEmpty(dir)) Directory.CreateDirectory(dir);
-                    File.WriteAllText(path, json);
-                    return;
-                }
-                catch (IOException) when (i < RegistryRetryCount - 1)
-                {
-                    Thread.Sleep(RegistryRetryDelayMs);
-                }
-                catch (Exception ex)
-                {
-                    System.Diagnostics.Debug.WriteLine($"[LeaderElection] Lỗi ghi registry: {ex.Message}");
-                    return;
-                }
-            }
         }
     }
 }

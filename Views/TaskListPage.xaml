@@ -231,7 +231,18 @@
                     <!-- System status + refresh -->
                     <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center" Spacing="12">
                         <StackPanel Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
-                            <Ellipse x:Name="StatusDot" Width="8" Height="8" Fill="#22C55E" VerticalAlignment="Center"/>
+                            <Button Width="24" Height="24" Padding="0" Background="Transparent" BorderThickness="0"
+                                         HorizontalAlignment="Center" VerticalAlignment="Center">
+                                <Button.Flyout>
+                                    <Flyout x:Name="NodeStatusFlyout" Placement="Bottom">
+                                        <StackPanel MinWidth="200" MaxWidth="340">
+                                            <TextBlock x:Name="NodeStatusTitle" FontSize="13" FontWeight="SemiBold" Margin="0,0,0,8"/>
+                                            <TextBlock x:Name="NodeStatusList" FontSize="11" TextWrapping="Wrap" FontFamily="Consolas"/>
+                                        </StackPanel>
+                                    </Flyout>
+                                </Button.Flyout>
+                                <Ellipse x:Name="StatusDot" Width="8" Height="8" Fill="#22C55E"/>
+                            </Button>
                             <TextBlock x:Name="SystemStatusCompact" Text="Online" FontSize="11"
                                        Foreground="{ThemeResource TextFillColorSecondaryBrush}" VerticalAlignment="Center"/>
                             <Button x:Name="RefreshButton" Content="⟳" FontSize="16"
@@ -283,7 +294,8 @@
 
                             <ComboBox x:Name="QuickCategoryInput" Grid.Column="1"
                                       PlaceholderText="Loại" SelectedIndex="0"
-                                      Height="36" CornerRadius="8" VerticalAlignment="Stretch">
+                                      Height="36" CornerRadius="8" VerticalAlignment="Stretch"
+                                      SelectionChanged="OnQuickCategoryChanged">
                                 <ComboBoxItem Content="Dự toán"/>
                                 <ComboBoxItem Content="Đấu thầu"/>
                                 <ComboBoxItem Content="Thẩm tra"/>
@@ -325,7 +337,8 @@
                             <TextBox x:Name="QuickTitleInputStack" PlaceholderText="Tìm kiếm hoặc tên dự án mới..."
                                      Height="36" CornerRadius="8" TextChanged="OnQuickTitleChanged"/>
                             <ComboBox x:Name="QuickCategoryInputStack" PlaceholderText="Loại" SelectedIndex="0"
-                                      Height="36" CornerRadius="8">
+                                      Height="36" CornerRadius="8"
+                                      SelectionChanged="OnQuickCategoryStackChanged">
                                 <ComboBoxItem Content="Dự toán"/><ComboBoxItem Content="Đấu thầu"/><ComboBoxItem Content="Thẩm tra"/><ComboBoxItem Content="Khác"/>
                             </ComboBox>
                             <TextBox x:Name="QuickGroupInputStack" PlaceholderText="Mã nhóm"

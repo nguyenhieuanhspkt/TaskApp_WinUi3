@@ -108,6 +108,7 @@ namespace TaskApp_WinUI3.Services
             catch (Exception ex)
             {
                 System.Diagnostics.Debug.WriteLine($"[ApiService] Lỗi gọi API host: {ex.Message}");
+                if (_leaderElection != null) await _leaderElection.ReconcileNowAsync();
                 return [];
             }
         }
@@ -163,6 +164,7 @@ namespace TaskApp_WinUI3.Services
             catch (Exception ex)
             {
                 System.Diagnostics.Debug.WriteLine($"[ApiService] Lỗi gọi API tạo task: {ex.Message}");
+                if (_leaderElection != null) await _leaderElection.ReconcileNowAsync();
                 return false;
             }
         }
@@ -232,6 +234,7 @@ namespace TaskApp_WinUI3.Services
             catch (Exception ex)
             {
                 System.Diagnostics.Debug.WriteLine($"[ApiService] Lỗi gọi API cập nhật task: {ex.Message}");
+                if (_leaderElection != null) await _leaderElection.ReconcileNowAsync();
                 return false;
             }
         }
@@ -283,6 +286,7 @@ namespace TaskApp_WinUI3.Services
             catch (Exception ex)
             {
                 System.Diagnostics.Debug.WriteLine($"[ApiService] Lỗi gọi API xóa task: {ex.Message}");
+                if (_leaderElection != null) await _leaderElection.ReconcileNowAsync();
                 return false;
             }
         }

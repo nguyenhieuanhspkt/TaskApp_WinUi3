@@ -27,6 +27,7 @@ namespace TaskApp_WinUI3.Views
         private bool _quickIsPrivate = true;
         private bool _isUpdatingToggle = false;
         private DispatcherTimer? _searchTimer;
+        private DispatcherTimer? _nodeStatusTimer;
 
         public TaskListPage()
         {
@@ -123,7 +124,15 @@ namespace TaskApp_WinUI3.Views
                         _ = _lanService.StartAsync(rootPath);
                     }
 
+                    // Theo dõi mode changes từ reconciliation loop
+                    _leaderService.ModeChanged += OnLeaderModeChanged;
+
                     UpdateSystemStatusUI();
+
+                    _nodeStatusTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(5) };
+                    _nodeStatusTimer.Tick += (_, _) => UpdateNodeStatusUI();
+                    _nodeStatusTimer.Start();
+
                     _isInitialized = true;
                 }
 
@@ -173,6 +182,7 @@ namespace TaskApp_WinUI3.Views
         {
             base.OnNavigatedFrom(e);
             ViewModel.StopAutoRefresh();
+            _nodeStatusTimer?.Stop();
             if (_leaderService != null)
                 await _leaderService.PrepareShutdownAsync();
             _lanService?.Stop();
@@ -242,6 +252,95 @@ namespace TaskApp_WinUI3.Views
             SystemStatusCompact.Text = label;
         }
 
+        private void UpdateNodeStatusUI()
+        {
+            var snapshot = _leaderService?.LastNodeSnapshot;
+            if (snapshot == null || snapshot.Count == 0)
+            {
+                NodeStatusList.Text = "(không có node nào)";
+                NodeStatusTitle.Text = _leaderService?.Mode switch
+                {
+                    "host" => "🟢 HOST",
+                    "client" => "🟢 CLIENT",
+                    _ => "🟡 STANDALONE"
+                };
+                return;
+            }
+
+            var mode = _leaderService?.Mode ?? "standalone";
+            string myNodeId = LeaderElectionService.CurrentNodeId;
+            var now = DateTime.UtcNow;
+
+            var ordered = snapshot
+                .OrderBy(n => n.NodeId == myNodeId ? 0 : 1)
+                .ThenBy(n => LeaderElectionService.GetUserPriority(n.UserName))
+                .ToList();
+
+            var lines = new System.Text.StringBuilder();
+            foreach (var node in ordered)
+            {
+                bool isSelf = node.NodeId == myNodeId;
+                bool alive = false;
+                int leaseSec = 0;
+                if (node.Status == "active" &&
+                    DateTime.TryParse(node.LeaseExpire, null, System.Globalization.DateTimeStyles.RoundtripKind, out var expire) &&
+                    expire > now)
+                {
+                    alive = true;
+                    leaseSec = (int)(expire - now).TotalSeconds;
+                }
+
+                string icon = isSelf ? "🟢" : alive ? "🔵" : "⚫";
+                string lease = alive ? $"lease {leaseSec}s" : "expired";
+                string label = isSelf ? $"▶ {node.UserName}_{node.MachineName}" : $"  {node.UserName}_{node.MachineName}";
+                lines.AppendLine($"{icon} {label}  ({lease})");
+            }
+
+            NodeStatusTitle.Text = mode.ToUpperInvariant() switch
+            {
+                "HOST" => $"🟢 HOST  ({myNodeId})",
+                "CLIENT" => $"🔵 CLIENT  ({myNodeId})",
+                _ => "🟡 STANDALONE"
+            };
+            NodeStatusList.Text = lines.ToString();
+        }
+
+        private void OnLeaderModeChanged(string mode)
+        {
+            DispatcherQueue.TryEnqueue(async () =>
+            {
+                try
+                {
+                    if (mode == "host")
+                    {
+                        if (_lanService?.IsRunning != true)
+                        {
+                            string? root = ConfigLoader.GetPathForCurrentUser();
+                            if (!string.IsNullOrEmpty(root))
+                                _ = _lanService?.StartAsync(root);
+                        }
+                        ViewModel.ApiService.SetMode(ApiMode.Host);
+                    }
+                    else if (mode == "client")
+                    {
+                        _lanService?.Stop();
+                        if (_leaderService?.HostBaseUrl != null)
+                            ViewModel.ApiService.SetMode(ApiMode.Client, _leaderService.HostBaseUrl);
+                    }
+                    else
+                    {
+                        _lanService?.Stop();
+                        ViewModel.ApiService.SetMode(ApiMode.Standalone);
+                    }
+                    UpdateSystemStatusUI();
+                }
+                catch (Exception ex)
+                {
+                    System.Diagnostics.Debug.WriteLine($"[TaskListPage] ModeChanged handler error: {ex.Message}");
+                }
+            });
+        }
+
         private void UpdateRequestsBadge()
         {
             string currentUser = ConfigLoader.CurrentUser;
@@ -291,10 +390,17 @@ namespace TaskApp_WinUI3.Views
             // 2. Tạo form nhập task
             var form = new NewTaskForm();
             form.ReceiveDateInput.Date = DateTimeOffset.Now;
-            form.DeadlineInput.Date = DateTimeOffset.Now.AddDays(1);
+            string defaultCat = MapCategoryFromUI(form.CategoryInput);
+            form.DeadlineInput.Date = DateTimeOffset.Now.AddDays(SettingsService.GetDefaultDeadlineDays(defaultCat));
 
             form.PrivateCheck.IsEnabled = hasPrivatePath;
             form.PrivateCheck.IsChecked = hasPrivatePath;
+
+            form.CategoryInput.SelectionChanged += (_, _) =>
+            {
+                string cat = MapCategoryFromUI(form.CategoryInput);
+                form.DeadlineInput.Date = DateTimeOffset.Now.AddDays(SettingsService.GetDefaultDeadlineDays(cat));
+            };
 
             ContentDialog dialog = new()
             {
@@ -331,7 +437,8 @@ namespace TaskApp_WinUI3.Views
 
                 DateTime receiveDate = form.ReceiveDateInput.Date?.DateTime ?? DateTime.Today;
                 DateTime dueDate = receiveDate.AddDays(1);
-                DateTime deadline = form.DeadlineInput.Date?.DateTime ?? receiveDate.AddDays(3);
+                string cat = MapCategoryFromUI(form.CategoryInput);
+                DateTime deadline = form.DeadlineInput.Date?.DateTime ?? receiveDate.AddDays(SettingsService.GetDefaultDeadlineDays(cat));
 
                 bool isPrivate = form.PrivateCheck.IsChecked == true && form.PrivateCheck.IsEnabled;
                 string? targetUser = isPrivate ? currentUser : null;
@@ -404,6 +511,9 @@ namespace TaskApp_WinUI3.Views
             string category = MapCategoryFromUI(QuickCategoryInput);
             string groupId = QuickGroupInput.Text?.Trim() ?? string.Empty;
 
+            if (QuickDeadlineDate.Date == null)
+                QuickDeadlineDate.Date = DateTimeOffset.Now.AddDays(SettingsService.GetDefaultDeadlineDays(category));
+
             if ((category == "dau_thau" || category == "tham_tra") && string.IsNullOrEmpty(groupId))
             {
                 await ShowErrorDialog("Lỗi", "Loại hồ sơ này bắt buộc nhập Mã nhóm.");
@@ -411,7 +521,8 @@ namespace TaskApp_WinUI3.Views
             }
 
             DateTime receiveDate = QuickReceiveDate.Date?.DateTime ?? DateTime.Today;
-            DateTime deadline = QuickDeadlineDate.Date?.DateTime ?? receiveDate.AddDays(3);
+            string cat = MapCategoryFromUI(QuickCategoryInput);
+            DateTime deadline = QuickDeadlineDate.Date?.DateTime ?? receiveDate.AddDays(SettingsService.GetDefaultDeadlineDays(cat));
             DateTime dueDate = receiveDate.AddDays(1);
 
             var (success, error) = await ViewModel.CreateTaskAsync(
@@ -548,6 +659,20 @@ namespace TaskApp_WinUI3.Views
             }
         }
 
+        private void OnQuickCategoryChanged(object sender, SelectionChangedEventArgs e)
+        {
+            if (QuickDeadlineDate == null) return;
+            string cat = MapCategoryFromUI(QuickCategoryInput);
+            QuickDeadlineDate.Date = DateTimeOffset.Now.AddDays(SettingsService.GetDefaultDeadlineDays(cat));
+        }
+
+        private void OnQuickCategoryStackChanged(object sender, SelectionChangedEventArgs e)
+        {
+            if (QuickDeadlineDateStack == null) return;
+            string cat = MapCategoryFromUI(QuickCategoryInputStack);
+            QuickDeadlineDateStack.Date = DateTimeOffset.Now.AddDays(SettingsService.GetDefaultDeadlineDays(cat));
+        }
+
         private async void OnQuickCreateClickStack(object sender, RoutedEventArgs e)
         {
             string title = QuickTitleInputStack.Text?.Trim() ?? string.Empty;
@@ -561,8 +686,12 @@ namespace TaskApp_WinUI3.Views
             string category = MapCategoryFromUI(QuickCategoryInputStack);
             string groupId = QuickGroupInputStack.Text?.Trim() ?? string.Empty;
 
+            if (QuickDeadlineDateStack.Date == null)
+                QuickDeadlineDateStack.Date = DateTimeOffset.Now.AddDays(SettingsService.GetDefaultDeadlineDays(category));
+
             DateTime receiveDate = QuickReceiveDateStack.Date?.DateTime ?? DateTime.Today;
-            DateTime deadline = QuickDeadlineDateStack.Date?.DateTime ?? receiveDate.AddDays(3);
+            string cat = MapCategoryFromUI(QuickCategoryInputStack);
+            DateTime deadline = QuickDeadlineDateStack.Date?.DateTime ?? receiveDate.AddDays(SettingsService.GetDefaultDeadlineDays(cat));
             DateTime dueDate = receiveDate.AddDays(1);
 
             var (success, error) = await ViewModel.CreateTaskAsync(
@@ -1506,7 +1635,14 @@ namespace TaskApp_WinUI3.Views
             var form = new NewTaskForm();
             form.TitleInput.Text = email.Subject;
             form.ReceiveDateInput.Date = DateTimeOffset.Now;
-            form.DeadlineInput.Date = DateTimeOffset.Now.AddDays(3);
+            string defaultCat = MapCategoryFromUI(form.CategoryInput);
+            form.DeadlineInput.Date = DateTimeOffset.Now.AddDays(SettingsService.GetDefaultDeadlineDays(defaultCat));
+
+            form.CategoryInput.SelectionChanged += (_, _) =>
+            {
+                string cat = MapCategoryFromUI(form.CategoryInput);
+                form.DeadlineInput.Date = DateTimeOffset.Now.AddDays(SettingsService.GetDefaultDeadlineDays(cat));
+            };
 
             ContentDialog dialog = new()
             {
@@ -1542,7 +1678,8 @@ namespace TaskApp_WinUI3.Views
 
                 DateTime receiveDate = form.ReceiveDateInput.Date?.DateTime ?? DateTime.Today;
                 DateTime dueDate = receiveDate.AddDays(1);
-                DateTime deadline = form.DeadlineInput.Date?.DateTime ?? receiveDate.AddDays(3);
+                string cat = MapCategoryFromUI(form.CategoryInput);
+                DateTime deadline = form.DeadlineInput.Date?.DateTime ?? receiveDate.AddDays(SettingsService.GetDefaultDeadlineDays(cat));
 
                 dialog.IsPrimaryButtonEnabled = false;
 

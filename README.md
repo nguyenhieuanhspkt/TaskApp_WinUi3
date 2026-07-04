@@ -34,47 +34,108 @@ graph TD
 
 ---
 
-## 2. Giao thức Mạng LAN Anchor Protocol (LAP) & Cơ chế Bầu cử
+## 2. Giao thức LAP & Cơ chế Bầu cử đa tệp (Multi-file Leader Election)
 
-Để phối hợp hoạt động của các thành viên trong Tổ Thẩm định mà không cần đầu tư và cài đặt hệ quản trị cơ sở dữ liệu trung tâm (như SQL Server), ứng dụng sử dụng giao thức tự phát triển **LAN Anchor Protocol (LAP)** kết hợp bầu cử động:
+Để phối hợp hoạt động giữa các thành viên trong cùng mạng LAN mà không cần máy chủ trung tâm, ứng dụng sử dụng giao thức **LAN Anchor Protocol (LAP)** với cơ chế **bầu cử đa tệp** (multi-file lease-based election). Cơ chế này thay thế hoàn toàn thiết kế single-file cũ (dùng `leader_registry.json`), giải quyết triệt để vấn đề split-brain (hai Host cùng lúc).
 
-```mermaid
-sequenceDiagram
-    participant App as Máy trạm khởi động
-    participant Anchor as Máy in (Anchor IP)
-    participant Registry as leader_registry.json (OneDrive)
-    participant Host as Máy Host hiện tại
-    
-    App->>Anchor: Ping Anchor IP (Timeout 2s)
-    alt Ping thất bại
-        App->>App: Kích hoạt Standalone Mode (Offline)
-    else Ping thành công
-        App->>Registry: Đọc trạng thái Registry
-        alt Trạng thái active & Host alive
-            App->>Host: Ping HTTP /api/ping
-            Host-->>App: Phản hồi OK
-            App->>App: Kích hoạt Client Mode
-        else Trạng thái shutdown / Host chết
-            App->>Registry: Đăng ký ứng cử (electing) + Chờ OneDrive sync & Jitter
-            alt Không có tranh chấp / Ưu tiên cao hơn
-                App->>Registry: Ghi đè trạng thái 'active' (Leader)
-                App->>App: Khởi động Flask Server -> Kích hoạt Host Mode
-            else Có máy ưu tiên cao hơn
-                App->>App: Nhường quyền và chuyển sang Client Mode
-            end
-        end
-    end
+### Kiến trúc lưu trữ
+
+Mỗi máy trạm chỉ ghi **tệp riêng** của mình, không ghi đè tệp của máy khác:
+
+```
+{OneDriveRoot}/leader/
+  node_hieuna_DESKTOP-7JG01K_001B44.json
+  node_chinvn_DESKTOP-ABC123_3C970E.json
+  node_hoangbh_LAPTOP-XYZ789_A1B2C3.json
+  node_kietnht_PC-001_000000.json
 ```
 
-### Các Đặc điểm Kỹ thuật của LAP:
-* **Anchor Node (Máy in IP tĩnh)**: Mặc định ping tới IP máy in `10.156.42.201` (cấu hình trong `config.json`) với timeout 2 giây để kiểm tra xem máy trạm có đang ở cơ quan hay không.
-* **Bầu cử Leader tránh xung đột (Jitter & Priority Election)**:
-  - Khi bắt đầu ứng cử, máy trạm ghi trạng thái `"electing"` kèm thông tin của mình vào `leader_registry.json` trên thư mục OneDrive.
-  - Ứng dụng tạm dừng một khoảng thời gian ngẫu nhiên (Jitter từ 2 đến 5 giây) để đợi OneDrive đồng bộ, sau đó đọc lại registry.
-  - Nếu phát hiện tranh chấp (nhiều máy cùng muốn lên Host), hệ thống áp dụng thuật toán Bully thu nhỏ để so sánh độ ưu tiên của người dùng (`hieuna` > `chinvn` > `hoangbh` > `kietnht`) hoặc so sánh chuỗi IP để phân định thắng thua, máy thua sẽ tự động nhường quyền.
-* **Bàn giao máy kế nhiệm (Designated Successor)**:
-  - Máy Host theo dõi danh sách Client online thông qua Header HTTP `X-User-Name` và `X-User-IP` của mỗi request (Peer Tracking), ghi nhận thời gian tương tác cuối cùng (`last_seen`).
-  - Khi người dùng trên máy Host thực hiện tắt ứng dụng một cách bình thường, hệ thống tự động tìm Client hoạt động gần nhất để chỉ định làm người kế nhiệm (`NextHostIp`), ghi trạng thái `"shutdown"` vào registry và tắt Flask server. Máy kế nhiệm khi phát hiện sự kiện này sẽ tự động chuyển đổi thành Host mới mà không cần bầu cử lại từ đầu.
+Định danh `NodeId` = `{UserName}_{MachineName}_{MacSuffix}` (6 ký tự đầu MAC) — unique tuyệt đối, kể cả khi clone VM hoặc trùng hostname.
+
+### Vòng đời Lease
+
+Mỗi node ghi heartbeat 3-4 giây/lần với `LeaseExpire = now + 10s`:
+- **ALIVE**: `now < LeaseExpire`
+- **EXPIRED**: `now >= LeaseExpire` — node bị coi là chết, bỏ qua khi bầu cử
+
+### Giải thuật bầu cử Leader
+
+```
+Bước 1: Đọc tất cả node_*.json → lọc alive node
+Bước 2: Mỗi user chọn 1 node đại diện:
+          OrderBy(DevicePriority).ThenBy(Ip).ThenBy(NodeId).First()
+Bước 3: Từ danh sách đại diện, chọn Leader toàn cục:
+          OrderBy(UserPriority).ThenBy(Ip).ThenBy(NodeId).First()
+```
+
+Thứ tự ưu tiên user: `hieuna=1` → `chinvn=2` → `hoangbh=3` → `kietnht=4` → others=99.
+
+### Luồng khởi động
+
+```
+InitializeAsync()
+├── PingAnchor (timeout 2s) → FAIL → Mode = standalone, return
+└── OK:
+     ├── WriteSelfNode()          // tạo heartbeat file
+     ├── await Task.Delay(500)    // warm-up sync cho OneDrive
+     ├── WriteSelfNode()          // refresh LeaseExpire
+     ├── LoadAllNodes → ResolveLeader → ApplyMode
+     └── StartReconciliationLoop()
+```
+
+### Reconciliation Loop (chạy trên ALL nodes — host + client)
+
+```csharp
+while (running) {
+  WriteSelfNode()                          // heartbeat
+  if (counter % 5 == 0) RecheckLan()       // mất LAN → standalone
+  LoadAllNodes → ResolveLeader → ApplyMode // tự điều chỉnh
+  await Task.Delay(3000-4000 + jitter)
+}
+```
+
+**Self-demotion**: Nếu node ưu tiên hơn xuất hiện, host tự động demote thành client trong iteration kế tiếp (3-4s).
+
+**Recovery khi API fail**: `ApiService` gọi `_leaderElection.ReconcileNowAsync()` — đọc lại file, resolve leader mới, apply mode ngay lập tức.
+
+### Các cơ chế an toàn
+
+| Cơ chế | Mô tả |
+|---|---|
+| **Warm-up sync** | Write → 500ms → Write trước khi đọc lần đầu, tránh race OneDrive sync |
+| **Atomic write** | Ghi vào `*.tmp` → `File.Move` đè file thật, tránh corrupted file |
+| **Cache 200ms** | `LoadAllNodes()` cache 200ms, tránh đọc disk liên tục trong cùng iteration |
+| **SemaphoreSlim** | Bảo vệ reconcile khỏi concurrent access giữa loop và `ReconcileNowAsync()` |
+| **LAN re-check** | Mỗi 5 iteration re-ping Anchor; nếu mất LAN → MarkShutdown + standalone |
+| **Standalone cleanup** | Stop loop + MarkShutdown(LeaseExpire = past) |
+| **Bỏ qua file lỗi** | JSON hỏng hoặc file `.tmp` bị bỏ qua, không crash app |
+| **Thread-safe** | Mọi truy cập file qua async/await + lock cho cache + semaphore cho reconcile |
+
+### Ưu điểm so với single-file cũ
+
+| Single-file (`leader_registry.json`) | Multi-file (hiện tại) |
+|---|---|
+| Race condition khi nhiều node ghi cùng file | ✅ Mỗi node ghi file riêng — không race |
+| Split-brain cửa sổ 5-15s | ✅ ~0 (deterministic từ tập file) |
+| Client không biết leader thay đổi | ✅ Reconciliation loop trên ALL nodes |
+| Phụ thuộc OneDrive sync time | ✅ Chỉ cần đọc — không cần ghi đồng thời |
+| Successor handoff phức tạp | ✅ Tự động recompute từ alive nodes |
+
+### Live Node Status UI
+
+Click vào chấm tròn trạng thái (🟢) trên thanh công cụ để xem danh sách tất cả node trong LAN:
+
+```
+🟢 HOST  (hieuna_DESKTOP-7JG01K_001B44)
+▶ hieuna_DESKTOP-7JG01K  (lease 9s)
+  chinvn_LAPTOP-8AB23C   (lease 7s)
+⚫ kietnht_PC             (expired)
+```
+
+- 🟢: Node của mình
+- 🔵: Node khác còn alive
+- ⚫: Node hết hạn (LeaseExpire)
+- Làm mới tự động mỗi 5 giây
 
 ---
 
@@ -144,6 +205,7 @@ sequenceDiagram
    - Biểu đồ và chỉ số hiệu suất trực quan giúp lãnh đạo và thành viên nắm bắt nhanh khối lượng công việc.
 5. **SettingsPage (`Views/SettingsPage.xaml`)**:
    - Cung cấp giao diện cấu hình dành cho Admin và User: Nhập URL thư mục chia sẻ OneDrive, IP máy in Anchor, cổng API LAN.
+   - Kiểm tra kết nối EWS (Exchange Web Services) với email Exchange nội bộ: email tự động từ tên đăng nhập (`{user}@vinhtan4tpp.evn.vn`), URL mặc định `https://vinhtan4tpp.evn.vn/EWS/Exchange.asmx`, có thể chọn thư mục con của Inbox để lọc email giao việc. Toàn bộ cấu hình EWS lưu trong `config.json`.
    - Cho phép kiểm tra trạng thái kết nối tới dịch vụ đám mây và mạng LAN trực tiếp.
 6. **Task Health & Orphan Task Dialog (`Views/OrphanTaskDialog.xaml`)**:
    - Quét sự không đồng nhất giữa danh sách hồ sơ trên database JSON và các thư mục vật lý thực tế trên OneDrive local.
@@ -157,21 +219,22 @@ sequenceDiagram
 TaskApp_WinUI3/
   ├── .agents/                # Tệp quy tắc cấu hình và hướng dẫn phát triển của AI Agent
   ├── Assets/                 # Hình ảnh, biểu tượng và tài nguyên đồ họa của ứng dụng
-  ├── Helpers/                # Các bộ chuyển đổi (Converters) và lớp hỗ trợ kỹ thuật (PeerTracker, CategoryColor...)
-  ├── Models/                 # Thực thể dữ liệu chính (TaskItem, LeaderRegistry, ActivityModel, OrphanTaskInfo...)
+  ├── Helpers/                # Các bộ chuyển đổi (Converters) và lớp hỗ trợ kỹ thuật (PeerTracker, CategoryColor, LeaderFileService...)
+  ├── Models/                 # Thực thể dữ liệu chính (TaskItem, NodeInfo, ActivityModel, OrphanTaskInfo...)
   ├── Services/               # Các dịch vụ nghiệp vụ (Core Services):
   │     ├── ApiService.cs            - Điều phối CRUD dữ liệu theo 3 chế độ (Host/Client/Standalone)
   │     ├── TaskService.cs           - Xử lý nghiệp vụ chính, lọc hồ sơ, phân quyền Graph API
-  │     ├── LeaderElectionService.cs - Ping Anchor IP, thực hiện bầu cử Leader và kế nhiệm (LAP)
+  │     ├── LeaderElectionService.cs - Ping Anchor IP, multi-file leader election, reconciliation loop, live node status
   │     ├── LanTransferService.cs    - Khởi chạy và quản lý vòng đời Flask Server qua Windows Job Object
   │     ├── GraphApiService.cs       - Giao tiếp MSAL, phân giải Drive ID từ URL OneDrive và phân quyền Cloud
-  │     ├── FolderService.cs         - Xác định đường dẫn cục bộ và điều khiển Explorer.exe mở thư mục
+  │     ├── FolderService.cs         - Xác định đường dẫn cục bộ (hợp nhất logic path cho cả FileExplorerPage và OpenFolder), điều khiển Explorer.exe mở thư mục
+  │     ├── EmailAssignmentService.cs - Kết nối EWS (Exchange Web Services), quét email giao việc từ tổ trưởng, tự động phát hiện phân công mới
   │     ├── TaskHealthService.cs     - Kiểm tra và phát hiện hồ sơ mồ côi hoặc thiếu thư mục vật lý
   │     └── SettingsService.cs       - Lưu trữ và đồng bộ hóa cấu hình người dùng cục bộ
   ├── ViewModels/             # Các lớp liên kết dữ liệu giao diện (TaskListViewModel, RecentActivityViewModel)
   ├── Views/                  # Giao diện XAML và Code-Behind (.xaml.cs) cho các trang và hộp thoại
   ├── transfer_server.py      # Flask LAN API Server phục vụ truyền file và API CRUD từ máy trạm Client
-  ├── config.json             # File cấu hình phân hệ người dùng, IP Anchor, email và đường dẫn gốc OneDrive
+  ├── config.json             # File cấu hình phân hệ người dùng, IP Anchor, email, đường dẫn gốc OneDrive, và cấu hình EWS (EwsUrl, EwsManagerEmails, EwsPass, EwsFolder)
   └── TaskApp_WinUI3.csproj   # File cấu hình dự án .NET 8 WinUI 3
 ```
 
@@ -202,3 +265,60 @@ dotnet publish -c Release -r win-x64 --self-contained true .\TaskApp_WinUI3.cspr
 * Dự án hỗ trợ cả 2 chế độ đóng gói thông qua các file kịch bản có sẵn ở thư mục gốc:
   - `deploy_packaged.bat`: Đóng gói ứng dụng dưới dạng gói MSIX bảo mật.
   - `deploy_unpackaged.bat`: Triển khai ứng dụng chạy trực tiếp không cần đóng gói MSIX (thích hợp cho thử nghiệm nhanh).
+
+---
+
+## 9. Lịch sử thay đổi quan trọng
+
+### 2026-07-04 — Hợp nhất logic resolve path folder (FileExplorerPage + OpenFolder)
+
+**Vấn đề:** Double-click vào folder trong FileExplorerPage dùng logic path khác với nút "Mở thư mục OneDrive" trên TaskItem, dẫn đến private task không tìm thấy thư mục.
+
+**Giải pháp:**
+- Thêm `FolderService.ResolveFolderPath(TaskItem)` chứa logic resolve path chung: PrivateRootPath → CalculatedLocalPath → SettingsService.GetCalculatedPath → OneDrive fallback.
+- `FileExplorerPage.ResolveAndBuildTree()` gọi `FolderService.ResolveFolderPath()` thay vì tự triển khai.
+- `FolderService.OpenOneDriveFolder()` cũng dùng lại method này.
+
+**File thay đổi:** `Services/FolderService.cs`, `Views/FileExplorerPage.xaml.cs`
+
+### 2026-07-04 — Chuyển cấu hình EWS từ `.env` sang `config.json`
+
+**Vấn đề:** Cấu hình EWS (Exchange Web Services) lưu trong file `.env` riêng, không đồng nhất với các settings khác dùng `ConfigLoader`.
+
+**Giải pháp:**
+- Thêm 4 properties vào `ConfigLoader` (`EwsUrl`, `EwsManagerEmails`, `EwsPass`, `EwsFolder`) — load/save từ `config.json`.
+- `SettingsPage.LoadEwsSettings()` đọc từ `ConfigLoader`; `SaveEwsSettings()` ghi vào `ConfigLoader` + `SaveConfig()`.
+- `EmailAssignmentService` đọc EWS config từ `ConfigLoader` thay vì `EnvLoader.Load(EnvPath)`.
+- Email EWS tự động sinh từ công thức `{CurrentUser}@vinhtan4tpp.evn.vn`.
+- Xoá `Services/EnvLoader.cs`.
+
+**File thay đổi:** `ConfigLoader.cs`, `config.json`, `Views/SettingsPage.xaml.cs`, `Services/EmailAssignmentService.cs`
+
+### 2026-07-05 — Multi-file Leader Election thay thế single-file registry
+
+**Vấn đề:** Single-file `leader_registry.json` gây split-brain (2 host cùng lúc) do race condition khi nhiều node ghi cùng file qua OneDrive.
+
+**Giải pháp:**
+- Mỗi node ghi tệp riêng `leader/node_{NodeId}.json` — không race, không split-brain.
+- NodeId = `{UserName}_{MachineName}_{MacSuffix}` (6 ký tự MAC) — unique tuyệt đối.
+- Lease-based heartbeat (LeaseExpire = now + 10s), mỗi node update file riêng mỗi 3-4s.
+- Leader được tính deterministic từ tập file: theo user priority → IP → NodeId.
+- Reconciliation loop chạy trên ALL nodes (host + client), không chỉ host.
+- `ReconcileNowAsync()` gọi khi HTTP API fail, trigger re-election ngay lập tức.
+- Self-demotion: nếu node ưu tiên hơn xuất hiện, host tự động demote thành client.
+- Warm-up sync (Write → 500ms → Write) tránh race OneDrive sync lần đầu.
+- Live Node Status UI (Flyout trên status dot) hiển thị tất cả node + lease seconds.
+- Xoá `LeaderRegistry.cs` (không còn dùng), xoá `PeerTracker` successor logic.
+
+**File thay đổi:**
+| File | Action |
+|---|---|
+| `Models/NodeInfo.cs` | **Mới** — model per-node với lease/priority |
+| `Helpers/LeaderFileService.cs` | **Mới** — atomic write, cache 200ms, load/filter alive |
+| `Services/LeaderElectionService.cs` | **Rewrite** — multi-file election + reconciliation loop |
+| `Views/TaskListPage.xaml` | **Sửa** — NodeStatusFlyout trên status dot |
+| `Views/TaskListPage.xaml.cs` | **Sửa** — ModeChanged hook + UpdateNodeStatusUI timer |
+| `Services/ApiService.cs` | **Sửa** — ReconcileNowAsync() trên HTTP fail |
+| `ConfigLoader.cs` | **Sửa** — +GetMacHash() cho NodeId |
+| `Models/LeaderRegistry.cs` | **Xoá** |
+
