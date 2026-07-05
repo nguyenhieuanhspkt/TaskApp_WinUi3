@@ -39,3 +39,7 @@ Tài liệu này định nghĩa các quy tắc thiết kế, hành vi hệ thố
 * **Quy trình Lập kế hoạch**:
   - Đối với các thay đổi lớn về kiến trúc hoặc cấu trúc dự án phức tạp, Agent sẽ lập kế hoạch (`implementation_plan.md`) trình người dùng phê duyệt trước khi làm.
   - Đối với các yêu cầu trực tiếp, thay đổi nhỏ, cấu hình, sửa lỗi khẩn cấp hoặc các lệnh Git (như checkout, merge, push), Agent được phép thực thi trực tiếp ngay lập tức để đẩy nhanh tiến độ.
+
+## 5. Quy tắc Tiêm Phụ thuộc (Dependency Injection)
+* **Quy định**: Bắt buộc sử dụng cơ chế tiêm phụ thuộc thông qua Constructor (Constructor Injection) cho tất cả các ViewModel, Service và Class nghiệp vụ mới trong dự án.
+* **Ràng buộc**: Tuyệt đối không sử dụng mẫu thiết kế Service Locator (như gọi trực tiếp static `App.Services` hoặc `AppServiceProvider` cũ) bên trong các class logic hoặc ViewModel. Mọi phụ thuộc phải được khai báo và tiêm một cách tường minh qua Constructor để phục vụ khả năng mở rộng và viết Unit Test.
