@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Text.Json.Serialization;
+using Microsoft.UI.Xaml;
 
 namespace TaskApp_WinUI3.Models
 {
@@ -38,5 +39,27 @@ namespace TaskApp_WinUI3.Models
         public string InsightSummary => InsightCount == 0
             ? "Chưa có nhận xét"
             : $"{InsightCount} nhận xét";
+        [JsonIgnore]
+        public Visibility NoteVisibility
+        {
+            get
+            {
+                return !string.IsNullOrEmpty(Note)
+                    ? Visibility.Visible
+                    : Visibility.Collapsed;
+            }
+        }
+
+        [JsonIgnore]
+        public Visibility InsightsVisibility
+        {
+            get
+            {
+                return Insights != null && Insights.Count > 0
+                    ? Visibility.Visible
+                    : Visibility.Collapsed;
+            }
+        }
+
     }
 }

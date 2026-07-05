@@ -1,9 +1,10 @@
+using CommunityToolkit.Mvvm.ComponentModel;
+using CommunityToolkit.Mvvm.Input;
+using Microsoft.UI.Xaml;
 using System;
 using System.Collections.ObjectModel;
 using System.Linq;
 using System.Threading.Tasks;
-using CommunityToolkit.Mvvm.ComponentModel;
-using CommunityToolkit.Mvvm.Input;
 using TaskApp_WinUI3.Models;
 using TaskApp_WinUI3.Services;
 
@@ -21,6 +22,54 @@ namespace TaskApp_WinUI3.ViewModels
         // ── Bound task ───────────────────────────────────────────────────────
         [ObservableProperty]
         private TaskItem? _task;
+        // 🔴 Task-level Insight
+        [ObservableProperty]
+        private TaskInsight? _currentInsight;
+
+        partial void OnCurrentInsightChanged(TaskInsight? value)
+        {
+            OnPropertyChanged(nameof(HasInsight));
+            OnPropertyChanged(nameof(InsightForeground));
+            OnPropertyChanged(nameof(HasInsightVisibility));
+        }
+
+        public string InsightForeground
+        {
+            get
+            {
+                if (CurrentInsight == null || string.IsNullOrEmpty(CurrentInsight.Content))
+                    return "#374151";
+
+                if (CurrentInsight.Content.Contains("Quá hạn"))
+                    return "#DC2626"; // đỏ (overdue)
+
+                if (CurrentInsight.Content.Contains("Bước tiếp"))
+                    return "#0284C7"; // xanh dương
+
+                return "#D97706"; // vàng (warning)
+            }
+        }
+
+
+        public bool HasInsight
+        {
+            get
+            {
+                return CurrentInsight != null &&
+                       !string.IsNullOrEmpty(CurrentInsight.Content);
+            }
+        }
+
+        public Visibility HasInsightVisibility
+        {
+            get
+            {
+                return HasInsight
+                    ? Visibility.Visible
+                    : Visibility.Collapsed;
+            }
+        }
+
 
         // ── Rounds collection ────────────────────────────────────────────────
         [ObservableProperty]
@@ -57,6 +106,10 @@ namespace TaskApp_WinUI3.ViewModels
         public void LoadTask(TaskItem task)
         {
             Task = task;
+
+            // 🔴 Generate Task Insight
+            CurrentInsight = _insightService.GenerateTaskInsight(task);
+
             Rounds.Clear();
 
             if (task.Rounds != null)
@@ -129,6 +182,7 @@ namespace TaskApp_WinUI3.ViewModels
             step.Insights.AddRange(insights);
 
             SelectedStep = step;
+            CurrentInsight = _insightService.GenerateTaskInsight(Task);
             await SaveTaskAsync();
             OnPropertyChanged(nameof(Rounds));
             StatusMessage = $"{Rounds.Count} vòng · {Rounds.Sum(r => r.StepCount)} bước";
@@ -147,6 +201,7 @@ namespace TaskApp_WinUI3.ViewModels
 
             await SaveTaskAsync();
             OnPropertyChanged(nameof(Rounds));
+            CurrentInsight = _insightService.GenerateTaskInsight(Task);
         }
 
         [RelayCommand]

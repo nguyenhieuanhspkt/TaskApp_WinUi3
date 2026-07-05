@@ -100,7 +100,11 @@ namespace TaskApp_WinUI3.Models
         [JsonPropertyName("rounds")]
         [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
         public List<TaskRound>? Rounds { get; set; } = null;
-
+        /// <summary>
+        /// Danh sách các bước xử lý custom (Custom Steps).
+        /// </summary>
+        [JsonPropertyName("custom_steps")]
+        public List<CustomStep> CustomSteps { get; set; } = new();
         [JsonIgnore]
         public string CalculatedLocalPath { get; set; } = string.Empty;
 

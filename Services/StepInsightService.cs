@@ -1,7 +1,7 @@
 using System;
 using System.Collections.Generic;
 using TaskApp_WinUI3.Models;
-
+using System.Linq;
 namespace TaskApp_WinUI3.Services
 {
     /// <summary>
@@ -18,39 +18,44 @@ namespace TaskApp_WinUI3.Services
             _rules =
             [
                 new InsightRule(
-                    key: "missing_title",
-                    description: "Tiêu đề bước chưa được đặt",
-                    check: step => string.IsNullOrWhiteSpace(step.Title),
-                    score: 0
-                ),
-                new InsightRule(
-                    key: "short_title",
-                    description: "Tiêu đề bước quá ngắn (< 5 ký tự)",
-                    check: step => !string.IsNullOrWhiteSpace(step.Title) && step.Title.Trim().Length < 5,
-                    score: 30
-                ),
-                new InsightRule(
-                    key: "no_note",
-                    description: "Bước chưa có ghi chú/mô tả chi tiết",
-                    check: step => string.IsNullOrWhiteSpace(step.Note),
-                    score: 50
-                ),
-                new InsightRule(
-                    key: "step_done_no_note",
-                    description: "Bước đã hoàn thành nhưng chưa có ghi chú",
-                    check: step => step.IsDone && string.IsNullOrWhiteSpace(step.Note),
-                    score: 40
-                ),
-                new InsightRule(
-                    key: "ok",
-                    description: "Bước đầy đủ thông tin",
-                    check: step =>
-                        !string.IsNullOrWhiteSpace(step.Title) &&
-                        step.Title.Trim().Length >= 5 &&
-                        !string.IsNullOrWhiteSpace(step.Note),
-                    score: 100
-                ),
-            ];
+            "missing_title",
+            "Tiêu đề bước chưa được đặt",
+            step => string.IsNullOrWhiteSpace(step.Title),
+            0
+        ),
+
+        new InsightRule(
+            "short_title",
+            "Tiêu đề bước quá ngắn (< 5 ký tự)",
+            step => !string.IsNullOrWhiteSpace(step.Title)
+                    && step.Title.Trim().Length < 5,
+            30
+        ),
+
+        new InsightRule(
+            "no_note",
+            "Bước chưa có ghi chú/mô tả chi tiết",
+            step => string.IsNullOrWhiteSpace(step.Note),
+            50
+        ),
+
+        new InsightRule(
+            "step_done_no_note",
+            "Bước đã hoàn thành nhưng chưa có ghi chú",
+            step => step.IsDone && string.IsNullOrWhiteSpace(step.Note),
+            40
+        ),
+
+        new InsightRule(
+            "ok",
+            "Bước đầy đủ thông tin",
+            step =>
+                !string.IsNullOrWhiteSpace(step.Title) &&
+                step.Title.Trim().Length >= 5 &&
+                !string.IsNullOrWhiteSpace(step.Note),
+            100
+        ),
+    ];
         }
 
         /// <summary>
@@ -87,17 +92,66 @@ namespace TaskApp_WinUI3.Services
         /// </summary>
         public void ApplyToTask(TaskItem task)
         {
-            if (task.Rounds == null) return;
-            foreach (var round in task.Rounds)
+
+            if (task.CustomSteps == null) return;
+
+            foreach (var step in task.CustomSteps)
             {
-                foreach (var step in round.Steps)
+                var newInsights = GenerateInsights(step);
+                step.Insights.AddRange(newInsights);
+            }
+
+        }
+        // 🔴 NEW: Task-level insight (QUAN TRỌNG NHẤT)
+        public TaskInsight GenerateTaskInsight(TaskItem task)
+        {
+            if (task == null)
+                return null;
+
+            var insight = new TaskInsight();
+
+            // ✅ RULE 1: Round - đã gửi chưa nhận
+            if (task.Rounds != null && task.Rounds.Count > 0)
+            {
+                var lastRound = task.Rounds[^1];
+
+                if (!string.IsNullOrEmpty(lastRound.SentDate) &&
+                    string.IsNullOrEmpty(lastRound.ReceivedDate))
                 {
-                    var newInsights = GenerateInsights(step);
-                    step.Insights.AddRange(newInsights);
+                    insight.Content = $"Đã gửi ngày {lastRound.SentDate}, đang chờ nhận lại";
+                    return insight; // ưu tiên cao → return luôn
                 }
             }
-        }
 
+            // ✅ RULE 2: Next Step
+
+            if (task.CustomSteps != null && task.CustomSteps.Count > 0)
+            {
+                var nextStep = task.CustomSteps
+                    .FirstOrDefault(s => !s.IsDone);
+
+                if (nextStep != null)
+                {
+                    insight.Content = $"Bước tiếp: {nextStep.Title}";
+                }
+            }
+
+
+            // ✅ RULE 3: Overdue
+            if (!string.IsNullOrEmpty(task.Deadline) &&
+                DateTime.TryParse(task.Deadline, out var deadline))
+            {
+                var today = DateTime.Now.Date;
+
+                if (deadline < today)
+                {
+                    var days = (today - deadline).Days;
+                    insight.Content = $"🔴 Quá hạn {days} ngày";
+                }
+            }
+
+            return insight;
+        }
         // ── Inner types ──────────────────────────────────────────────────────
         private sealed record InsightRule(
             string Key,

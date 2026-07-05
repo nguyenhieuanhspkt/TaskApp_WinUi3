@@ -15,6 +15,10 @@ namespace TaskApp_WinUI3.Views
         // ── ViewModel (dependency-injected từ ngoài) ─────────────────────────
         public TaskCardViewModel ViewModel { get; }
 
+        // ✅ THÊM NGAY ĐÂY (ngay dưới ViewModel)
+        public Visibility InsightVisibility => ViewModel.HasInsightVisibility;
+
+
         // ── DependencyProperty để bind TaskItem từ ItemsControl bên ngoài ───
         public static readonly DependencyProperty TaskProperty =
             DependencyProperty.Register(
@@ -39,6 +43,7 @@ namespace TaskApp_WinUI3.Views
         public TaskCard()
         {
             InitializeComponent();
+
 
             // Tạo ViewModel với DI thủ công (vì UserControl không có DI container tự động).
             // ApiService và StepInsightService được lấy từ App.Services nếu có, 

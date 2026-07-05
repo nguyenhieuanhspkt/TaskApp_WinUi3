@@ -5,7 +5,13 @@
     xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
     xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
     xmlns:models="using:TaskApp_WinUI3.Models"
+    xmlns:viewModels="using:TaskApp_WinUI3.ViewModels"
+    xmlns:local="using:TaskApp_WinUI3.Views"
+    x:DataType="local:TaskCard"
     mc:Ignorable="d">
+
+
+    
 
     <UserControl.Resources>
         <!-- Gradient brush for card header -->
@@ -86,6 +92,38 @@
                         Spacing="8">
 
                 <Border Height="1" Background="{ThemeResource DividerStrokeColorDefaultBrush}" Margin="0,0,0,4"/>
+                <!-- 🔥 Task Insight Panel -->
+                <Border Margin="0,0,0,8"
+                        Padding="10,8"
+                        CornerRadius="8"
+                        Background="#F8FAFC"
+                        BorderBrush="#E5E7EB"
+                        BorderThickness="1"
+                        Visibility="{x:Bind InsightVisibility, Mode=OneWay}">
+
+                    <StackPanel Spacing="4">
+
+                        <!-- HEADER -->
+                        <StackPanel Orientation="Horizontal" Spacing="6">
+                            <TextBlock Text="💡"
+                                    FontSize="13"
+                                    VerticalAlignment="Center"/>
+
+                            <TextBlock Text="GỢI Ý"
+                                    FontSize="11"
+                                    FontWeight="SemiBold"
+                                    Foreground="#0284C7"/>
+                        </StackPanel>
+
+                        <!-- CONTENT -->
+                        <TextBlock Text="{x:Bind ViewModel.CurrentInsight.Content}"
+                                FontSize="12"
+                                TextWrapping="Wrap"
+                                Foreground="{x:Bind ViewModel.InsightForeground, Mode=OneWay}"/>
+
+                    </StackPanel>
+                </Border>
+
 
                 <!-- Add Round button -->
                 <Button Command="{x:Bind ViewModel.AddRoundCommand}"
@@ -161,14 +199,14 @@
                                                                 <TextBlock Text="{x:Bind Note}"
                                                                            FontSize="11"
                                                                            Foreground="{ThemeResource TextFillColorSecondaryBrush}"
-                                                                           Visibility="{x:Bind (x:Boolean)(Note.Length > 0)}"
+                                                                           Visibility="{x:Bind NoteVisibility, Mode=OneWay}"
                                                                            TextWrapping="Wrap"/>
                                                             </StackPanel>
                                                         </Grid>
 
                                                         <!-- Insights -->
                                                         <ItemsControl ItemsSource="{x:Bind Insights}"
-                                                                      Visibility="{x:Bind (x:Boolean)(Insights.Count > 0)}">
+                                                                      Visibility="{x:Bind InsightsVisibility, Mode=OneWay}">
                                                             <ItemsControl.ItemTemplate>
                                                                 <DataTemplate x:DataType="models:TaskInsight">
                                                                     <Border Background="#FEF9C3"

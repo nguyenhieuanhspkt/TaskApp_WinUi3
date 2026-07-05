@@ -21,7 +21,11 @@ namespace TaskApp_WinUI3.Models
 
         [JsonPropertyName("created_at")]
         public string CreatedAt { get; set; } = DateTime.Now.ToString("yyyy-MM-ddTHH:mm:ss");
+        [JsonPropertyName("sent_date")]
+        public string SentDate { get; set; } = "";
 
+        [JsonPropertyName("received_date")]
+        public string ReceivedDate { get; set; } = "";
         [JsonPropertyName("is_completed")]
         public bool IsCompleted { get; set; } = false;
 
