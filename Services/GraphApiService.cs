@@ -577,8 +577,8 @@ namespace TaskApp_WinUI3.Services
         public async Task<List<ActivityModel>> GetTaskFolderActivitiesAsync(
             List<(string FolderName, int Year, string Author, bool IsPrivate, string TargetUser)> folders)
         {
-            var activities = new List<ActivityModel>();
-            if (folders == null || folders.Count == 0) return activities;
+            var activities = new System.Collections.Concurrent.ConcurrentBag<ActivityModel>();
+            if (folders == null || folders.Count == 0) return activities.ToList();
 
             var client = await GetAuthenticatedClientAsync();
             var sharedDriveInfo = await GetDriveInfoAsync(false);
@@ -587,8 +587,11 @@ namespace TaskApp_WinUI3.Services
             try { privateDriveInfo = await GetDriveInfoAsync(true); }
             catch { /* Private drive chưa cấu hình */ }
 
-            foreach (var (folderName, year, author, isPrivate, targetUser) in folders)
+            using var semaphore = new System.Threading.SemaphoreSlim(8);
+            var tasks = folders.Select(async folderTuple =>
             {
+                var (folderName, year, author, isPrivate, targetUser) = folderTuple;
+                await semaphore.WaitAsync();
                 try
                 {
                     DriveInfoCache driveInfo;
@@ -598,7 +601,7 @@ namespace TaskApp_WinUI3.Services
                     {
                         driveInfo = privateDriveInfo;
                         string? privateName = ConfigLoader.GetPrivateNameForUser(targetUser);
-                        if (string.IsNullOrEmpty(privateName)) continue;
+                        if (string.IsNullOrEmpty(privateName)) return;
                         path = $"Năm {year}/{folderName}";
                     }
                     else
@@ -614,7 +617,11 @@ namespace TaskApp_WinUI3.Services
                     while (!string.IsNullOrEmpty(nextUrl))
                     {
                         var response = await client.GetAsync(nextUrl);
-                        response.EnsureSuccessStatusCode();
+                        if (!response.IsSuccessStatusCode)
+                        {
+                            System.Diagnostics.Debug.WriteLine($"[GraphApiService] Error HTTP {response.StatusCode} scanning folder '{folderName}'");
+                            break;
+                        }
                         string json = await response.Content.ReadAsStringAsync();
                         using var doc = JsonDocument.Parse(json);
                         var root = doc.RootElement;
@@ -685,9 +692,14 @@ namespace TaskApp_WinUI3.Services
                 {
                     System.Diagnostics.Debug.WriteLine($"[GraphApiService] Error scanning folder '{folderName}': {ex.Message}");
                 }
-            }
+                finally
+                {
+                    semaphore.Release();
+                }
+            });
 
-            return activities;
+            await Task.WhenAll(tasks);
+            return activities.OrderByDescending(a => a.Timestamp).ToList();
         }
 
         private static string MapGraphUserToUsername(string graphDisplayName, string graphEmail)
