@@ -79,6 +79,31 @@ namespace TaskApp_WinUI3.Views
                         this.Frame
                     );
 
+                    ViewModel.DataRefreshed += () => DispatcherQueue.TryEnqueue(() =>
+                    {
+                        Bindings.Update();
+                        RefreshKpiAndFooter();
+                        UpdateSystemStatusUI();
+                        UpdateRequestsBadge();
+                        _ = ViewModel.CheckEmailAssignmentsAsync();
+                        UpdateEmailBellTooltip();
+                    });
+
+                    ViewModel.NavigateToSettings += () => DispatcherQueue.TryEnqueue(() =>
+                    {
+                        this.Frame?.Navigate(typeof(SettingsPage), ViewModel);
+                    });
+
+                    ViewModel.NotifySuccess += (title, message) => DispatcherQueue.TryEnqueue(() =>
+                    {
+                        ShowNotification(title, message);
+                    });
+
+                    ViewModel.NotifyError += (title, message) => DispatcherQueue.TryEnqueue(() =>
+                    {
+                        ShowNotification(title, message, InfoBarSeverity.Error);
+                    });
+
                     // Chạy song song: load task từ JSON local + Leader Election
                     ViewModel.ApiService.SetMode(ApiMode.Standalone);
                     var electionTask = _leaderService.InitializeAsync();
@@ -748,18 +773,6 @@ namespace TaskApp_WinUI3.Views
             }
         }
 
-        private void OnPrevPageClick(object sender, RoutedEventArgs e)
-        {
-            ViewModel.PrevPage();
-            UpdatePaginationUI();
-        }
-
-        private void OnNextPageClick(object sender, RoutedEventArgs e)
-        {
-            ViewModel.NextPage();
-            UpdatePaginationUI();
-        }
-
         // Đảm bảo tên hàm khớp với XAML: Click="OnFilterClick"
         private void OnFilterClick(object sender, RoutedEventArgs e)
         {
@@ -981,23 +994,6 @@ namespace TaskApp_WinUI3.Views
             };
             await dialog.ShowAsync();
             UpdateRequestsBadge();
-        }
-
-        private async void OnRefreshClick(object sender, RoutedEventArgs e)
-        {
-            ViewModel.InvalidateCache();
-            await ViewModel.LoadTasksAsync();
-            Bindings.Update();
-            RefreshKpiAndFooter();
-            UpdateSystemStatusUI();
-            UpdateRequestsBadge();
-            _ = ViewModel.CheckEmailAssignmentsAsync();
-            UpdateEmailBellTooltip();
-        }
-
-        private void OnSettingsClick(object sender, RoutedEventArgs e)
-        {
-            this.Frame?.Navigate(typeof(SettingsPage), ViewModel);
         }
 
         private async void OnOpenFolderClick(object sender, RoutedEventArgs e)
@@ -1323,11 +1319,6 @@ namespace TaskApp_WinUI3.Views
                 await ViewModel.DeleteTaskAsync(task);
                 await InitializeDataAsync();
             }
-        }
-
-        private void OnCloseSidebarClick(object sender, RoutedEventArgs e)
-        {
-            ViewModel.IsActivitySidebarOpen = false;
         }
 
         private async void OnReExportWordClick(TaskItem task)

@@ -148,7 +148,7 @@
                             </StackPanel>
                         </Button>
                         <Button Width="32" Height="28" CornerRadius="14"
-                                Click="OnSettingsClick" ToolTipService.ToolTip="Cấu hình"
+                                Command="{x:Bind ViewModel.NavigateSettingsCommand}" ToolTipService.ToolTip="Cấu hình"
                                 Padding="4,0" BorderThickness="0">
                             <FontIcon Glyph="&#xE713;" FontSize="12"/>
                         </Button>
@@ -180,7 +180,7 @@
                                 <RowDefinition Height="*"/>
                             </Grid.RowDefinitions>
                             <Button Grid.Row="0" x:Name="CloseSidebarButton"
-                                    Click="OnCloseSidebarClick"
+                                    Command="{x:Bind ViewModel.CloseSidebarCommand}"
                                     HorizontalAlignment="Right" Margin="0,8,8,0"
                                     Background="Transparent" BorderThickness="0"
                                     ToolTipService.ToolTip="Đóng sidebar">
@@ -249,7 +249,7 @@
                                     Width="32" Height="32" Padding="0"
                                     ToolTipService.ToolTip="Làm mới dữ liệu"
                                     CornerRadius="16" BorderThickness="0"
-                                    Click="OnRefreshClick"/>
+                                    Command="{x:Bind ViewModel.RefreshCommand}"/>
                             <Button x:Name="EmailBellButton"
                                     Width="32" Height="32" Padding="0"
                                     CornerRadius="16" BorderThickness="0"
@@ -522,7 +522,7 @@
                                     FontSize="13" Padding="12,6" CornerRadius="6"
                                     BorderThickness="1" BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
                                     Background="Transparent"
-                                    Click="OnPrevPageClick"/>
+                                    Command="{x:Bind ViewModel.PrevPageCommand}"/>
                             <Border Background="{ThemeResource LayerFillColorDefaultBrush}" CornerRadius="6" Padding="14,6">
                                 <TextBlock x:Name="PageInfoText" Text="Trang 1 / 1"
                                            FontSize="13" VerticalAlignment="Center"/>
@@ -531,7 +531,7 @@
                                     FontSize="13" Padding="12,6" CornerRadius="6"
                                     BorderThickness="1" BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
                                     Background="Transparent"
-                                    Click="OnNextPageClick"/>
+                                    Command="{x:Bind ViewModel.NextPageCommand}"/>
                             <TextBlock x:Name="TotalInfoText" Text="(0 hồ sơ)"
                                        FontSize="12" Foreground="{ThemeResource TextFillColorTertiaryBrush}"
                                        VerticalAlignment="Center" Margin="16,0,0,0"/>

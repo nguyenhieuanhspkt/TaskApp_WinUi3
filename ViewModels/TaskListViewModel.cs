@@ -161,16 +161,76 @@ namespace TaskApp_WinUI3.ViewModels
         public ICommand MarkEmailNoticedCommand { get; }
         public ICommand CreateTaskFromEmailCommand { get; }
 
+        public ICommand PrevPageCommand { get; }
+        public ICommand NextPageCommand { get; }
+        public ICommand RefreshCommand { get; }
+        public ICommand CloseSidebarCommand { get; }
+        public ICommand ToggleShowAllCommand { get; }
+        public ICommand NavigateSettingsCommand { get; }
+        public ICommand SendCommand { get; }
+        public ICommand ReceiveBackCommand { get; }
+
         public event Action<EmailAssignment>? CreateTaskRequested;
+        public event Action? DataRefreshed;
+        public event Action? NavigateToSettings;
+        public event Action<string, string>? NotifySuccess;
+        public event Action<string, string>? NotifyError;
 
         public TaskListViewModel()
         {
             _apiService = new ApiService();
             _emailService = new EmailAssignmentService();
+
             OpenFolderCommand = new RelayCommand<TaskItem>(task =>
             {
                 if (task != null)
                     FolderService.OpenOneDriveFolder(task);
+            });
+
+            PrevPageCommand = new RelayCommand(() => PrevPage());
+            NextPageCommand = new RelayCommand(() => NextPage());
+
+            RefreshCommand = new RelayCommand(async () =>
+            {
+                InvalidateCache();
+                await LoadTasksAsync();
+                DataRefreshed?.Invoke();
+            });
+
+            CloseSidebarCommand = new RelayCommand(() => IsActivitySidebarOpen = false);
+            ToggleShowAllCommand = new RelayCommand(() => ShowAllTasks = !ShowAllTasks);
+            NavigateSettingsCommand = new RelayCommand(() => NavigateToSettings?.Invoke());
+
+            SendCommand = new RelayCommand<TaskItem>(async task =>
+            {
+                if (task == null || _taskService == null) return;
+                var (success, msg) = await _taskService.UpdateStatusAsync(task, "sent");
+                if (success)
+                {
+                    await LoadTasksAsync();
+                    ApplyFilter(CurrentFilter);
+                    NotifySuccess?.Invoke("Đã gửi", $"Đã gửi ý kiến cho hồ sơ \"{task.Title}\".");
+                }
+                else
+                {
+                    NotifyError?.Invoke("Lỗi", msg);
+                }
+            });
+
+            ReceiveBackCommand = new RelayCommand<TaskItem>(async task =>
+            {
+                if (task == null || _taskService == null) return;
+                var (success, msg) = await _taskService.UpdateStatusAsync(task, "doing");
+                if (success)
+                {
+                    await LoadTasksAsync();
+                    ApplyFilter(CurrentFilter);
+                    NotifySuccess?.Invoke("Đã nhận lại", $"Đã nhận lại hồ sơ \"{task.Title}\" về xử lý.");
+                }
+                else
+                {
+                    NotifyError?.Invoke("Lỗi", msg);
+                }
             });
 
             MarkEmailNoticedCommand = new RelayCommand<EmailAssignment>(assignment =>
