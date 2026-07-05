@@ -15,6 +15,7 @@ namespace TaskApp_WinUI3.Services
     {
         private readonly ApiService _apiService;
 
+        public ApiService ApiService => _apiService;
         public string CurrentUser { get; }
         public int CurrentYear { get; set; }
 

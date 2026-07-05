@@ -828,6 +828,24 @@ namespace TaskApp_WinUI3.Views
                 Tag = task
             });
 
+            if (string.Equals(task.Status, "done", StringComparison.OrdinalIgnoreCase)
+                && task.FinalReport?.Count > 0)
+            {
+                flyout.Items.Add(new MenuFlyoutSeparator());
+                flyout.Items.Add(new MenuFlyoutItem
+                {
+                    Text = "📑 Xuất Mẫu 01 TTD",
+                    Icon = new FontIcon { Glyph = "\uE736" },
+                    Tag = task
+                });
+                flyout.Items.Add(new MenuFlyoutItem
+                {
+                    Text = "📦 Lưu file PDF vào Kho lưu trữ",
+                    Icon = new FontIcon { Glyph = "\uE8B7" },
+                    Tag = task
+                });
+            }
+
             flyout.Items.Add(new MenuFlyoutSeparator());
 
             flyout.Items.Add(new MenuFlyoutItem
@@ -938,6 +956,8 @@ namespace TaskApp_WinUI3.Views
                 else if (text.Contains("yêu cầu", StringComparison.OrdinalIgnoreCase)) OnRequestAccessClick(task);
                 else if (text.Contains("quyền", StringComparison.OrdinalIgnoreCase)) OnPermissionClick(task);
                 else if (text.Contains("chuyển", StringComparison.OrdinalIgnoreCase)) OnTransferLinkClick(task);
+                else if (text.Contains("Xuất Mẫu", StringComparison.OrdinalIgnoreCase)) OnReExportWordClick(task);
+                else if (text.Contains("Kho lưu trữ", StringComparison.OrdinalIgnoreCase)) OnSavePdfToVaultClick(task);
                 else if (text.Contains("Xóa", StringComparison.OrdinalIgnoreCase)) OnMenuDeleteTaskClick(task);
             }
         }
@@ -1456,6 +1476,202 @@ namespace TaskApp_WinUI3.Views
             catch (Exception ex)
             {
                 return (false, $"Ngoại lệ xảy ra: {ex.Message}", "");
+            }
+        }
+
+        private async void OnReExportWordClick(TaskItem task)
+        {
+            var (success, msg, path) = await ExportWordReportAsync(task);
+            if (!success)
+            {
+                await ShowErrorDialog("Lỗi xuất báo cáo", msg);
+                return;
+            }
+
+            ContentDialog successDialog = new()
+            {
+                Title = "Xuất thành công",
+                Content = $"Đã xuất báo cáo thành công tại:\n{path}\nBạn có muốn mở file này không?",
+                PrimaryButtonText = "Mở file",
+                CloseButtonText = "Đóng",
+                XamlRoot = this.XamlRoot
+            };
+            if (await successDialog.ShowAsync() == ContentDialogResult.Primary)
+            {
+                try
+                {
+                    System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo
+                    {
+                        FileName = path,
+                        UseShellExecute = true
+                    });
+                }
+                catch (Exception ex)
+                {
+                    await Task.Delay(400);
+                    await ShowErrorDialog("Lỗi mở file", ex.Message);
+                }
+            }
+        }
+
+        private async void OnSavePdfToVaultClick(TaskItem task)
+        {
+            try
+            {
+                // 1. Kiểm tra group_id cho dau_thau/tham_tra
+                string catKey = task.Category;
+                if ((catKey == "dau_thau" || catKey == "tham_tra") && string.IsNullOrWhiteSpace(task.GroupId))
+                {
+                    var groupDialog = new ContentDialog
+                    {
+                        Title = "Mã nhóm",
+                        Content = "Hồ sơ này chưa có mã nhóm. Vui lòng nhập mã nhóm để tạo thư mục lưu trữ:",
+                        PrimaryButtonText = "Lưu",
+                        CloseButtonText = "Hủy",
+                        XamlRoot = this.XamlRoot
+                    };
+                    var input = new TextBox { PlaceholderText = "VD: GT45", Margin = new Thickness(0, 12, 0, 0) };
+                    groupDialog.Content = new StackPanel
+                    {
+                        Children =
+                        {
+                            new TextBlock { Text = "Hồ sơ này chưa có mã nhóm. Vui lòng nhập mã nhóm để tạo thư mục lưu trữ:", TextWrapping = TextWrapping.Wrap },
+                            input
+                        },
+                        Spacing = 8
+                    };
+                    if (await groupDialog.ShowAsync() != ContentDialogResult.Primary)
+                        return;
+
+                    string gId = (input.Text ?? "").Trim().ToUpper();
+                    if (string.IsNullOrEmpty(gId))
+                    {
+                        await ShowErrorDialog("Lỗi", "Vui lòng nhập mã nhóm.");
+                        return;
+                    }
+
+                    task.GroupId = gId;
+                    var (saved, _) = await ViewModel!.TaskService!.EditTaskAsync(task, task);
+                    if (!saved)
+                    {
+                        await ShowErrorDialog("Lỗi", "Không thể lưu mã nhóm.");
+                        return;
+                    }
+                }
+
+                // 2. Lấy đường dẫn vault + task
+                var (_, userSettings) = Services.SettingsService.LoadSettings();
+                string rootFolder = userSettings.LocalRootPath;
+                if (string.IsNullOrEmpty(rootFolder))
+                {
+                    await ShowErrorDialog("Lỗi", "Chưa cấu hình đường dẫn thư mục gốc OneDrive cục bộ.");
+                    return;
+                }
+
+                string taskPath = ViewModel!.TaskService!.GetTaskFolderPath(task);
+                if (string.IsNullOrEmpty(taskPath) || !Directory.Exists(taskPath))
+                {
+                    await ShowErrorDialog("Lỗi", "Không tìm thấy thư mục làm việc của hồ sơ.");
+                    return;
+                }
+
+                // 3. FileOpenPicker — chọn PDF
+                var picker = new Windows.Storage.Pickers.FileOpenPicker
+                {
+                    ViewMode = Windows.Storage.Pickers.PickerViewMode.List,
+                    SuggestedStartLocation = Windows.Storage.Pickers.PickerLocationId.DocumentsLibrary
+                };
+                picker.FileTypeFilter.Add(".pdf");
+
+                IntPtr hWnd = System.Diagnostics.Process.GetCurrentProcess().MainWindowHandle;
+                if (this.XamlRoot?.ContentIslandEnvironment != null)
+                {
+                    var windowId = this.XamlRoot.ContentIslandEnvironment.AppWindowId;
+                    hWnd = Microsoft.UI.Win32Interop.GetWindowFromWindowId(windowId);
+                }
+                WinRT.Interop.InitializeWithWindow.Initialize(picker, hWnd);
+
+                var file = await picker.PickSingleFileAsync();
+                if (file == null) return;
+
+                // 4. Chọn loại báo cáo (cho dau_thau/tham_tra)
+                string docPrefix = "";
+                if (catKey == "dau_thau" || catKey == "tham_tra")
+                {
+                    string[] options = { "BCTĐ KHLCNT", "BCTĐ HSMT", "BCTĐ KQĐGKT", "BCTĐ KQLCNT", "BCTĐ Khác" };
+                    var chooseDialog = new ContentDialog
+                    {
+                        Title = "Loại báo cáo thẩm định",
+                        PrimaryButtonText = "Chọn",
+                        CloseButtonText = "Hủy",
+                        XamlRoot = this.XamlRoot
+                    };
+                    var combo = new ComboBox
+                    {
+                        ItemsSource = options,
+                        SelectedIndex = 0,
+                        Margin = new Thickness(0, 12, 0, 0)
+                    };
+                    chooseDialog.Content = new StackPanel
+                    {
+                        Children =
+                        {
+                            new TextBlock { Text = "Đây là loại báo cáo thẩm định gì?", TextWrapping = TextWrapping.Wrap },
+                            combo
+                        },
+                        Spacing = 8
+                    };
+                    if (await chooseDialog.ShowAsync() != ContentDialogResult.Primary)
+                        return;
+
+                    string chosen = combo.SelectedItem as string ?? "";
+                    if (!string.IsNullOrEmpty(chosen))
+                        docPrefix = $"{chosen} - ";
+                }
+
+                // 5. Copy PDF vào vault
+                var (ok, vaultMsg, destPath) = await ReportService.SavePdfToVaultAsync(
+                    task, file.Path, docPrefix, ViewModel!.TaskService!.ApiService);
+                if (!ok)
+                {
+                    await ShowErrorDialog("Lỗi lưu kho", vaultMsg);
+                    return;
+                }
+
+                // 6. Thông báo + mở folder
+                await ViewModel.LoadTasksAsync();
+                ViewModel.ApplyFilter(ViewModel.CurrentFilter);
+                RefreshKpiAndFooter();
+
+                ContentDialog resultDialog = new()
+                {
+                    Title = "Lưu thành công",
+                    Content = vaultMsg + "\nBạn có muốn mở thư mục lưu trữ không?",
+                    PrimaryButtonText = "Mở thư mục",
+                    CloseButtonText = "Đóng",
+                    XamlRoot = this.XamlRoot
+                };
+                if (await resultDialog.ShowAsync() == ContentDialogResult.Primary)
+                {
+                    try
+                    {
+                        string destDir = System.IO.Path.GetDirectoryName(destPath) ?? "";
+                        if (!string.IsNullOrEmpty(destDir) && Directory.Exists(destDir))
+                        {
+                            System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo
+                            {
+                                FileName = "explorer.exe",
+                                Arguments = destDir,
+                                UseShellExecute = true
+                            });
+                        }
+                    }
+                    catch { }
+                }
+            }
+            catch (Exception ex)
+            {
+                await ShowErrorDialog("Lỗi", ex.Message);
             }
         }
 
