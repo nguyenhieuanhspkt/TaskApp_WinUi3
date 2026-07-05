@@ -1370,7 +1370,7 @@ namespace TaskApp_WinUI3.Views
                 // Đợi hộp thoại trước đó đóng hoàn toàn (do code C# xuất quá nhanh)
                 await Task.Delay(400);
                 
-                var (success, msg, path) = await ExportWordReportAsync(task);
+                var (success, msg, path) = await ReportService.ExportWordReportAsync(task);
                 if (success)
                 {
                     ContentDialog successDialog = new()
@@ -1405,83 +1405,9 @@ namespace TaskApp_WinUI3.Views
             }
         }
 
-        private async Task<(bool Success, string Message, string FilePath)> ExportWordReportAsync(TaskItem task)
-        {
-            try
-            {
-                var (_, userSettings) = Services.SettingsService.LoadSettings();
-                string rootFolder = userSettings.LocalRootPath;
-                if (string.IsNullOrEmpty(rootFolder))
-                    return (false, "Chưa cấu hình đường dẫn thư mục gốc OneDrive cục bộ.", "");
-
-                string templatePath = System.IO.Path.Combine(rootFolder, $"Năm {task.Year}", "TaskApp", "Mẫu 01_TTD - Winui3.docx");
-                if (!System.IO.File.Exists(templatePath))
-                {
-                    return (false, $"Không tìm thấy file mẫu Word tại {templatePath}", "");
-                }
-
-                string taskPath = System.IO.Path.Combine(rootFolder, $"Năm {task.Year}", task.Folder ?? "");
-                System.IO.Directory.CreateDirectory(taskPath);
-
-                string safeTitle = task.Title ?? "Bao_cao";
-                foreach (char c in System.IO.Path.GetInvalidFileNameChars())
-                {
-                    safeTitle = safeTitle.Replace(c, '-');
-                }
-                string[] invalidChars = { "\\", "/", "*", "?", "\"", "<", ">", "|" };
-                foreach (var ic in invalidChars)
-                {
-                    safeTitle = safeTitle.Replace(ic, "-");
-                }
-
-                string destFile = System.IO.Path.Combine(taskPath, $"Mau_01_TTD_{safeTitle}.docx");
-
-                // Trích xuất các tham số
-                string start = "";
-                task.FinalReport.TryGetValue("start_date", out start);
-                start ??= "";
-
-                string first = "";
-                task.FinalReport.TryGetValue("first_sent_date", out first);
-                first ??= "";
-
-                string comp = "";
-                task.FinalReport.TryGetValue("completion_date", out comp);
-                comp ??= "";
-
-                string report = "";
-                task.FinalReport.TryGetValue("final_report_date", out report);
-                report ??= "";
-
-                // Tính toán số ngày
-                string diff12 = GetDaysBetween(start, first);
-                string diff34 = GetDaysBetween(comp, report);
-
-                var value = new Dictionary<string, object>
-                {
-                    { "title", task.Title ?? "" },
-                    { "startDate", start },
-                    { "firstSentDate", first },
-                    { "completionDate", comp },
-                    { "finalReportDate", report },
-                    { "diff12", diff12 },
-                    { "diff34", diff34 }
-                };
-
-                // Chạy bất đồng bộ
-                await Task.Run(() => MiniWord.SaveAsByTemplate(destFile, templatePath, value));
-
-                return (true, "Xuất thành công", destFile);
-            }
-            catch (Exception ex)
-            {
-                return (false, $"Ngoại lệ xảy ra: {ex.Message}", "");
-            }
-        }
-
         private async void OnReExportWordClick(TaskItem task)
         {
-            var (success, msg, path) = await ExportWordReportAsync(task);
+            var (success, msg, path) = await ReportService.ExportWordReportAsync(task);
             if (!success)
             {
                 await ShowErrorDialog("Lỗi xuất báo cáo", msg);
@@ -1673,30 +1599,6 @@ namespace TaskApp_WinUI3.Views
             {
                 await ShowErrorDialog("Lỗi", ex.Message);
             }
-        }
-
-        private DateTime? ParseDate(string? dateStr)
-        {
-            if (string.IsNullOrWhiteSpace(dateStr) || dateStr == "N/A") return null;
-            string raw = dateStr.Trim();
-            if (raw.Length > 10) raw = raw.Substring(0, 10);
-            string[] formats = { "dd/MM/yyyy", "yyyy-MM-dd" };
-            if (DateTime.TryParseExact(raw, formats, System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.None, out var dt))
-            {
-                return dt;
-            }
-            return null;
-        }
-
-        private string GetDaysBetween(string d1, string d2)
-        {
-            var date1 = ParseDate(d1);
-            var date2 = ParseDate(d2);
-            if (date1 != null && date2 != null)
-            {
-                return Math.Abs((date2.Value - date1.Value).Days).ToString();
-            }
-            return "...";
         }
 
         private void OnEmailBellClick(object sender, RoutedEventArgs e)
