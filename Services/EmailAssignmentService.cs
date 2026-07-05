@@ -169,7 +169,7 @@ namespace TaskApp_WinUI3.Services
                     return new List<EmailAssignment>();
                 }
 
-                string ewsEmail = $"{ConfigLoader.CurrentUser}@vinhtan4tpp.evn.vn";
+                string ewsEmail = ConfigLoader.GetEmailForUser(ConfigLoader.CurrentUser) ?? $"{ConfigLoader.CurrentUser}@vinhtan4tpp.evn.vn";
                 string ewsPass = ConfigLoader.EwsPass;
                 string ewsUrl = ConfigLoader.EwsUrl;
                 string ewsFolder = ConfigLoader.EwsFolder;
@@ -518,7 +518,7 @@ namespace TaskApp_WinUI3.Services
 
                 ServicePointManager.ServerCertificateValidationCallback += (_, _, _, _) => true;
 
-                string ewsEmail = $"{ConfigLoader.CurrentUser}@vinhtan4tpp.evn.vn";
+                string ewsEmail = ConfigLoader.GetEmailForUser(ConfigLoader.CurrentUser) ?? $"{ConfigLoader.CurrentUser}@vinhtan4tpp.evn.vn";
                 var service = new ExchangeService(ExchangeVersion.Exchange2013_SP1)
                 {
                     Credentials = new WebCredentials(ewsEmail, ConfigLoader.EwsPass),
