@@ -81,7 +81,6 @@ namespace TaskApp_WinUI3.ViewModels
         public bool HasNextPage => CurrentPage < TotalPages;
         public int TotalFilteredCount => _filteredTasks.Count;
 
-        public ICommand OpenFolderCommand { get; }
 
         public string CurrentFilter { get; set; } = "doing";
         public string SearchQuery { get; set; } = string.Empty;
@@ -159,79 +158,53 @@ namespace TaskApp_WinUI3.ViewModels
         public bool HasEmailAssignments => EmailBadgeCount > 0;
 
         public ICommand MarkEmailNoticedCommand { get; }
-        public ICommand CreateTaskFromEmailCommand { get; }
-
         public ICommand PrevPageCommand { get; }
         public ICommand NextPageCommand { get; }
-        public ICommand RefreshCommand { get; }
         public ICommand CloseSidebarCommand { get; }
         public ICommand ToggleShowAllCommand { get; }
-        public ICommand NavigateSettingsCommand { get; }
-        public ICommand SendCommand { get; }
-        public ICommand ReceiveBackCommand { get; }
 
-        public event Action<EmailAssignment>? CreateTaskRequested;
-        public event Action? DataRefreshed;
-        public event Action? NavigateToSettings;
-        public event Action<string, string>? NotifySuccess;
-        public event Action<string, string>? NotifyError;
+        public ICommand OpenFolderCommand { get; set; }
+        public ICommand RefreshCommand { get; set; }
+        public ICommand SendCommand { get; set; }
+        public ICommand ReceiveBackCommand { get; set; }
+        public ICommand EditCommand { get; set; }
+        public ICommand DeleteCommand { get; set; }
+        public ICommand FinalizeCommand { get; set; }
+        public ICommand ShowHistoryCommand { get; set; }
+        public ICommand ManagePermissionsCommand { get; set; }
+        public ICommand RequestAccessCommand { get; set; }
+        public ICommand TransferLinkCommand { get; set; }
+        public ICommand ExportWordCommand { get; set; }
+        public ICommand SavePdfCommand { get; set; }
+        public ICommand NavigateSettingsCommand { get; set; }
+        public ICommand CreateTaskFromEmailCommand { get; set; }
 
         public TaskListViewModel(ApiService apiService, IEmailAssignmentService emailService)
         {
             _apiService = apiService;
             _emailService = emailService;
 
-            OpenFolderCommand = new RelayCommand<TaskItem>(task =>
-            {
-                if (task != null)
-                    FolderService.OpenOneDriveFolder(task);
-            });
+            // Khởi tạo các Command rỗng, Coordinator sẽ gán delegate thực tế sau
+            OpenFolderCommand = new RelayCommand<TaskItem>(task => {});
+            RefreshCommand = new RelayCommand(() => {});
+            SendCommand = new RelayCommand<TaskItem>(task => {});
+            ReceiveBackCommand = new RelayCommand<TaskItem>(task => {});
+            EditCommand = new RelayCommand<TaskItem>(task => {});
+            DeleteCommand = new RelayCommand<TaskItem>(task => {});
+            FinalizeCommand = new RelayCommand<TaskItem>(task => {});
+            ShowHistoryCommand = new RelayCommand<TaskItem>(task => {});
+            ManagePermissionsCommand = new RelayCommand<TaskItem>(task => {});
+            RequestAccessCommand = new RelayCommand<TaskItem>(task => {});
+            TransferLinkCommand = new RelayCommand<TaskItem>(task => {});
+            ExportWordCommand = new RelayCommand<TaskItem>(task => {});
+            SavePdfCommand = new RelayCommand<TaskItem>(task => {});
+            NavigateSettingsCommand = new RelayCommand(() => {});
+            CreateTaskFromEmailCommand = new RelayCommand<EmailAssignment>(email => {});
 
             PrevPageCommand = new RelayCommand(() => PrevPage());
             NextPageCommand = new RelayCommand(() => NextPage());
-
-            RefreshCommand = new RelayCommand(async () =>
-            {
-                InvalidateCache();
-                await LoadTasksAsync();
-                DataRefreshed?.Invoke();
-            });
-
             CloseSidebarCommand = new RelayCommand(() => IsActivitySidebarOpen = false);
             ToggleShowAllCommand = new RelayCommand(() => ShowAllTasks = !ShowAllTasks);
-            NavigateSettingsCommand = new RelayCommand(() => NavigateToSettings?.Invoke());
-
-            SendCommand = new RelayCommand<TaskItem>(async task =>
-            {
-                if (task == null || _taskService == null) return;
-                var (success, msg) = await _taskService.UpdateStatusAsync(task, "sent");
-                if (success)
-                {
-                    await LoadTasksAsync();
-                    ApplyFilter(CurrentFilter);
-                    NotifySuccess?.Invoke("Đã gửi", $"Đã gửi ý kiến cho hồ sơ \"{task.Title}\".");
-                }
-                else
-                {
-                    NotifyError?.Invoke("Lỗi", msg);
-                }
-            });
-
-            ReceiveBackCommand = new RelayCommand<TaskItem>(async task =>
-            {
-                if (task == null || _taskService == null) return;
-                var (success, msg) = await _taskService.UpdateStatusAsync(task, "doing");
-                if (success)
-                {
-                    await LoadTasksAsync();
-                    ApplyFilter(CurrentFilter);
-                    NotifySuccess?.Invoke("Đã nhận lại", $"Đã nhận lại hồ sơ \"{task.Title}\" về xử lý.");
-                }
-                else
-                {
-                    NotifyError?.Invoke("Lỗi", msg);
-                }
-            });
 
             MarkEmailNoticedCommand = new RelayCommand<EmailAssignment>(assignment =>
             {
@@ -241,12 +214,6 @@ namespace TaskApp_WinUI3.ViewModels
                     assignment.IsNoticed = true;
                     RefreshEmailBadge();
                 }
-            });
-
-            CreateTaskFromEmailCommand = new RelayCommand<EmailAssignment>(assignment =>
-            {
-                if (assignment != null)
-                    CreateTaskRequested?.Invoke(assignment);
             });
 
             WeakReferenceMessenger.Default.Register<FoldersUpdatedMessage>(this, (r, m) =>

@@ -481,26 +481,31 @@
                                         <StackPanel Orientation="Horizontal" Spacing="6" HorizontalAlignment="Right">
                                             <Button Width="34" Height="34" CornerRadius="8"
                                                     ToolTipService.ToolTip="Gửi ý kiến (Ctrl+Alt+S)" Background="#261D4ED8" BorderThickness="0"
-                                                    Visibility="{x:Bind SentButtonVisibility}" Click="OnQuickSendClick">
+                                                    Visibility="{x:Bind SentButtonVisibility}"
+                                                    Command="{Binding ElementName=rootPage, Path=ViewModel.SendCommand}" CommandParameter="{Binding}">
                                                 <FontIcon Glyph="&#xE736;" FontSize="12" Foreground="#1D4ED8"/>
                                             </Button>
                                             <Button Width="34" Height="34" CornerRadius="8"
                                                     ToolTipService.ToolTip="Hoàn thành (Ctrl+Alt+D)" Background="#2622C55E" BorderThickness="0"
-                                                    Visibility="{x:Bind DoneButtonVisibility}" Click="OnQuickDoneClick">
+                                                    Visibility="{x:Bind DoneButtonVisibility}"
+                                                    Command="{Binding ElementName=rootPage, Path=ViewModel.FinalizeCommand}" CommandParameter="{Binding}">
                                                 <FontIcon Glyph="&#xE73E;" FontSize="12" Foreground="#22C55E"/>
                                             </Button>
                                             <Button Width="34" Height="34" CornerRadius="8"
                                                     ToolTipService.ToolTip="Hoàn thành (rà soát cuối)" Background="#2622C55E" BorderThickness="0"
-                                                    Visibility="{x:Bind SentCompleteButtonVisibility}" Click="OnSentCompleteClick">
+                                                    Visibility="{x:Bind SentCompleteButtonVisibility}"
+                                                    Command="{Binding ElementName=rootPage, Path=ViewModel.FinalizeCommand}" CommandParameter="{Binding}">
                                                 <FontIcon Glyph="&#xE73E;" FontSize="12" Foreground="#22C55E"/>
                                             </Button>
                                             <Button Width="34" Height="34" CornerRadius="8"
                                                     ToolTipService.ToolTip="Nhận lại" Background="#26D97706" BorderThickness="0"
-                                                    Visibility="{x:Bind ReceiveBackButtonVisibility}" Click="OnReceiveBackClick">
+                                                    Visibility="{x:Bind ReceiveBackButtonVisibility}"
+                                                    Command="{Binding ElementName=rootPage, Path=ViewModel.ReceiveBackCommand}" CommandParameter="{Binding}">
                                                 <FontIcon Glyph="&#xE72A;" FontSize="12" Foreground="#D97706"/>
                                             </Button>
                                             <Button Width="34" Height="34" CornerRadius="8"
-                                                    ToolTipService.ToolTip="Mở thư mục OneDrive" Click="OnOpenFolderClick" BorderThickness="0" Background="{ThemeResource LayerFillColorDefaultBrush}">
+                                                    ToolTipService.ToolTip="Mở thư mục OneDrive" BorderThickness="0" Background="{ThemeResource LayerFillColorDefaultBrush}"
+                                                    Command="{Binding ElementName=rootPage, Path=ViewModel.OpenFolderCommand}" CommandParameter="{Binding}">
                                                 <FontIcon Glyph="&#xE8B7;" FontSize="12" Foreground="{ThemeResource TextFillColorPrimaryBrush}"/>
                                             </Button>
                                             <Button Width="34" Height="34" CornerRadius="8"

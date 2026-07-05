@@ -379,6 +379,8 @@ namespace TaskApp_WinUI3.Services
             await Task.CompletedTask;
         }
 
+        public IntPtr WindowHandle => _windowHandle;
+
         public async Task RevealFileInExplorerAsync(string path)
         {
             try
@@ -395,6 +397,230 @@ namespace TaskApp_WinUI3.Services
                 System.Diagnostics.Debug.WriteLine($"[DialogService] RevealFile Error: {ex.Message}");
             }
             await Task.CompletedTask;
+        }
+
+        public async Task<TaskItem?> ShowEditTaskDialogAsync(TaskItem task)
+        {
+            if (_xamlRoot == null) return null;
+
+            var tcs = new TaskCompletionSource<TaskItem?>();
+            _dispatcherQueue.TryEnqueue(async () =>
+            {
+                try
+                {
+                    var titleBox = new TextBox { Header = "Tiêu đề", Text = task.Title };
+                    var groupIdBox = new TextBox { Header = "Mã nhóm", Text = task.GroupId };
+                    
+                    var categoryBox = new ComboBox
+                    {
+                        Header = "Loại task",
+                        HorizontalAlignment = HorizontalAlignment.Stretch
+                    };
+                    categoryBox.Items.Add("Dự toán");
+                    categoryBox.Items.Add("Đấu thầu");
+                    categoryBox.Items.Add("Thẩm tra");
+                    categoryBox.Items.Add("Khác");
+
+                    string displayCat = task.Category switch
+                    {
+                        "du_toan" => "Dự toán",
+                        "dau_thau" => "Đấu thầu",
+                        "tham_tra" => "Thẩm tra",
+                        _ => "Khác"
+                    };
+                    
+                    for (int i = 0; i < categoryBox.Items.Count; i++)
+                    {
+                        if ((string)categoryBox.Items[i] == displayCat)
+                        {
+                            categoryBox.SelectedIndex = i;
+                            break;
+                        }
+                    }
+
+                    var deadlinePicker = new CalendarDatePicker
+                    {
+                        Header = "Hạn xử lý",
+                        PlaceholderText = "dd/MM/yyyy",
+                        DateFormat = "{day.integer}/{month.integer}/{year.full}",
+                        HorizontalAlignment = HorizontalAlignment.Stretch
+                    };
+                    if (DateTime.TryParseExact(TaskItem.NormalizeDateFormat(task.Deadline), "dd/MM/yyyy", null, System.Globalization.DateTimeStyles.None, out var parsedDeadline))
+                        deadlinePicker.Date = parsedDeadline;
+
+                    var editPanel = new StackPanel { Spacing = 8 };
+                    editPanel.Children.Add(titleBox);
+                    editPanel.Children.Add(groupIdBox);
+                    editPanel.Children.Add(categoryBox);
+                    editPanel.Children.Add(deadlinePicker);
+
+                    var editDialog = new ContentDialog
+                    {
+                        Title = "Chỉnh sửa hồ sơ",
+                        PrimaryButtonText = "Lưu",
+                        CloseButtonText = "Hủy",
+                        DefaultButton = ContentDialogButton.Primary,
+                        XamlRoot = _xamlRoot,
+                        Content = editPanel
+                    };
+
+                    if (await editDialog.ShowAsync() == ContentDialogResult.Primary)
+                    {
+                        string catDisplay = categoryBox.SelectedItem as string ?? "Khác";
+                        string catValue = catDisplay switch
+                        {
+                            "Dự toán" => "du_toan",
+                            "Đấu thầu" => "dau_thau",
+                            "Thẩm tra" => "tham_tra",
+                            _ => "khac"
+                        };
+
+                        var newData = new TaskItem
+                        {
+                            Title = titleBox.Text,
+                            GroupId = groupIdBox.Text,
+                            Category = catValue,
+                            Deadline = deadlinePicker.Date?.DateTime.ToString("dd/MM/yyyy") ?? ""
+                        };
+                        tcs.SetResult(newData);
+                    }
+                    else
+                    {
+                        tcs.SetResult(null);
+                    }
+                }
+                catch (Exception ex)
+                {
+                    System.Diagnostics.Debug.WriteLine($"[DialogService] ShowEditTask Error: {ex.Message}");
+                    tcs.SetResult(null);
+                }
+            });
+
+            return await tcs.Task;
+        }
+
+        public async Task<ContentDialogResult> ShowDeleteConfirmDialogAsync(TaskItem task, bool isFolderEmpty)
+        {
+            if (_xamlRoot == null) return ContentDialogResult.None;
+
+            var tcs = new TaskCompletionSource<ContentDialogResult>();
+            _dispatcherQueue.TryEnqueue(async () =>
+            {
+                try
+                {
+                    ContentDialog dialog;
+                    if (isFolderEmpty)
+                    {
+                        dialog = new ContentDialog
+                        {
+                            Title = "Xác nhận xóa hồ sơ",
+                            Content = $"Hồ sơ \"{task.Title}\" có thư mục lưu trữ trống.\nBạn muốn xóa hồ sơ và xóa luôn thư mục này?",
+                            PrimaryButtonText = "Xóa & Xóa luôn Folder",
+                            SecondaryButtonText = "Xóa (Giữ lại Folder)",
+                            CloseButtonText = "Hủy",
+                            DefaultButton = ContentDialogButton.Primary,
+                            XamlRoot = _xamlRoot
+                        };
+                    }
+                    else
+                    {
+                        dialog = new ContentDialog
+                        {
+                            Title = "Xác nhận xóa hồ sơ",
+                            Content = $"Thư mục lưu trữ của hồ sơ \"{task.Title}\" có chứa tài liệu.\nHệ thống sẽ đổi tên thư mục sang hậu tố '_đã xóa' để bảo vệ tài liệu của bạn.",
+                            PrimaryButtonText = "Xóa",
+                            CloseButtonText = "Hủy",
+                            DefaultButton = ContentDialogButton.Primary,
+                            XamlRoot = _xamlRoot
+                        };
+                    }
+
+                    var result = await dialog.ShowAsync();
+                    tcs.SetResult(result);
+                }
+                catch (Exception ex)
+                {
+                    System.Diagnostics.Debug.WriteLine($"[DialogService] ShowDeleteConfirm Error: {ex.Message}");
+                    tcs.SetResult(ContentDialogResult.None);
+                }
+            });
+
+            return await tcs.Task;
+        }
+
+        public async Task ShowHistoryDialogAsync(TaskItem task, List<string> history)
+        {
+            if (_xamlRoot == null) return;
+
+            var tcs = new TaskCompletionSource<bool>();
+            _dispatcherQueue.TryEnqueue(async () =>
+            {
+                try
+                {
+                    var dialog = new Views.TaskHistoryDialog(task, history)
+                    {
+                        XamlRoot = _xamlRoot
+                    };
+                    await dialog.ShowAsync();
+                    tcs.SetResult(true);
+                }
+                catch (Exception ex)
+                {
+                    System.Diagnostics.Debug.WriteLine($"[DialogService] ShowHistory Error: {ex.Message}");
+                    tcs.SetResult(false);
+                }
+            });
+            await tcs.Task;
+        }
+
+        public async Task ShowPermissionDialogAsync(TaskItem task)
+        {
+            if (_xamlRoot == null) return;
+
+            var tcs = new TaskCompletionSource<bool>();
+            _dispatcherQueue.TryEnqueue(async () =>
+            {
+                try
+                {
+                    var dialog = new Views.PermissionEditorDialog(task, _windowHandle)
+                    {
+                        XamlRoot = _xamlRoot
+                    };
+                    await dialog.ShowAsync();
+                    tcs.SetResult(true);
+                }
+                catch (Exception ex)
+                {
+                    System.Diagnostics.Debug.WriteLine($"[DialogService] ShowPermission Error: {ex.Message}");
+                    tcs.SetResult(false);
+                }
+            });
+            await tcs.Task;
+        }
+
+        public async Task ShowTransferLinkDialogAsync(string link, string folder, string ip)
+        {
+            if (_xamlRoot == null) return;
+
+            var tcs = new TaskCompletionSource<bool>();
+            _dispatcherQueue.TryEnqueue(async () =>
+            {
+                try
+                {
+                    var dialog = new Views.TransferLinkDialog(link, folder, ip)
+                    {
+                        XamlRoot = _xamlRoot
+                    };
+                    await dialog.ShowAsync();
+                    tcs.SetResult(true);
+                }
+                catch (Exception ex)
+                {
+                    System.Diagnostics.Debug.WriteLine($"[DialogService] ShowTransferLink Error: {ex.Message}");
+                    tcs.SetResult(false);
+                }
+            });
+            await tcs.Task;
         }
     }
 }
