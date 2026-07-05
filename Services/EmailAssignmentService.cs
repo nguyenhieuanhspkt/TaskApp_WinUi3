@@ -48,21 +48,106 @@ namespace TaskApp_WinUI3.Services
             return !string.IsNullOrEmpty(ConfigLoader.EwsPass) && !string.IsNullOrEmpty(ConfigLoader.EwsUrl);
         }
 
+        private static async System.Threading.Tasks.Task<ExchangeService> CreateExchangeServiceAsync(
+            string ewsEmail, string ewsPass, string ewsUrl)
+        {
+            ServicePointManager.SecurityProtocol = SecurityProtocolType.Tls12;
+            ServicePointManager.ServerCertificateValidationCallback = (_, _, _, _) => true;
+
+            if (!Uri.TryCreate(ewsUrl, UriKind.Absolute, out var uri)
+                || (uri.Scheme != "http" && uri.Scheme != "https"))
+            {
+                throw new UriFormatException("URL EWS không hợp lệ.");
+            }
+
+            // CÁCH 1: Thử bằng NTLM Authentication (3 tham số - khuyên dùng cho Exchange nội bộ)
+            if (ewsEmail.Contains("@"))
+            {
+                var parts = ewsEmail.Split('@');
+                string username = parts[0];
+                string domain = parts[1];
+                string shortDomain = domain.Split('.')[0]; // Ví dụ: "vinhtan4tpp" từ "vinhtan4tpp.evn.vn"
+
+                try
+                {
+                    var serviceNTLM = new ExchangeService(ExchangeVersion.Exchange2013_SP1)
+                    {
+                        Credentials = new WebCredentials(username, ewsPass, shortDomain),
+                        Url = uri,
+                        UseDefaultCredentials = false,
+                        Timeout = 10000
+                    };
+                    await System.Threading.Tasks.Task.Run(() => serviceNTLM.FindItems(WellKnownFolderName.Inbox, new ItemView(1)));
+                    WriteLog($"[EWS] Đăng nhập NTLM thành công với Domain rút gọn: user={username}, domain={shortDomain}");
+                    return serviceNTLM;
+                }
+                catch (Exception exNTLM)
+                {
+                    WriteLog($"[EWS] Đăng nhập NTLM với domain rút gọn thất bại: {exNTLM.Message}. Thử NTLM domain đầy đủ...");
+                    try
+                    {
+                        var serviceNTLM2 = new ExchangeService(ExchangeVersion.Exchange2013_SP1)
+                        {
+                            Credentials = new WebCredentials(username, ewsPass, domain),
+                            Url = uri,
+                            UseDefaultCredentials = false,
+                            Timeout = 10000
+                        };
+                        await System.Threading.Tasks.Task.Run(() => serviceNTLM2.FindItems(WellKnownFolderName.Inbox, new ItemView(1)));
+                        WriteLog($"[EWS] Đăng nhập NTLM thành công với Domain đầy đủ: user={username}, domain={domain}");
+                        return serviceNTLM2;
+                    }
+                    catch (Exception exNTLM2)
+                    {
+                        WriteLog($"[EWS] Đăng nhập NTLM với domain đầy đủ thất bại: {exNTLM2.Message}. Chuyển sang thử Basic Auth...");
+                    }
+                }
+            }
+
+            // CÁCH 2: Thử bằng Basic Authentication (Email UPN đầy đủ)
+            try
+            {
+                var serviceBasic = new ExchangeService(ExchangeVersion.Exchange2013_SP1)
+                {
+                    Credentials = new WebCredentials(ewsEmail, ewsPass),
+                    Url = uri,
+                    UseDefaultCredentials = false,
+                    Timeout = 10000
+                };
+                await System.Threading.Tasks.Task.Run(() => serviceBasic.FindItems(WellKnownFolderName.Inbox, new ItemView(1)));
+                WriteLog($"[EWS] Đăng nhập Basic Auth thành công với UPN: {ewsEmail}");
+                return serviceBasic;
+            }
+            catch (Exception exBasic)
+            {
+                WriteLog($"[EWS] Đăng nhập Basic Auth thất bại: {exBasic.Message}");
+
+                // CÁCH 3: Thử bằng Basic Auth Short Username
+                if (ewsEmail.Contains("@"))
+                {
+                    string username = ewsEmail.Split('@')[0];
+                    var serviceShort = new ExchangeService(ExchangeVersion.Exchange2013_SP1)
+                    {
+                        Credentials = new WebCredentials(username, ewsPass),
+                        Url = uri,
+                        UseDefaultCredentials = false,
+                        Timeout = 10000
+                    };
+                    await System.Threading.Tasks.Task.Run(() => serviceShort.FindItems(WellKnownFolderName.Inbox, new ItemView(1)));
+                    WriteLog($"[EWS] Đăng nhập Basic Auth thành công với Short Username: {username}");
+                    return serviceShort;
+                }
+                throw;
+            }
+        }
+
         public static async System.Threading.Tasks.Task<List<string>> GetSubfoldersAsync(
             string ewsEmail, string ewsPass, string ewsUrl)
         {
             var folders = new List<string>();
             try
             {
-                ServicePointManager.ServerCertificateValidationCallback += (_, _, _, _) => true;
-
-                var service = new ExchangeService(ExchangeVersion.Exchange2013_SP1)
-                {
-                    Credentials = new WebCredentials(ewsEmail, ewsPass),
-                    Url = new Uri(ewsUrl),
-                    UseDefaultCredentials = false
-                };
-
+                var service = await CreateExchangeServiceAsync(ewsEmail, ewsPass, ewsUrl);
                 var folderView = new FolderView(100);
                 var results = await System.Threading.Tasks.Task.Run(() =>
                     service.FindFolders(WellKnownFolderName.Inbox, folderView));
@@ -85,27 +170,7 @@ namespace TaskApp_WinUI3.Services
         {
             try
             {
-                // Force TLS 1.2 — EWS server yêu cầu, .NET 8 mặc định không bật
-                ServicePointManager.SecurityProtocol = SecurityProtocolType.Tls12;
-
-                // Ghi đè callback (=) thay vì cộng dồn (+=) — tránh tích luỹ multicast delegate
-                ServicePointManager.ServerCertificateValidationCallback = (_, _, _, _) => true;
-
-                // Validate URL hợp lệ trước khi tạo kết nối
-                if (!Uri.TryCreate(ewsUrl, UriKind.Absolute, out var uri)
-                    || (uri.Scheme != "http" && uri.Scheme != "https"))
-                {
-                    return (false, "❌ URL EWS không hợp lệ. Vui lòng kiểm tra lại địa chỉ máy chủ Exchange.");
-                }
-
-                var service = new ExchangeService(ExchangeVersion.Exchange2013_SP1)
-                {
-                    Credentials = new WebCredentials(ewsEmail, ewsPass),
-                    Url = uri,
-                    UseDefaultCredentials = false,
-                    Timeout = 5000,
-                };
-
+                var service = await CreateExchangeServiceAsync(ewsEmail, ewsPass, ewsUrl);
                 var view = new ItemView(1);
                 var results = await System.Threading.Tasks.Task.Run(() =>
                     service.FindItems(WellKnownFolderName.Inbox, view));
@@ -131,7 +196,7 @@ namespace TaskApp_WinUI3.Services
             catch (System.Net.WebException ex) when (
                 ex.Status == System.Net.WebExceptionStatus.Timeout)
             {
-                return (false, "❌ Quá thời gian chờ kết nối (5s). Máy chủ Exchange có thể quá tải hoặc không khả dụng.");
+                return (false, "❌ Quá thời gian chờ kết nối (10s). Máy chủ Exchange có thể quá tải hoặc không khả dụng.");
             }
             catch (System.Net.WebException ex) when (
                 ex.Status == System.Net.WebExceptionStatus.SecureChannelFailure)
@@ -169,7 +234,7 @@ namespace TaskApp_WinUI3.Services
                     return new List<EmailAssignment>();
                 }
 
-                string ewsEmail = ConfigLoader.GetEmailForUser(ConfigLoader.CurrentUser) ?? $"{ConfigLoader.CurrentUser}@vinhtan4tpp.evn.vn";
+                string ewsEmail = string.IsNullOrEmpty(ConfigLoader.EwsEmail) ? $"{ConfigLoader.CurrentUser}@vinhtan4tpp.evn.vn" : ConfigLoader.EwsEmail;
                 string ewsPass = ConfigLoader.EwsPass;
                 string ewsUrl = ConfigLoader.EwsUrl;
                 string ewsFolder = ConfigLoader.EwsFolder;
@@ -254,14 +319,7 @@ namespace TaskApp_WinUI3.Services
         private async System.Threading.Tasks.Task<List<EmailMessage>> FetchEmailsAsync(
             string ewsEmail, string ewsPass, string ewsUrl, string[] managerEmails, string folderName = "")
         {
-            ServicePointManager.ServerCertificateValidationCallback += (_, _, _, _) => true;
-
-            var service = new ExchangeService(ExchangeVersion.Exchange2013_SP1)
-            {
-                Credentials = new WebCredentials(ewsEmail, ewsPass),
-                Url = new Uri(ewsUrl),
-                UseDefaultCredentials = false
-            };
+            var service = await CreateExchangeServiceAsync(ewsEmail, ewsPass, ewsUrl);
 
             // Xác định folder root (Inbox hoặc subfolder)
             FolderId rootFolderId = WellKnownFolderName.Inbox;
@@ -516,15 +574,8 @@ namespace TaskApp_WinUI3.Services
                 if (string.IsNullOrEmpty(ConfigLoader.EwsPass) || string.IsNullOrEmpty(ConfigLoader.EwsUrl))
                     return;
 
-                ServicePointManager.ServerCertificateValidationCallback += (_, _, _, _) => true;
-
-                string ewsEmail = ConfigLoader.GetEmailForUser(ConfigLoader.CurrentUser) ?? $"{ConfigLoader.CurrentUser}@vinhtan4tpp.evn.vn";
-                var service = new ExchangeService(ExchangeVersion.Exchange2013_SP1)
-                {
-                    Credentials = new WebCredentials(ewsEmail, ConfigLoader.EwsPass),
-                    Url = new Uri(ConfigLoader.EwsUrl),
-                    UseDefaultCredentials = false
-                };
+                string ewsEmail = string.IsNullOrEmpty(ConfigLoader.EwsEmail) ? $"{ConfigLoader.CurrentUser}@vinhtan4tpp.evn.vn" : ConfigLoader.EwsEmail;
+                var service = await CreateExchangeServiceAsync(ewsEmail, ConfigLoader.EwsPass, ConfigLoader.EwsUrl);
 
                 var view = new ItemView(10);
                 var searchFilter = new SearchFilter.IsEqualTo(EmailMessageSchema.InternetMessageId, messageId);

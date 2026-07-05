@@ -49,7 +49,9 @@ namespace TaskApp_WinUI3.Views
 
         private void LoadEwsSettings()
         {
-            EwsEmailTextBox.Text = ConfigLoader.GetEmailForUser(ConfigLoader.CurrentUser) ?? $"{ConfigLoader.CurrentUser}@vinhtan4tpp.evn.vn";
+            EwsEmailTextBox.Text = string.IsNullOrEmpty(ConfigLoader.EwsEmail)
+                ? $"{ConfigLoader.CurrentUser}@vinhtan4tpp.evn.vn"
+                : ConfigLoader.EwsEmail;
             EwsPasswordBox.Password = ConfigLoader.EwsPass;
             EwsUrlTextBox.Text = ConfigLoader.EwsUrl;
             EwsManagerTextBox.Text = ConfigLoader.EwsManagerEmails;
@@ -104,6 +106,7 @@ namespace TaskApp_WinUI3.Views
         {
             ConfigLoader.EwsUrl = EwsUrlTextBox.Text.Trim();
             ConfigLoader.EwsManagerEmails = EwsManagerTextBox.Text.Trim();
+            ConfigLoader.EwsEmail = EwsEmailTextBox.Text.Trim();
             ConfigLoader.EwsPass = EwsPasswordBox.Password.Trim();
 
             if (EwsFolderCombo.Visibility == Visibility.Visible && EwsFolderCombo.SelectedIndex > 0)

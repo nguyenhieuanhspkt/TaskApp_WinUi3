@@ -31,6 +31,7 @@ namespace TaskApp_WinUI3.Helpers
         public Dictionary<string, string> UserColors { get; set; } = new(StringComparer.OrdinalIgnoreCase);
         public string EwsUrl { get; set; } = "https://vinhtan4tpp.evn.vn/EWS/Exchange.asmx";
         public string EwsManagerEmails { get; set; } = "hoangbh@vinhtan4tpp.evn.vn";
+        public string EwsEmail { get; set; } = string.Empty;
         public string EwsPass { get; set; } = string.Empty;
         public string EwsFolder { get; set; } = string.Empty;
     }
@@ -53,6 +54,7 @@ namespace TaskApp_WinUI3.Helpers
         // 2c. Cấu hình EWS (Exchange Web Services)
         public static string EwsUrl { get; set; } = "https://vinhtan4tpp.evn.vn/EWS/Exchange.asmx";
         public static string EwsManagerEmails { get; set; } = "hoangbh@vinhtan4tpp.evn.vn";
+        public static string EwsEmail { get; set; } = string.Empty;
         public static string EwsPass { get; set; } = string.Empty;
         public static string EwsFolder { get; set; } = string.Empty;
 
@@ -171,6 +173,7 @@ namespace TaskApp_WinUI3.Helpers
                     EwsUrl = config.EwsUrl;
                 if (!string.IsNullOrEmpty(config.EwsManagerEmails))
                     EwsManagerEmails = config.EwsManagerEmails;
+                EwsEmail = config.EwsEmail ?? string.Empty;
                 EwsPass = config.EwsPass ?? string.Empty;
                 EwsFolder = config.EwsFolder ?? string.Empty;
             }
@@ -365,6 +368,7 @@ namespace TaskApp_WinUI3.Helpers
                     UserColors = new Dictionary<string, string>(_cachedUserColors, StringComparer.OrdinalIgnoreCase),
                     EwsUrl = EwsUrl,
                     EwsManagerEmails = EwsManagerEmails,
+                    EwsEmail = EwsEmail,
                     EwsPass = EwsPass,
                     EwsFolder = EwsFolder,
                 };
