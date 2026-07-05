@@ -6,7 +6,6 @@ using Microsoft.UI.Xaml.Media;
 using Microsoft.UI.Xaml.Navigation;
 using Windows.UI.Text;
 using System;
-using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Threading.Tasks;
@@ -14,7 +13,6 @@ using TaskApp_WinUI3.Models;
 using TaskApp_WinUI3.ViewModels;
 using TaskApp_WinUI3.Helpers;
 using TaskApp_WinUI3.Services;
-using MiniSoftware;
 
 namespace TaskApp_WinUI3.Views
 {
@@ -22,6 +20,8 @@ namespace TaskApp_WinUI3.Views
     {
         private LeaderElectionService? _leaderService;
         public TaskListViewModel ViewModel { get; } = new();
+        private readonly Services.DialogService _dialogService = new();
+        private Services.TaskListCoordinator? _coordinator;
         private LanTransferService? _lanService;
         private bool _isInitialized;
         private bool _quickIsPrivate = true;
@@ -44,6 +44,9 @@ namespace TaskApp_WinUI3.Views
         {
             base.OnNavigatedTo(e);
 
+            _dialogService.Initialize(this.XamlRoot);
+            _coordinator = new Services.TaskListCoordinator(ViewModel, _dialogService);
+
             var (_, settings) = SettingsService.LoadSettings();
             var missingSettings = new System.Collections.Generic.List<string>();
             if (string.IsNullOrEmpty(settings.LocalRootPath))
@@ -53,15 +56,11 @@ namespace TaskApp_WinUI3.Views
 
             if (missingSettings.Count > 0)
             {
-                var configDialog = new ContentDialog
-                {
-                    Title = "Thiếu cấu hình",
-                    Content = $"Các mục sau chưa được cấu hình:\n\n{string.Join("\n", missingSettings)}\n\nVui lòng cấu hình trước khi sử dụng.",
-                    PrimaryButtonText = "Đi đến Cài đặt",
-                    CloseButtonText = "Thoát",
-                    XamlRoot = this.XamlRoot
-                };
-                if (await configDialog.ShowAsync() == ContentDialogResult.Primary)
+                bool goToSettings = await _dialogService.ShowConfirmAsync(
+                    "Thiếu cấu hình",
+                    $"Các mục sau chưa được cấu hình:\n\n{string.Join("\n", missingSettings)}\n\nVui lòng cấu hình trước khi sử dụng.",
+                    "Đi đến Cài đặt");
+                if (goToSettings)
                     Frame?.Navigate(typeof(SettingsPage));
                 return;
             }
@@ -382,7 +381,7 @@ namespace TaskApp_WinUI3.Views
 
             if (!hasPrivatePath)
             {
-                await ShowErrorDialog("Chưa cấu hình hồ sơ mật",
+                await _dialogService.ShowErrorAsync("Chưa cấu hình hồ sơ mật",
                     "Không tìm thấy thư mục hồ sơ mật.\nVui lòng vào Cài đặt để kiểm tra đường dẫn.");
                 return;
             }
@@ -502,7 +501,7 @@ namespace TaskApp_WinUI3.Views
                 if (string.IsNullOrEmpty(userSettings.PrivateRootPath) 
                     || !Directory.Exists(userSettings.PrivateRootPath))
                 {
-                    await ShowErrorDialog("Chưa cấu hình hồ sơ mật",
+                    await _dialogService.ShowErrorAsync("Chưa cấu hình hồ sơ mật",
                         "Không tìm thấy thư mục hồ sơ mật.\nVui lòng vào Cài đặt để kiểm tra đường dẫn.");
                     return;
                 }
@@ -516,7 +515,7 @@ namespace TaskApp_WinUI3.Views
 
             if ((category == "dau_thau" || category == "tham_tra") && string.IsNullOrEmpty(groupId))
             {
-                await ShowErrorDialog("Lỗi", "Loại hồ sơ này bắt buộc nhập Mã nhóm.");
+                await _dialogService.ShowErrorAsync("Lỗi", "Loại hồ sơ này bắt buộc nhập Mã nhóm.");
                 return;
             }
 
@@ -544,7 +543,7 @@ namespace TaskApp_WinUI3.Views
             }
             else
             {
-                await ShowErrorDialog("Lỗi", error ?? "Không thể tạo hồ sơ.");
+                await _dialogService.ShowErrorAsync("Lỗi", error ?? "Không thể tạo hồ sơ.");
             }
         }
 
@@ -568,23 +567,16 @@ namespace TaskApp_WinUI3.Views
         {
             if (sender is Button button && button.DataContext is TaskItem task)
             {
-                var finalDialog = new FinalReviewDialog(task) { XamlRoot = this.XamlRoot };
-                if (await finalDialog.ShowAsync() == ContentDialogResult.Primary)
+                var result = await _coordinator!.FinalizeTaskAsync(task);
+                if (result.Success)
                 {
-                    // Thêm dấu ! sau TaskService để C# biết cả ViewModel và TaskService đều chắc chắn không null
-                    var (success, msg) = await ViewModel!.TaskService!.FinalizeTaskAsync(task, finalDialog.Result);
-                    if (success)
-                    {
-                        await ViewModel.LoadTasksAsync();
-                        ViewModel.ApplyFilter("all");
-                        RefreshKpiAndFooter();
-                        ShowNotification("Hoàn thành", $"Hồ sơ \"{task.Title}\" đã được rà soát hoàn tất.");
-                        await AskAndExportWordReportAsync(task);
-                    }
-                    else
-                    {
-                        await ShowErrorDialog("Lỗi", msg);
-                    }
+                    RefreshKpiAndFooter();
+                    ShowNotification("Hoàn thành", $"Hồ sơ \"{task.Title}\" đã được rà soát hoàn tất.");
+                    await _coordinator.ExportWordReportAsync(task);
+                }
+                else if (!result.Cancelled)
+                {
+                    await _dialogService.ShowErrorAsync("Lỗi", result.Message);
                 }
             }
         }
@@ -603,7 +595,7 @@ namespace TaskApp_WinUI3.Views
                 }
                 else
                 {
-                    await ShowErrorDialog("Lỗi", msg);
+                    await _dialogService.ShowErrorAsync("Lỗi", msg);
                 }
             }
         }
@@ -713,7 +705,7 @@ namespace TaskApp_WinUI3.Views
             }
             else
             {
-                await ShowErrorDialog("Lỗi", error ?? "Không thể tạo hồ sơ.");
+                await _dialogService.ShowErrorAsync("Lỗi", error ?? "Không thể tạo hồ sơ.");
             }
         }
 
@@ -1073,7 +1065,7 @@ namespace TaskApp_WinUI3.Views
             if (!_lanService.IsRunning)
             {
                 string errMsg = _lanService.LastError ?? "Máy chủ LAN chưa khởi động hoặc đã dừng.";
-                await ShowErrorDialog("Lỗi kết nối LAN", $"{errMsg}\n\nVui lòng kiểm tra Debug Output (Output window / DebugView) để biết chi tiết.");
+                await _dialogService.ShowErrorAsync("Lỗi kết nối LAN", $"{errMsg}\n\nVui lòng kiểm tra Debug Output (Output window / DebugView) để biết chi tiết.");
                 return;
             }
 
@@ -1109,33 +1101,23 @@ namespace TaskApp_WinUI3.Views
             }
             else
             {
-                await ShowErrorDialog("Lỗi", msg);
+                await _dialogService.ShowErrorAsync("Lỗi", msg);
             }
         }
 
         private async void OnMenuStatusXongClick(TaskItem task)
         {
-            if (task == null || ViewModel.TaskService == null) return;
+            if (task == null) return;
 
-            var finalDialog = new FinalReviewDialog(task)
+            var result = await _coordinator!.FinalizeTaskAsync(task);
+            if (result.Success)
             {
-                XamlRoot = this.XamlRoot
-            };
-
-            if (await finalDialog.ShowAsync() == ContentDialogResult.Primary)
+                RefreshKpiAndFooter();
+                await _coordinator.ExportWordReportAsync(task);
+            }
+            else if (!result.Cancelled)
             {
-                var (success, msg) = await ViewModel.TaskService.FinalizeTaskAsync(task, finalDialog.Result);
-                if (success)
-                {
-                    await ViewModel.LoadTasksAsync();
-                    ViewModel.ApplyFilter("all");
-                    RefreshKpiAndFooter();
-                    await AskAndExportWordReportAsync(task);
-                }
-                else
-                {
-                    await ShowErrorDialog("Lỗi", msg);
-                }
+                await _dialogService.ShowErrorAsync("Lỗi", result.Message);
             }
         }
 
@@ -1188,7 +1170,7 @@ namespace TaskApp_WinUI3.Views
                 }
                 else
                 {
-                    await ShowErrorDialog("Lỗi", msg);
+                    await _dialogService.ShowErrorAsync("Lỗi", msg);
                 }
             }
         }
@@ -1244,7 +1226,7 @@ namespace TaskApp_WinUI3.Views
             }
             else
             {
-                await ShowErrorDialog("Lỗi xóa hồ sơ", msg);
+                await _dialogService.ShowErrorAsync("Lỗi xóa hồ sơ", msg);
             }
         }
 
@@ -1314,20 +1296,15 @@ namespace TaskApp_WinUI3.Views
         {
             if (fullPath == null)
             {
-                await ShowErrorDialog("Lỗi mở thư mục", error);
+                await _dialogService.ShowErrorAsync("Lỗi mở thư mục", error);
                 return;
             }
 
-            var dialog = new ContentDialog
-            {
-                Title = "Thư mục không tồn tại",
-                Content = $"Thư mục của hồ sơ \"{task.Title}\" không tìm thấy tại:\n{fullPath}\n\nNguyên nhân: thư mục có thể đã bị xóa hoặc di chuyển.",
-                PrimaryButtonText = "Tạo lại thư mục",
-                SecondaryButtonText = "Xóa hồ sơ",
-                CloseButtonText = "OK",
-                XamlRoot = this.XamlRoot
-            };
-            var result = await dialog.ShowAsync();
+            var result = await _dialogService.ShowThreeWayAsync(
+                "Thư mục không tồn tại",
+                $"Thư mục của hồ sơ \"{task.Title}\" không tìm thấy tại:\n{fullPath}\n\nNguyên nhân: thư mục có thể đã bị xóa hoặc di chuyển.",
+                "Tạo lại thư mục", "Xóa hồ sơ", "OK",
+                ContentDialogButton.Primary);
 
             if (result == ContentDialogResult.Primary)
             {
@@ -1338,7 +1315,7 @@ namespace TaskApp_WinUI3.Views
                 }
                 catch (Exception ex)
                 {
-                    await ShowErrorDialog("Lỗi tạo thư mục", $"Không thể tạo thư mục:\n{ex.Message}");
+                    await _dialogService.ShowErrorAsync("Lỗi tạo thư mục", $"Không thể tạo thư mục:\n{ex.Message}");
                 }
             }
             else if (result == ContentDialogResult.Secondary)
@@ -1353,251 +1330,21 @@ namespace TaskApp_WinUI3.Views
             ViewModel.IsActivitySidebarOpen = false;
         }
 
-        private async Task AskAndExportWordReportAsync(TaskItem task)
-        {
-            ContentDialog askDialog = new()
-            {
-                Title = "Xuất báo cáo",
-                Content = "Bạn có muốn xuất báo cáo Mẫu 01D không?",
-                PrimaryButtonText = "Có",
-                CloseButtonText = "Không",
-                DefaultButton = ContentDialogButton.Primary,
-                XamlRoot = this.XamlRoot
-            };
-
-            if (await askDialog.ShowAsync() == ContentDialogResult.Primary)
-            {
-                // Đợi hộp thoại trước đó đóng hoàn toàn (do code C# xuất quá nhanh)
-                await Task.Delay(400);
-                
-                var (success, msg, path) = await ReportService.ExportWordReportAsync(task);
-                if (success)
-                {
-                    ContentDialog successDialog = new()
-                    {
-                        Title = "Xuất thành công",
-                        Content = $"Đã xuất báo cáo thành công tại:\n{path}\nBạn có muốn mở file này không?",
-                        PrimaryButtonText = "Mở file",
-                        CloseButtonText = "Đóng",
-                        XamlRoot = this.XamlRoot
-                    };
-                    if (await successDialog.ShowAsync() == ContentDialogResult.Primary)
-                    {
-                        try
-                        {
-                            System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo
-                            {
-                                FileName = path,
-                                UseShellExecute = true
-                            });
-                        }
-                        catch (Exception ex)
-                        {
-                            await Task.Delay(400);
-                            await ShowErrorDialog("Lỗi mở file", ex.Message);
-                        }
-                    }
-                }
-                else
-                {
-                    await ShowErrorDialog("Lỗi xuất báo cáo", msg);
-                }
-            }
-        }
-
         private async void OnReExportWordClick(TaskItem task)
         {
-            var (success, msg, path) = await ReportService.ExportWordReportAsync(task);
-            if (!success)
-            {
-                await ShowErrorDialog("Lỗi xuất báo cáo", msg);
-                return;
-            }
-
-            ContentDialog successDialog = new()
-            {
-                Title = "Xuất thành công",
-                Content = $"Đã xuất báo cáo thành công tại:\n{path}\nBạn có muốn mở file này không?",
-                PrimaryButtonText = "Mở file",
-                CloseButtonText = "Đóng",
-                XamlRoot = this.XamlRoot
-            };
-            if (await successDialog.ShowAsync() == ContentDialogResult.Primary)
-            {
-                try
-                {
-                    System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo
-                    {
-                        FileName = path,
-                        UseShellExecute = true
-                    });
-                }
-                catch (Exception ex)
-                {
-                    await Task.Delay(400);
-                    await ShowErrorDialog("Lỗi mở file", ex.Message);
-                }
-            }
+            await _coordinator!.ExportWordReportAsync(task, askFirst: false);
         }
 
         private async void OnSavePdfToVaultClick(TaskItem task)
         {
-            try
+            var result = await _coordinator!.SavePdfToVaultAsync(task);
+            if (result.Success)
             {
-                // 1. Kiểm tra group_id cho dau_thau/tham_tra
-                string catKey = task.Category;
-                if ((catKey == "dau_thau" || catKey == "tham_tra") && string.IsNullOrWhiteSpace(task.GroupId))
-                {
-                    var groupDialog = new ContentDialog
-                    {
-                        Title = "Mã nhóm",
-                        Content = "Hồ sơ này chưa có mã nhóm. Vui lòng nhập mã nhóm để tạo thư mục lưu trữ:",
-                        PrimaryButtonText = "Lưu",
-                        CloseButtonText = "Hủy",
-                        XamlRoot = this.XamlRoot
-                    };
-                    var input = new TextBox { PlaceholderText = "VD: GT45", Margin = new Thickness(0, 12, 0, 0) };
-                    groupDialog.Content = new StackPanel
-                    {
-                        Children =
-                        {
-                            new TextBlock { Text = "Hồ sơ này chưa có mã nhóm. Vui lòng nhập mã nhóm để tạo thư mục lưu trữ:", TextWrapping = TextWrapping.Wrap },
-                            input
-                        },
-                        Spacing = 8
-                    };
-                    if (await groupDialog.ShowAsync() != ContentDialogResult.Primary)
-                        return;
-
-                    string gId = (input.Text ?? "").Trim().ToUpper();
-                    if (string.IsNullOrEmpty(gId))
-                    {
-                        await ShowErrorDialog("Lỗi", "Vui lòng nhập mã nhóm.");
-                        return;
-                    }
-
-                    task.GroupId = gId;
-                    var (saved, _) = await ViewModel!.TaskService!.EditTaskAsync(task, task);
-                    if (!saved)
-                    {
-                        await ShowErrorDialog("Lỗi", "Không thể lưu mã nhóm.");
-                        return;
-                    }
-                }
-
-                // 2. Lấy đường dẫn vault + task
-                var (_, userSettings) = Services.SettingsService.LoadSettings();
-                string rootFolder = userSettings.LocalRootPath;
-                if (string.IsNullOrEmpty(rootFolder))
-                {
-                    await ShowErrorDialog("Lỗi", "Chưa cấu hình đường dẫn thư mục gốc OneDrive cục bộ.");
-                    return;
-                }
-
-                string taskPath = ViewModel!.TaskService!.GetTaskFolderPath(task);
-                if (string.IsNullOrEmpty(taskPath) || !Directory.Exists(taskPath))
-                {
-                    await ShowErrorDialog("Lỗi", "Không tìm thấy thư mục làm việc của hồ sơ.");
-                    return;
-                }
-
-                // 3. FileOpenPicker — chọn PDF
-                var picker = new Windows.Storage.Pickers.FileOpenPicker
-                {
-                    ViewMode = Windows.Storage.Pickers.PickerViewMode.List,
-                    SuggestedStartLocation = Windows.Storage.Pickers.PickerLocationId.DocumentsLibrary
-                };
-                picker.FileTypeFilter.Add(".pdf");
-
-                IntPtr hWnd = System.Diagnostics.Process.GetCurrentProcess().MainWindowHandle;
-                if (this.XamlRoot?.ContentIslandEnvironment != null)
-                {
-                    var windowId = this.XamlRoot.ContentIslandEnvironment.AppWindowId;
-                    hWnd = Microsoft.UI.Win32Interop.GetWindowFromWindowId(windowId);
-                }
-                WinRT.Interop.InitializeWithWindow.Initialize(picker, hWnd);
-
-                var file = await picker.PickSingleFileAsync();
-                if (file == null) return;
-
-                // 4. Chọn loại báo cáo (cho dau_thau/tham_tra)
-                string docPrefix = "";
-                if (catKey == "dau_thau" || catKey == "tham_tra")
-                {
-                    string[] options = { "BCTĐ KHLCNT", "BCTĐ HSMT", "BCTĐ KQĐGKT", "BCTĐ KQLCNT", "BCTĐ Khác" };
-                    var chooseDialog = new ContentDialog
-                    {
-                        Title = "Loại báo cáo thẩm định",
-                        PrimaryButtonText = "Chọn",
-                        CloseButtonText = "Hủy",
-                        XamlRoot = this.XamlRoot
-                    };
-                    var combo = new ComboBox
-                    {
-                        ItemsSource = options,
-                        SelectedIndex = 0,
-                        Margin = new Thickness(0, 12, 0, 0)
-                    };
-                    chooseDialog.Content = new StackPanel
-                    {
-                        Children =
-                        {
-                            new TextBlock { Text = "Đây là loại báo cáo thẩm định gì?", TextWrapping = TextWrapping.Wrap },
-                            combo
-                        },
-                        Spacing = 8
-                    };
-                    if (await chooseDialog.ShowAsync() != ContentDialogResult.Primary)
-                        return;
-
-                    string chosen = combo.SelectedItem as string ?? "";
-                    if (!string.IsNullOrEmpty(chosen))
-                        docPrefix = $"{chosen} - ";
-                }
-
-                // 5. Copy PDF vào vault
-                var (ok, vaultMsg, destPath) = await ReportService.SavePdfToVaultAsync(
-                    task, file.Path, docPrefix, ViewModel!.TaskService!.ApiService);
-                if (!ok)
-                {
-                    await ShowErrorDialog("Lỗi lưu kho", vaultMsg);
-                    return;
-                }
-
-                // 6. Thông báo + mở folder
-                await ViewModel.LoadTasksAsync();
-                ViewModel.ApplyFilter(ViewModel.CurrentFilter);
                 RefreshKpiAndFooter();
-
-                ContentDialog resultDialog = new()
-                {
-                    Title = "Lưu thành công",
-                    Content = vaultMsg + "\nBạn có muốn mở thư mục lưu trữ không?",
-                    PrimaryButtonText = "Mở thư mục",
-                    CloseButtonText = "Đóng",
-                    XamlRoot = this.XamlRoot
-                };
-                if (await resultDialog.ShowAsync() == ContentDialogResult.Primary)
-                {
-                    try
-                    {
-                        string destDir = System.IO.Path.GetDirectoryName(destPath) ?? "";
-                        if (!string.IsNullOrEmpty(destDir) && Directory.Exists(destDir))
-                        {
-                            System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo
-                            {
-                                FileName = "explorer.exe",
-                                Arguments = destDir,
-                                UseShellExecute = true
-                            });
-                        }
-                    }
-                    catch { }
-                }
             }
-            catch (Exception ex)
+            else if (!result.Cancelled)
             {
-                await ShowErrorDialog("Lỗi", ex.Message);
+                await _dialogService.ShowErrorAsync("Lỗi lưu kho", result.Message);
             }
         }
 
