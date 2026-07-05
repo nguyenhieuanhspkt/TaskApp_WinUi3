@@ -1394,7 +1394,7 @@ namespace TaskApp_WinUI3.Views
                 if (string.IsNullOrEmpty(rootFolder))
                     return (false, "Chưa cấu hình đường dẫn thư mục gốc OneDrive cục bộ.", "");
 
-                string templatePath = System.IO.Path.Combine(rootFolder, $"Năm {task.Year}", "TaskApp", "Mẫu 01_TTD.docx");
+                string templatePath = System.IO.Path.Combine(rootFolder, $"Năm {task.Year}", "TaskApp", "Mẫu 01_TTD - Winui3.docx");
                 if (!System.IO.File.Exists(templatePath))
                 {
                     return (false, $"Không tìm thấy file mẫu Word tại {templatePath}", "");
@@ -1440,12 +1440,12 @@ namespace TaskApp_WinUI3.Views
                 var value = new Dictionary<string, object>
                 {
                     { "title", task.Title ?? "" },
-                    { "start_date", start },
-                    { "first_sent_date", first },
-                    { "completion_date", comp },
-                    { "final_report_date", report },
-                    { "diff_1_2", diff12 },
-                    { "diff_3_4", diff34 }
+                    { "startDate", start },
+                    { "firstSentDate", first },
+                    { "completionDate", comp },
+                    { "finalReportDate", report },
+                    { "diff12", diff12 },
+                    { "diff34", diff34 }
                 };
 
                 // Chạy bất đồng bộ

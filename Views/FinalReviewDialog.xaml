@@ -6,54 +6,76 @@
     xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
     xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
     mc:Ignorable="d"
-    Title="Rà soát hồ sơ"
-    PrimaryButtonText="Lưu"
+    Title="Thống kê tiến độ thẩm định"
+    PrimaryButtonText="Lưu &amp; Phân tích"
     CloseButtonText="Hủy"
     DefaultButton="Primary"
     Style="{StaticResource DefaultContentDialogStyle}">
 
-    <StackPanel Spacing="10" MinWidth="420" MaxWidth="520">
-        <TextBlock x:Name="TaskInfoText" FontSize="13" FontWeight="SemiBold"
-                   TextWrapping="Wrap" Margin="0,0,0,4"
+    <StackPanel Spacing="4" MinWidth="420" MaxWidth="480" Margin="0,0,0,4">
+        <TextBlock x:Name="TaskInfoText" FontSize="12" FontWeight="SemiBold"
+                   TextWrapping="Wrap" Margin="0,0,0,2"
                    Foreground="{ThemeResource TextFillColorSecondaryBrush}"/>
 
-        <Grid ColumnSpacing="10" RowSpacing="8">
-            <Grid.RowDefinitions>
-                <RowDefinition Height="Auto"/>
-                <RowDefinition Height="Auto"/>
-                <RowDefinition Height="Auto"/>
-                <RowDefinition Height="Auto"/>
-            </Grid.RowDefinitions>
+        <Grid ColumnSpacing="8">
             <Grid.ColumnDefinitions>
-                <ColumnDefinition Width="*"/>
                 <ColumnDefinition Width="120"/>
+                <ColumnDefinition Width="*"/>
             </Grid.ColumnDefinitions>
-
-            <TextBlock Grid.Row="0" Grid.ColumnSpan="2" Text="Ngày đề nghị thẩm định"
-                       FontSize="11" Foreground="{ThemeResource TextFillColorSecondaryBrush}"/>
-            <DatePicker Grid.Row="0" Grid.ColumnSpan="2" x:Name="StartDatePicker"
-                        HorizontalAlignment="Stretch" Margin="0,2,0,0"/>
-
-            <TextBlock Grid.Row="1" Grid.Column="0" Text="Ngày gửi yêu cầu bổ sung"
-                       FontSize="11" Foreground="{ThemeResource TextFillColorSecondaryBrush}"/>
-            <DatePicker Grid.Row="1" Grid.Column="0" x:Name="FirstSentDatePicker"
-                        HorizontalAlignment="Stretch" Margin="0,2,0,0"/>
-
-            <TextBlock Grid.Row="1" Grid.Column="1" Text="Số lần sửa"
-                       FontSize="11" Foreground="{ThemeResource TextFillColorSecondaryBrush}"/>
-            <TextBox Grid.Row="1" Grid.Column="1" x:Name="SentCountTextBox"
-                     PlaceholderText="0" Margin="0,2,0,0"
-                     HorizontalAlignment="Stretch" TextAlignment="Center"/>
-
-            <TextBlock Grid.Row="2" Grid.ColumnSpan="2" Text="Ngày đầy đủ nội dung"
-                       FontSize="11" Foreground="{ThemeResource TextFillColorSecondaryBrush}"/>
-            <DatePicker Grid.Row="2" Grid.ColumnSpan="2" x:Name="CompletionDatePicker"
-                        HorizontalAlignment="Stretch" Margin="0,2,0,0"/>
-
-            <TextBlock Grid.Row="3" Grid.ColumnSpan="2" Text="Ngày phát hành báo cáo thẩm định"
-                       FontSize="11" Foreground="{ThemeResource TextFillColorSecondaryBrush}"/>
-            <DatePicker Grid.Row="3" Grid.ColumnSpan="2" x:Name="FinalReportDatePicker"
-                        HorizontalAlignment="Stretch" Margin="0,2,0,0"/>
+            <TextBlock Grid.Column="0" Text="Ngày đề nghị" VerticalAlignment="Center" FontSize="12"/>
+            <CalendarDatePicker Grid.Column="1" x:Name="StartDatePicker" HorizontalAlignment="Stretch"/>
         </Grid>
+
+        <Grid ColumnSpacing="8">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="120"/>
+                <ColumnDefinition Width="*"/>
+            </Grid.ColumnDefinitions>
+            <TextBlock Grid.Column="0" Text="Ngày gửi BS" VerticalAlignment="Center" FontSize="12"/>
+            <CalendarDatePicker Grid.Column="1" x:Name="FirstSentDatePicker" HorizontalAlignment="Stretch"/>
+        </Grid>
+
+        <Grid ColumnSpacing="8">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="120"/>
+                <ColumnDefinition Width="*"/>
+            </Grid.ColumnDefinitions>
+            <TextBlock Grid.Column="0" Text="Ngày đủ ND" VerticalAlignment="Center" FontSize="12"/>
+            <CalendarDatePicker Grid.Column="1" x:Name="CompletionDatePicker" HorizontalAlignment="Stretch"/>
+        </Grid>
+
+        <Grid ColumnSpacing="8">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="120"/>
+                <ColumnDefinition Width="72"/>
+            </Grid.ColumnDefinitions>
+            <TextBlock Grid.Column="0" Text="Số lần PH" VerticalAlignment="Center" FontSize="12"/>
+            <TextBox Grid.Column="1" x:Name="SentCountTextBox" PlaceholderText="0"
+                     HorizontalAlignment="Stretch" InputScope="Number" TextAlignment="Center"/>
+        </Grid>
+
+        <Grid ColumnSpacing="8">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="120"/>
+                <ColumnDefinition Width="*"/>
+            </Grid.ColumnDefinitions>
+            <TextBlock Grid.Column="0" Text="Ngày PH BC" VerticalAlignment="Center" FontSize="12"/>
+            <CalendarDatePicker Grid.Column="1" x:Name="FinalReportDatePicker" HorizontalAlignment="Stretch"/>
+        </Grid>
+
+        <!-- ─── Insight panel ─── -->
+        <Border x:Name="InsightPanel" Background="{ThemeResource CardBackgroundFillColorDefault}"
+                BorderBrush="{ThemeResource CardStrokeColorDefault}"
+                BorderThickness="1" CornerRadius="4" Padding="8"
+                Visibility="Collapsed">
+            <StackPanel Spacing="2">
+                <TextBlock Text="📊 Nhận định" FontWeight="SemiBold" FontSize="12"/>
+                <TextBlock x:Name="DurationText" FontSize="11" Foreground="{ThemeResource TextFillColorSecondaryBrush}"/>
+                <TextBlock x:Name="Diff12Text" FontSize="11" Foreground="{ThemeResource TextFillColorSecondaryBrush}"/>
+                <TextBlock x:Name="LoopCountText" FontSize="11" Foreground="{ThemeResource TextFillColorSecondaryBrush}"/>
+                <TextBlock x:Name="Diff34Text" FontSize="11" Foreground="{ThemeResource TextFillColorSecondaryBrush}"/>
+                <TextBlock x:Name="WarningText" FontSize="11" Foreground="#E88C30" TextWrapping="Wrap"/>
+            </StackPanel>
+        </Border>
     </StackPanel>
 </ContentDialog>

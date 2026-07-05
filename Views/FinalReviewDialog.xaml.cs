@@ -11,7 +11,7 @@ namespace TaskApp_WinUI3.Views
     public sealed partial class FinalReviewDialog : ContentDialog
     {
         private readonly TaskItem _task;
-        private readonly DateTime _defaultFallbackDate;
+        private bool _insightDirty;
 
         public Dictionary<string, string> Result
         {
@@ -21,9 +21,10 @@ namespace TaskApp_WinUI3.Views
                 {
                     ["start_date"] = FormatDate(StartDatePicker.Date),
                     ["first_sent_date"] = FormatDate(FirstSentDatePicker.Date),
-                    ["sent_count"] = SentCountTextBox.Text.Trim(),
                     ["completion_date"] = FormatDate(CompletionDatePicker.Date),
-                    ["final_report_date"] = FormatDate(FinalReportDatePicker.Date)
+                    ["sent_count"] = SentCountTextBox.Text.Trim(),
+                    ["final_report_date"] = FormatDate(FinalReportDatePicker.Date),
+                    ["insight_json"] = BuildInsightJson()
                 };
             }
         }
@@ -33,17 +34,10 @@ namespace TaskApp_WinUI3.Views
             InitializeComponent();
             _task = task;
 
-            Title = $"Rà soát lập bảng thống kê tiến độ thẩm định - tên: {task.Title}";
-            TaskInfoText.Text = $"Hồ sơ: {task.Folder ?? "N/A"}";
-
-            // Lấy ngày gốc của Task để làm mốc fallback
-            var startDt = ParseStoredDate(task.StartDate);
-            _defaultFallbackDate = startDt ?? DateTime.Today;
+            TaskInfoText.Text = $"{task.Title} · {task.Folder ?? "N/A"}";
 
             LoadData();
-
-            // Validate form khi thay đổi số lần chỉnh sửa
-            SentCountTextBox.TextChanged += (s, e) => ValidateForm();
+            BindEvents();
             ValidateForm();
         }
 
@@ -55,38 +49,173 @@ namespace TaskApp_WinUI3.Views
             // 1. Ngày đề nghị
             oldReport.TryGetValue("start_date", out string? savedStart);
             var startVal = ParseStoredDate(savedStart) ?? ParseStoredDate(_task.StartDate) ?? DateTime.Today;
-            StartDatePicker.Date = new DateTimeOffset(startVal);
+            SetDateWithConfidence(StartDatePicker, startVal, savedStart == null && _task.StartDate != null);
 
             // 2. Ngày gửi yêu cầu bổ sung
             oldReport.TryGetValue("first_sent_date", out string? savedFirstSent);
-            var firstSentVal = ParseStoredDate(savedFirstSent) ?? firstH ?? _defaultFallbackDate;
-            FirstSentDatePicker.Date = new DateTimeOffset(firstSentVal);
+            var firstSentVal = ParseStoredDate(savedFirstSent) ?? firstH ?? DateTime.Today;
+            SetDateWithConfidence(FirstSentDatePicker, firstSentVal, savedFirstSent == null && firstH != null);
 
-            // 3. Ngày đầy đủ nội dung
+            // 3. Ngày đầy đủ nội dung yêu cầu làm rõ
             oldReport.TryGetValue("completion_date", out string? savedCompletion);
-            var completionVal = ParseStoredDate(savedCompletion) ?? lastH ?? _defaultFallbackDate;
-            CompletionDatePicker.Date = new DateTimeOffset(completionVal);
+            var completionVal = ParseStoredDate(savedCompletion) ?? lastH ?? DateTime.Today;
+            SetDateWithConfidence(CompletionDatePicker, completionVal, savedCompletion == null && lastH != null);
 
-            // 4. Ngày phát hành báo cáo
+            // 4. Ngày hoàn tất
             oldReport.TryGetValue("final_report_date", out string? savedFinalReport);
-            var finalReportVal = ParseStoredDate(savedFinalReport) ?? _defaultFallbackDate;
-            FinalReportDatePicker.Date = new DateTimeOffset(finalReportVal);
+            var finalReportVal = ParseStoredDate(savedFinalReport) ?? DateTime.Today;
+            SetDateWithConfidence(FinalReportDatePicker, finalReportVal, savedFinalReport == null);
 
-            // 5. Số lần chỉnh sửa
+            // 5. Số lần phản hồi
             oldReport.TryGetValue("sent_count", out string? savedCount);
             SentCountTextBox.Text = savedCount ?? autoCount.ToString();
+
+            ScheduleInsightUpdate();
+        }
+
+        private void SetDateWithConfidence(CalendarDatePicker picker, DateTime date, bool fromHistory)
+        {
+            picker.Date = new DateTimeOffset(date);
+        }
+
+        private void BindEvents()
+        {
+            void OnFieldChanged(object? sender, object? e)
+            {
+                ValidateForm();
+                ScheduleInsightUpdate();
+            }
+
+            StartDatePicker.DateChanged += OnFieldChanged;
+            FirstSentDatePicker.DateChanged += OnFieldChanged;
+            CompletionDatePicker.DateChanged += OnFieldChanged;
+            FinalReportDatePicker.DateChanged += OnFieldChanged;
+
+            SentCountTextBox.TextChanged += (s, e) =>
+            {
+                ValidateForm();
+                ScheduleInsightUpdate();
+            };
+        }
+
+        private void ScheduleInsightUpdate()
+        {
+            if (_insightDirty) return;
+            _insightDirty = true;
+            _ = DispatcherQueue.TryEnqueue(Microsoft.UI.Dispatching.DispatcherQueuePriority.Low, () =>
+            {
+                _insightDirty = false;
+                UpdateInsight();
+            });
+        }
+
+        private void UpdateInsight()
+        {
+            var start = StartDatePicker.Date?.DateTime ?? DateTime.MinValue;
+            var firstSent = FirstSentDatePicker.Date?.DateTime ?? DateTime.MinValue;
+            var completion = CompletionDatePicker.Date?.DateTime ?? DateTime.MinValue;
+            var final = FinalReportDatePicker.Date?.DateTime ?? DateTime.MinValue;
+            var countText = SentCountTextBox.Text.Trim();
+
+            int.TryParse(countText, out int sentCount);
+
+            bool hasStart = start != DateTime.MinValue;
+            bool hasFirstSent = firstSent != DateTime.MinValue;
+            bool hasCompletion = completion != DateTime.MinValue;
+            bool hasFinal = final != DateTime.MinValue;
+
+            string duration = "";
+            string diff12 = "";
+            string loopInfo = "";
+            string diff34 = "";
+            List<string> warnings = new();
+
+            if (hasStart && hasFinal)
+            {
+                int days = (int)(final.Date - start.Date).TotalDays;
+                duration = days >= 0 ? $"⏱ Thời gian xử lý: {days} ngày" : "";
+                if (days < 0)
+                    warnings.Add("Ngày hoàn tất sớm hơn ngày đề nghị.");
+            }
+
+            if (hasStart && hasFirstSent)
+            {
+                int d12 = (int)(firstSent.Date - start.Date).TotalDays;
+                diff12 = d12 >= 0
+                    ? $"📅 Ngày 1→2: {d12} ngày"
+                    : "📅 Ngày 1→2: ...";
+                if (d12 < 0)
+                    warnings.Add("Ngày gửi bổ sung sớm hơn ngày đề nghị.");
+            }
+
+            if (sentCount > 0 || hasFirstSent)
+            {
+                loopInfo = $"🔄 Số vòng phản hồi: {Math.Max(sentCount, hasFirstSent ? 1 : 0)}";
+            }
+
+            if (hasCompletion && hasFinal)
+            {
+                int d34 = (int)(final.Date - completion.Date).TotalDays;
+                diff34 = d34 >= 0
+                    ? $"📅 Ngày 3→4: {d34} ngày"
+                    : "📅 Ngày 3→4: ...";
+                if (d34 < 0)
+                    warnings.Add("Ngày phát hành báo cáo sớm hơn ngày đầy đủ nội dung.");
+            }
+
+            if (hasCompletion && hasFirstSent && completion < firstSent)
+                warnings.Add("Ngày đầy đủ nội dung sớm hơn ngày gửi bổ sung.");
+
+            DurationText.Text = duration;
+            Diff12Text.Text = diff12;
+            LoopCountText.Text = loopInfo;
+            Diff34Text.Text = diff34;
+            WarningText.Text = warnings.Count > 0 ? "⚠ " + string.Join("\n⚠ ", warnings) : "";
+
+            InsightPanel.Visibility = (hasStart || hasCompletion || hasFinal || sentCount > 0)
+                ? Microsoft.UI.Xaml.Visibility.Visible
+                : Microsoft.UI.Xaml.Visibility.Collapsed;
+        }
+
+        private string BuildInsightJson()
+        {
+            var start = StartDatePicker.Date?.DateTime ?? DateTime.MinValue;
+            var firstSent = FirstSentDatePicker.Date?.DateTime ?? DateTime.MinValue;
+            var completion = CompletionDatePicker.Date?.DateTime ?? DateTime.MinValue;
+            var final = FinalReportDatePicker.Date?.DateTime ?? DateTime.MinValue;
+            int.TryParse(SentCountTextBox.Text.Trim(), out int sentCount);
+
+            int ComputeDays(DateTime a, DateTime b)
+            {
+                if (a == DateTime.MinValue || b == DateTime.MinValue) return -1;
+                return (int)(b.Date - a.Date).TotalDays;
+            }
+
+            int d12 = ComputeDays(start, firstSent);
+            int d34 = ComputeDays(completion, final);
+            int duration = ComputeDays(start, final);
+
+            return System.Text.Json.JsonSerializer.Serialize(new
+            {
+                duration_days = duration >= 0 ? (int?)duration : null,
+                diff_1_2 = d12 >= 0 ? (int?)d12 : null,
+                diff_3_4 = d34 >= 0 ? (int?)d34 : null,
+                loop_count = sentCount,
+                auto_filled = false,
+                warned = !string.IsNullOrEmpty(WarningText.Text)
+            });
         }
 
         private void ValidateForm()
         {
-            bool isCountOk = !string.IsNullOrWhiteSpace(SentCountTextBox.Text) && 
-                             int.TryParse(SentCountTextBox.Text.Trim(), out _);
+            bool isCountOk = !string.IsNullOrWhiteSpace(SentCountTextBox.Text) &&
+                             int.TryParse(SentCountTextBox.Text.Trim(), out int count) && count >= 0;
             IsPrimaryButtonEnabled = isCountOk;
         }
 
-        private string FormatDate(DateTimeOffset dto)
+        private string FormatDate(DateTimeOffset? dto)
         {
-            return dto.DateTime.ToString("dd/MM/yyyy");
+            return dto?.DateTime.ToString("dd/MM/yyyy") ?? DateTime.Today.ToString("dd/MM/yyyy");
         }
 
         private DateTime? ParseStoredDate(string? dateStr)
@@ -100,9 +229,8 @@ namespace TaskApp_WinUI3.Views
 
             string[] formats = { "dd/MM/yyyy", "yyyy-MM-dd" };
             if (DateTime.TryParseExact(raw, formats, System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.None, out var dt))
-            {
                 return dt;
-            }
+
             return null;
         }
 
@@ -142,26 +270,22 @@ namespace TaskApp_WinUI3.Views
                 }
                 if (colonIdx < 0) return null;
 
-                string timePart = historyEntry.Substring(0, colonIdx).Trim(); // "dd/MM HH:mm" hoặc "dd/MM/yyyy HH:mm"
-                
+                string timePart = historyEntry.Substring(0, colonIdx).Trim();
+
                 int spaceIdx = timePart.IndexOf(' ');
                 if (spaceIdx < 0) spaceIdx = timePart.Length;
-                
-                string dateStr = timePart.Substring(0, spaceIdx).Trim(); // "dd/MM" hoặc "dd/MM/yyyy"
+
+                string dateStr = timePart.Substring(0, spaceIdx).Trim();
                 string[] dm = dateStr.Split('/');
                 if (dm.Length == 2)
                 {
                     if (int.TryParse(dm[0], out int d) && int.TryParse(dm[1], out int m))
-                    {
                         return new DateTime(taskYear, m, d);
-                    }
                 }
                 else if (dm.Length == 3)
                 {
                     if (int.TryParse(dm[0], out int d) && int.TryParse(dm[1], out int m) && int.TryParse(dm[2], out int y))
-                    {
                         return new DateTime(y, m, d);
-                    }
                 }
             }
             catch (Exception ex)
