@@ -487,7 +487,19 @@ namespace TaskApp_WinUI3.Services
         public string GetTaskFolderPath(TaskItem task)
         {
             int year = task.Year > 0 ? task.Year : CurrentYear;
-            string? root = _apiService.GetRootPath();
+            string? root = null;
+
+            if (task.IsActuallyPrivate)
+            {
+                var (_, userSettings) = SettingsService.LoadSettings();
+                root = userSettings.PrivateRootPath;
+            }
+
+            if (string.IsNullOrEmpty(root))
+            {
+                root = _apiService.GetRootPath();
+            }
+
             if (string.IsNullOrEmpty(root)) return "";
             return Path.Combine(root, $"Năm {year}", task.Folder);
         }
