@@ -38,6 +38,12 @@ namespace TaskApp_WinUI3.Views
             // Khởi tạo DispatcherHelper
             DispatcherHelper.Initialize(this.DispatcherQueue);
 
+            // Trì hoãn gán XamlRoot cho đến khi Page loaded hoàn toàn
+            this.Loaded += (s, e) =>
+            {
+                _dialogService.Initialize(this.XamlRoot);
+            };
+
             _searchTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(300) };
             _searchTimer.Tick += (s, e) =>
             {
@@ -50,7 +56,6 @@ namespace TaskApp_WinUI3.Views
         {
             base.OnNavigatedTo(e);
 
-            _dialogService.Initialize(this.XamlRoot);
             _lanService = App.Services.GetRequiredService<LanTransferService>();
 
             // Khởi tạo Coordinator với các UI Callbacks
