@@ -45,6 +45,9 @@ namespace TaskApp_WinUI3
             
             // Khởi tạo DI Container
             Services = ConfigureServices();
+
+            // KÍCH HOẠT MOCK TEST
+            _ = TaskApp_WinUI3.Helpers.MockDeleteTest.RunTest(@"D:\onedrive_hieuna\OneDrive - EVN\Tổ Thẩm định\Năm 2026\Thẩm định 9999_hieuna", "hieuna", requestDeletePermanently: false);
         }
 
         private static IServiceProvider ConfigureServices()
