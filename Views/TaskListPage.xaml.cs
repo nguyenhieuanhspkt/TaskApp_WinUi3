@@ -9,6 +9,7 @@ using System;
 using System.IO;
 using System.Linq;
 using System.Threading.Tasks;
+using Microsoft.Extensions.DependencyInjection;
 using TaskApp_WinUI3.Models;
 using TaskApp_WinUI3.ViewModels;
 using TaskApp_WinUI3.Helpers;
@@ -19,8 +20,8 @@ namespace TaskApp_WinUI3.Views
     public sealed partial class TaskListPage : Page
     {
         private LeaderElectionService? _leaderService;
-        public TaskListViewModel ViewModel { get; } = new();
-        private readonly Services.DialogService _dialogService = Services.AppServiceProvider.GetService<Services.DialogService>();
+        public TaskListViewModel ViewModel { get; }
+        private readonly Services.DialogService _dialogService;
         private Services.TaskListCoordinator? _coordinator;
         private LanTransferService? _lanService;
         private bool _isInitialized;
@@ -32,6 +33,9 @@ namespace TaskApp_WinUI3.Views
         public TaskListPage()
         {
             this.InitializeComponent();
+            ViewModel = App.Services.GetRequiredService<TaskListViewModel>();
+            _dialogService = App.Services.GetRequiredService<Services.DialogService>();
+            
             _searchTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(300) };
             _searchTimer.Tick += (s, e) =>
             {
@@ -69,7 +73,7 @@ namespace TaskApp_WinUI3.Views
             {
                 if (!_isInitialized)
                 {
-                    _leaderService = Services.AppServiceProvider.GetService<LeaderElectionService>();
+                    _leaderService = App.Services.GetRequiredService<LeaderElectionService>();
 
                     // Khởi tạo ViewModel/ApiService trước (chưa cần mode cuối cùng)
                     ViewModel.Initialize(
@@ -139,7 +143,7 @@ namespace TaskApp_WinUI3.Views
 
                     ViewModel.StartAutoRefresh();
 
-                    _lanService = Services.AppServiceProvider.GetService<LanTransferService>();
+                    _lanService = App.Services.GetRequiredService<LanTransferService>();
                     _lanService.ServerReady += () => DispatcherQueue.TryEnqueue(() => UpdateSystemStatusUI());
 
                     string? rootPath = ConfigLoader.GetPathForCurrentUser();

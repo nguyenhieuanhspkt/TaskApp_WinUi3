@@ -1,4 +1,4 @@
-﻿using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Controls.Primitives;
 using Microsoft.UI.Xaml.Data;
@@ -12,8 +12,10 @@ using System.IO;
 using System.Linq;
 using System.Runtime.InteropServices.WindowsRuntime;
 using System.Threading.Tasks;
+using Microsoft.Extensions.DependencyInjection;
 using TaskApp_WinUI3.Helpers;
 using TaskApp_WinUI3.Services;
+using TaskApp_WinUI3.ViewModels;
 using Windows.ApplicationModel;
 using Windows.ApplicationModel.Activation;
 using Windows.Foundation;
@@ -31,6 +33,8 @@ namespace TaskApp_WinUI3
     {
         private Window? _window;
 
+        public static IServiceProvider Services { get; private set; } = null!;
+
         public App()
         {
             this.InitializeComponent();
@@ -38,8 +42,28 @@ namespace TaskApp_WinUI3
             AppDomain.CurrentDomain.UnhandledException += CurrentDomain_UnhandledException;
             TaskScheduler.UnobservedTaskException += TaskScheduler_UnobservedTaskException;
             TaskApp_WinUI3.Helpers.ConfigLoader.Initialize();
-            Services.AppServiceProvider.Initialize();
+            
+            // Khởi tạo DI Container
+            Services = ConfigureServices();
         }
+
+        private static IServiceProvider ConfigureServices()
+        {
+            var services = new ServiceCollection();
+
+            // Đăng ký dịch vụ (Singleton)
+            services.AddSingleton<ApiService>();
+            services.AddSingleton<DialogService>();
+            services.AddSingleton<IEmailAssignmentService, EmailAssignmentService>();
+            services.AddSingleton<LeaderElectionService>();
+            services.AddSingleton<LanTransferService>();
+
+            // Đăng ký ViewModels (Transient)
+            services.AddTransient<TaskListViewModel>();
+
+            return services.BuildServiceProvider();
+        }
+
 
         private void App_UnhandledException(object sender, Microsoft.UI.Xaml.UnhandledExceptionEventArgs e)
         {
@@ -75,9 +99,10 @@ namespace TaskApp_WinUI3
         {
             try
             {
-                if (LeaderElectionService.Current != null)
+                var leaderService = Services.GetService<LeaderElectionService>();
+                if (leaderService != null)
                 {
-                    await LeaderElectionService.Current.PrepareShutdownAsync();
+                    await leaderService.PrepareShutdownAsync();
                 }
             }
             catch (Exception ex)

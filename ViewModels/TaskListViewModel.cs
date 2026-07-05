@@ -176,10 +176,10 @@ namespace TaskApp_WinUI3.ViewModels
         public event Action<string, string>? NotifySuccess;
         public event Action<string, string>? NotifyError;
 
-        public TaskListViewModel()
+        public TaskListViewModel(ApiService apiService, IEmailAssignmentService emailService)
         {
-            _apiService = AppServiceProvider.GetService<ApiService>();
-            _emailService = AppServiceProvider.GetService<IEmailAssignmentService>();
+            _apiService = apiService;
+            _emailService = emailService;
 
             OpenFolderCommand = new RelayCommand<TaskItem>(task =>
             {

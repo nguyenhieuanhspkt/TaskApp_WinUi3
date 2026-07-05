@@ -56,10 +56,6 @@ namespace TaskApp_WinUI3.Services
             _dialogService = dialogService;
         }
 
-        public TaskListCoordinator(TaskListViewModel viewModel)
-            : this(viewModel, AppServiceProvider.GetService<DialogService>())
-        {
-        }
 
         public async Task<FinalizeResult> FinalizeTaskAsync(TaskItem task)
         {
