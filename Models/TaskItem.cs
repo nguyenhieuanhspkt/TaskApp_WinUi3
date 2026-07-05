@@ -5,6 +5,7 @@ using System.Text.Json.Serialization;
 using Microsoft.UI.Xaml.Media;
 using Windows.UI;
 
+
 namespace TaskApp_WinUI3.Models
 {
     public class TaskItem
@@ -92,6 +93,13 @@ namespace TaskApp_WinUI3.Models
 
         [JsonPropertyName("final_report")]
         public Dictionary<string, string> FinalReport { get; set; } = [];
+
+        /// <summary>
+        /// Danh sách vòng thẩm định (Task Rounds). Chỉ serialize khi EnableCustomTask = true.
+        /// </summary>
+        [JsonPropertyName("rounds")]
+        [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+        public List<TaskRound>? Rounds { get; set; } = null;
 
         [JsonIgnore]
         public string CalculatedLocalPath { get; set; } = string.Empty;

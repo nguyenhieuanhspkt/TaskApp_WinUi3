@@ -34,6 +34,12 @@ namespace TaskApp_WinUI3.Helpers
         public string EwsEmail { get; set; } = string.Empty;
         public string EwsPass { get; set; } = string.Empty;
         public string EwsFolder { get; set; } = string.Empty;
+        public FeatureFlagsConfig FeatureFlags { get; set; } = new();
+    }
+
+    public class FeatureFlagsConfig
+    {
+        public bool EnableCustomTask { get; set; } = false;
     }
 
     public static class ConfigLoader
@@ -57,6 +63,9 @@ namespace TaskApp_WinUI3.Helpers
         public static string EwsEmail { get; set; } = string.Empty;
         public static string EwsPass { get; set; } = string.Empty;
         public static string EwsFolder { get; set; } = string.Empty;
+
+        // 2d. Feature flags
+        public static bool EnableCustomTask { get; private set; } = false;
 
         // 3. Cache đường dẫn để tối ưu tốc độ
         private static Dictionary<string, string> _cachedPaths = new(StringComparer.OrdinalIgnoreCase);
@@ -176,6 +185,8 @@ namespace TaskApp_WinUI3.Helpers
                 EwsEmail = config.EwsEmail ?? string.Empty;
                 EwsPass = config.EwsPass ?? string.Empty;
                 EwsFolder = config.EwsFolder ?? string.Empty;
+                if (config.FeatureFlags != null)
+                    EnableCustomTask = config.FeatureFlags.EnableCustomTask;
             }
             Debug.WriteLine($"[INFO] Load cấu hình thành công với {_cachedPaths.Count} user. Folder URL: {SharedFolderUrl}");
         }

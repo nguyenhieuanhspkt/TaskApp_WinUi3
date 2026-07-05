@@ -57,5 +57,8 @@
   "EwsUrl": "https://mail.vinhtan4tpp.evn.vn/EWS/Exchange.asmx",
   "EwsManagerEmails": "hoangbh@vinhtan4tpp.evn.vn",
   "EwsPass": "",
-  "EwsFolder": ""
+  "EwsFolder": "",
+  "FeatureFlags": {
+    "EnableCustomTask": true
+  }
 }

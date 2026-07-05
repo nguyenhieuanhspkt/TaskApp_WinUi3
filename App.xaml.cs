@@ -58,11 +58,21 @@ namespace TaskApp_WinUI3
             services.AddSingleton<IEmailAssignmentService, EmailAssignmentService>();
             services.AddSingleton<LeaderElectionService>();
             services.AddSingleton<LanTransferService>();
+            services.AddSingleton<StepInsightService>();
 
             // Đăng ký ViewModels (Transient)
             services.AddTransient<TaskListViewModel>();
+            services.AddTransient<TaskCardViewModel>();
 
             return services.BuildServiceProvider();
+        }
+
+        /// <summary>
+        /// Helper để lấy service từ DI container. Trả null nếu không tìm thấy.
+        /// </summary>
+        public static T? GetService<T>() where T : class
+        {
+            return Services?.GetService<T>();
         }
 
 
