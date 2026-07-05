@@ -382,6 +382,14 @@ namespace TaskApp_WinUI3.Views
             RequestsCountText.Text = count.ToString();
         }
 
+        private static string MapCategoryToDisplay(string category) => category switch
+        {
+            "du_toan" => "Dự toán",
+            "dau_thau" => "Đấu thầu",
+            "tham_tra" => "Thẩm tra",
+            _ => "Khác"
+        };
+
         private static string MapCategoryFromUI(ComboBox comboBox)
         {
             string display = (comboBox.SelectedItem as ComboBoxItem)?.Content?.ToString() ?? "khac";
@@ -1123,6 +1131,19 @@ namespace TaskApp_WinUI3.Views
 
             var titleBox = new TextBox { Header = "Tiêu đề", Text = task.Title };
             var groupIdBox = new TextBox { Header = "Mã nhóm", Text = task.GroupId };
+            var categoryBox = new ComboBox
+            {
+                Header = "Loại task",
+                HorizontalAlignment = HorizontalAlignment.Stretch
+            };
+            categoryBox.Items.Add("Dự toán");
+            categoryBox.Items.Add("Đấu thầu");
+            categoryBox.Items.Add("Thẩm tra");
+            categoryBox.Items.Add("Khác");
+            string displayCat = MapCategoryToDisplay(task.Category);
+            for (int i = 0; i < categoryBox.Items.Count; i++)
+                if ((string)categoryBox.Items[i] == displayCat) { categoryBox.SelectedIndex = i; break; }
+
             var deadlinePicker = new CalendarDatePicker
             {
                 Header = "Hạn xử lý",
@@ -1136,6 +1157,7 @@ namespace TaskApp_WinUI3.Views
             var editPanel = new StackPanel { Spacing = 8 };
             editPanel.Children.Add(titleBox);
             editPanel.Children.Add(groupIdBox);
+            editPanel.Children.Add(categoryBox);
             editPanel.Children.Add(deadlinePicker);
 
             var editDialog = new ContentDialog
@@ -1150,10 +1172,20 @@ namespace TaskApp_WinUI3.Views
 
             if (await editDialog.ShowAsync() == ContentDialogResult.Primary)
             {
+                string catDisplay = categoryBox.SelectedItem as string ?? "Khác";
+                string catValue = catDisplay switch
+                {
+                    "Dự toán" => "du_toan",
+                    "Đấu thầu" => "dau_thau",
+                    "Thẩm tra" => "tham_tra",
+                    _ => "khac"
+                };
+
                 var newData = new TaskItem
                 {
                     Title = titleBox.Text,
                     GroupId = groupIdBox.Text,
+                    Category = catValue,
                     Deadline = deadlinePicker.Date?.DateTime.ToString("dd/MM/yyyy") ?? ""
                 };
 

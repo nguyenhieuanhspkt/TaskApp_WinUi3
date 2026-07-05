@@ -372,6 +372,7 @@ namespace TaskApp_WinUI3.Services
 
             task.Title = SanitizeTitle(newData.Title);
             task.GroupId = SanitizeGroupId(newData.GroupId);
+            task.Category = newData.Category;
             task.Deadline = newData.Deadline;
             task.EditedAt = DateTime.Now.ToString("dd/MM/yyyy HH:mm");
             task.History.Add($"{DateTime.Now:dd/MM HH:mm}: [HE_THONG] Chỉnh sửa thông tin/phân loại hồ sơ");
