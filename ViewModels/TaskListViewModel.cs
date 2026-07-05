@@ -178,8 +178,8 @@ namespace TaskApp_WinUI3.ViewModels
 
         public TaskListViewModel()
         {
-            _apiService = new ApiService();
-            _emailService = new EmailAssignmentService();
+            _apiService = AppServiceProvider.GetService<ApiService>();
+            _emailService = AppServiceProvider.GetService<IEmailAssignmentService>();
 
             OpenFolderCommand = new RelayCommand<TaskItem>(task =>
             {

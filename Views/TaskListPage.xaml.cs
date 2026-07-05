@@ -20,7 +20,7 @@ namespace TaskApp_WinUI3.Views
     {
         private LeaderElectionService? _leaderService;
         public TaskListViewModel ViewModel { get; } = new();
-        private readonly Services.DialogService _dialogService = new();
+        private readonly Services.DialogService _dialogService = Services.AppServiceProvider.GetService<Services.DialogService>();
         private Services.TaskListCoordinator? _coordinator;
         private LanTransferService? _lanService;
         private bool _isInitialized;
@@ -69,7 +69,7 @@ namespace TaskApp_WinUI3.Views
             {
                 if (!_isInitialized)
                 {
-                    _leaderService = new LeaderElectionService();
+                    _leaderService = Services.AppServiceProvider.GetService<LeaderElectionService>();
 
                     // Khởi tạo ViewModel/ApiService trước (chưa cần mode cuối cùng)
                     ViewModel.Initialize(
@@ -139,7 +139,7 @@ namespace TaskApp_WinUI3.Views
 
                     ViewModel.StartAutoRefresh();
 
-                    _lanService = new LanTransferService();
+                    _lanService = Services.AppServiceProvider.GetService<LanTransferService>();
                     _lanService.ServerReady += () => DispatcherQueue.TryEnqueue(() => UpdateSystemStatusUI());
 
                     string? rootPath = ConfigLoader.GetPathForCurrentUser();

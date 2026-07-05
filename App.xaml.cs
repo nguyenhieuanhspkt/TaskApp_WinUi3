@@ -38,6 +38,7 @@ namespace TaskApp_WinUI3
             AppDomain.CurrentDomain.UnhandledException += CurrentDomain_UnhandledException;
             TaskScheduler.UnobservedTaskException += TaskScheduler_UnobservedTaskException;
             TaskApp_WinUI3.Helpers.ConfigLoader.Initialize();
+            Services.AppServiceProvider.Initialize();
         }
 
         private void App_UnhandledException(object sender, Microsoft.UI.Xaml.UnhandledExceptionEventArgs e)
