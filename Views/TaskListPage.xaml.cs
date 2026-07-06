@@ -222,11 +222,12 @@ namespace TaskApp_WinUI3.Views
         {
             string mode = _leaderService?.Mode ?? "standalone";
             string ip = LanTransferService.GetLanIp();
+            string hostUser = _leaderService?.HostUserName ?? "không rõ";
 
             (string label, string color) = mode switch
             {
                 "host" => ($"🔵 Host · {ip}:{ConfigLoader.ApiPort}", "#22C55E"),
-                "client" => ($"🟢 Client · {ip}:{ConfigLoader.ApiPort}", "#3B82F6"),
+                "client" => ($"🟢 Client (Host: {hostUser}) · {ip}", "#3B82F6"),
                 _ => ($"🟡 Standalone · {ip}", "#F59E0B")
             };
 
@@ -236,7 +237,7 @@ namespace TaskApp_WinUI3.Views
                 label = mode switch
                 {
                     "host" => $"🔴 Host · {ip}:{ConfigLoader.ApiPort} | DOWN",
-                    "client" => $"🔴 Client · {ip}:{ConfigLoader.ApiPort} | DOWN",
+                    "client" => $"🔴 Client (Host: {hostUser}) | DOWN",
                     _ => label
                 };
             }
@@ -269,6 +270,8 @@ namespace TaskApp_WinUI3.Views
             string myNodeId = LeaderElectionService.CurrentNodeId;
             var now = DateTime.UtcNow;
 
+            var hostNode = LeaderElectionService.ResolveLeader(snapshot);
+
             var ordered = snapshot
                 .OrderBy(n => n.NodeId == myNodeId ? 0 : 1)
                 .ThenBy(n => LeaderElectionService.GetUserPriority(n.UserName))
@@ -278,6 +281,7 @@ namespace TaskApp_WinUI3.Views
             foreach (var node in ordered)
             {
                 bool isSelf = node.NodeId == myNodeId;
+                bool isHost = hostNode != null && node.NodeId == hostNode.NodeId;
                 bool alive = false;
                 int leaseSec = 0;
                 if (node.Status == "active" &&
@@ -290,14 +294,16 @@ namespace TaskApp_WinUI3.Views
 
                 string icon = isSelf ? "🟢" : alive ? "🔵" : "⚫";
                 string lease = alive ? $"lease {leaseSec}s" : "expired";
-                string label = isSelf ? $"▶ {node.UserName}_{node.MachineName}" : $"  {node.UserName}_{node.MachineName}";
+                string hostSuffix = isHost ? " 👑 [HOST]" : "";
+                string label = isSelf ? $"▶ {node.UserName}_{node.MachineName}{hostSuffix}" : $"  {node.UserName}_{node.MachineName}{hostSuffix}";
                 lines.AppendLine($"{icon} {label}  ({lease})");
             }
 
+            string hostUser = _leaderService?.HostUserName ?? "không rõ";
             NodeStatusTitle.Text = mode.ToUpperInvariant() switch
             {
                 "HOST" => $"🟢 HOST  ({myNodeId})",
-                "CLIENT" => $"🔵 CLIENT  ({myNodeId})",
+                "CLIENT" => $"🔵 CLIENT (Host: {hostUser})",
                 _ => "🟡 STANDALONE"
             };
             NodeStatusList.Text = lines.ToString();

@@ -40,6 +40,9 @@ namespace TaskApp_WinUI3.Services
         public bool IsHost { get; private set; }
         public string Mode { get; private set; } = "standalone";
         public string? HostBaseUrl { get; private set; }
+        public string? HostUserName { get; private set; }
+        public string? HostMachineName { get; private set; }
+        public string? HostIpAddress { get; private set; }
 
         public event Action<string>? ModeChanged;
 
@@ -327,6 +330,9 @@ namespace TaskApp_WinUI3.Services
                 {
                     _currentHostNodeId = leader.NodeId;
                     _currentHostIp = leader.Ip;
+                    HostUserName = leader.UserName;
+                    HostMachineName = leader.MachineName;
+                    HostIpAddress = leader.Ip;
                 }
                 return;
             }
@@ -348,11 +354,25 @@ namespace TaskApp_WinUI3.Services
             {
                 _currentHostNodeId = leader.NodeId;
                 _currentHostIp = leader.Ip;
+                HostUserName = leader.UserName;
+                HostMachineName = leader.MachineName;
+                HostIpAddress = leader.Ip;
+            }
+            else if (newMode == "host")
+            {
+                _currentHostNodeId = _myNodeId;
+                _currentHostIp = _myIp;
+                HostUserName = _myUserName;
+                HostMachineName = _myMachineName;
+                HostIpAddress = _myIp;
             }
             else
             {
                 _currentHostNodeId = null;
                 _currentHostIp = null;
+                HostUserName = null;
+                HostMachineName = null;
+                HostIpAddress = null;
             }
 
             ModeChanged?.Invoke(newMode);
