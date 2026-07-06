@@ -38,7 +38,8 @@ namespace TaskApp_WinUI3.Services
                     user = userInfo;
                 }
 
-                string kv = $"Host={uri.Host};Port={uri.Port};Database={uri.AbsolutePath.TrimStart('/')};Username={user};Password={pass}";
+                string kv = $"Host={uri.Host};Database={uri.AbsolutePath.TrimStart('/')};Username={user};Password={pass}";
+                if (uri.Port > 0) kv += $";Port={uri.Port}";
 
                 string query = uri.Query.TrimStart('?');
                 if (!string.IsNullOrEmpty(query))

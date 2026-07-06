@@ -44,7 +44,8 @@ if (raw.StartsWith("postgresql://", StringComparison.OrdinalIgnoreCase) ||
         {
             user = userInfo;
         }
-        connStr = $"Host={uri.Host};Port={uri.Port};Database={uri.AbsolutePath.TrimStart('/')};Username={user};Password={pass}";
+        connStr = $"Host={uri.Host};Database={uri.AbsolutePath.TrimStart('/')};Username={user};Password={pass}";
+        if (uri.Port > 0) connStr += $";Port={uri.Port}";
 
         // Append query params
         string query = uri.Query.TrimStart('?');
