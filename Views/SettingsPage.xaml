@@ -129,6 +129,46 @@
                                 </Button>
                             </StackPanel>
                         </Border>
+
+                        <!-- DB CONFIG CARD -->
+                        <Border Background="{ThemeResource CardBackgroundFillColorDefaultBrush}" BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}" BorderThickness="1" CornerRadius="8" Padding="20">
+                            <StackPanel Spacing="16">
+                                <TextBlock Text="Cấu hình Database Leader Election" FontSize="16" FontWeight="SemiBold" Foreground="{ThemeResource TextFillColorPrimaryBrush}"/>
+                                <TextBlock Text="Kết nối PostgreSQL (Neon) để đồng bộ trạng thái Host/Client trong LAN. Connection string được lưu trong Windows Credential Manager." FontSize="12" Foreground="{ThemeResource TextFillColorSecondaryBrush}" TextWrapping="Wrap"/>
+
+                                <StackPanel Spacing="6">
+                                    <TextBlock Text="Connection String (PostgreSQL)" FontSize="12" Foreground="{ThemeResource TextFillColorSecondaryBrush}"/>
+                                    <PasswordBox x:Name="DbPasswordBox"
+                                                 PlaceholderText="Host=...;Database=...;Username=...;Password=...;sslmode=require"
+                                                 ToolTipService.ToolTip="Chuỗi kết nối Neon PostgreSQL (sslmode=required)"/>
+                                </StackPanel>
+
+                                <StackPanel Orientation="Horizontal" Spacing="8">
+                                    <Button x:Name="SaveDbConnectionButton" Click="OnSaveDbConnectionClick">
+                                        <StackPanel Orientation="Horizontal" Spacing="6">
+                                            <FontIcon Glyph="&#xE74E;" FontSize="14"/>
+                                            <TextBlock Text="Lưu vào Credential Manager"/>
+                                        </StackPanel>
+                                    </Button>
+                                    <Button x:Name="TestDbConnectionButton" Click="OnTestDbConnectionClick">
+                                        <StackPanel Orientation="Horizontal" Spacing="6">
+                                            <FontIcon Glyph="&#xE77B;" FontSize="14"/>
+                                            <TextBlock Text="Kiểm tra kết nối"/>
+                                        </StackPanel>
+                                    </Button>
+                                    <Button x:Name="ClearDbConnectionButton" Click="OnClearDbConnectionClick">
+                                        <StackPanel Orientation="Horizontal" Spacing="6">
+                                            <FontIcon Glyph="&#xE74D;" FontSize="14"/>
+                                            <TextBlock Text="Xóa"/>
+                                        </StackPanel>
+                                    </Button>
+                                </StackPanel>
+
+                                <ProgressRing x:Name="DbTestRing" Width="20" Height="20" IsActive="False" Visibility="Collapsed"/>
+
+                                <TextBlock x:Name="DbStatusText" FontSize="12" Visibility="Collapsed" TextWrapping="Wrap"/>
+                            </StackPanel>
+                        </Border>
                     </StackPanel>
                 </ScrollViewer>
 
@@ -292,7 +332,7 @@
                                 <TextBlock Text="Thông tin cấu hình thực tế đang hoạt động" FontSize="16" FontWeight="SemiBold" Foreground="{ThemeResource TextFillColorPrimaryBrush}"/>
                                 <TextBlock Text="💡 Bảng này thống kê tất cả các thông số cấu hình và đường dẫn tệp thực tế được ghi nhận tại thời điểm chạy ứng dụng." FontSize="12" Foreground="{ThemeResource TextFillColorSecondaryBrush}" TextWrapping="Wrap"/>
                                 
-                                <Grid ColumnDefinitions="Auto,*" RowDefinitions="Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto" RowSpacing="12" ColumnSpacing="16">
+                                <Grid ColumnDefinitions="Auto,*" RowDefinitions="Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto" RowSpacing="12" ColumnSpacing="16">
                                     <!-- Hàng 0: Người dùng hiện tại -->
                                     <TextBlock Grid.Row="0" Grid.Column="0" Text="User hiện tại:" FontWeight="Medium" VerticalAlignment="Center"/>
                                     <TextBox Grid.Row="0" Grid.Column="1" x:Name="DiagUserTextBox" IsReadOnly="True" Background="Transparent" BorderThickness="0" Padding="0" VerticalAlignment="Center"/>
@@ -336,6 +376,10 @@
                                     <!-- Hàng 10: OneDrive Running -->
                                     <TextBlock Grid.Row="10" Grid.Column="0" Text="Trạng thái OneDrive Client:" FontWeight="Medium" VerticalAlignment="Center"/>
                                     <TextBox Grid.Row="10" Grid.Column="1" x:Name="DiagOneDriveStatusTextBox" IsReadOnly="True" Background="Transparent" BorderThickness="0" Padding="0" VerticalAlignment="Center"/>
+
+                                    <!-- Hàng 11: DB Connection -->
+                                    <TextBlock Grid.Row="11" Grid.Column="0" Text="Kết nối Database:" FontWeight="Medium" VerticalAlignment="Center"/>
+                                    <TextBox Grid.Row="11" Grid.Column="1" x:Name="DiagDbStatusTextBox" IsReadOnly="True" Background="Transparent" BorderThickness="0" Padding="0" VerticalAlignment="Center"/>
                                 </Grid>
 
                                 <Button x:Name="RefreshDiagButton" Click="OnRefreshDiagClick" HorizontalAlignment="Right" Margin="0,8,0,0">

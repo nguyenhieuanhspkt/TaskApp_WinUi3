@@ -19,13 +19,16 @@ namespace TaskApp_WinUI3.Services
         private static readonly Random _rng = new();
 
         private readonly PeerTracker _peerTracker = new();
-        private LeaderFileService? _fileService;
         private CancellationTokenSource? _loopCts;
         private bool _loopRunning;
         private readonly SemaphoreSlim _reconcileLock = new(1, 1);
 
         private int _lanCheckCounter;
         private string _startedAt = "";
+
+        private LeaderDbService? _dbService;
+        private string? _currentHostNodeId;
+        private string? _currentHostIp;
 
         public bool IsInitialized { get; private set; }
         public bool IsLanConnected { get; private set; }
@@ -51,6 +54,10 @@ namespace TaskApp_WinUI3.Services
             string macHash = ConfigLoader.GetMacHash();
             _myNodeId = $"{_myUserName}_{_myMachineName}_{macHash}";
             CurrentNodeId = _myNodeId;
+
+            var cs = Helpers.CredentialHelper.GetConnectionString();
+            if (!string.IsNullOrEmpty(cs))
+                _dbService = new LeaderDbService(cs);
         }
 
         public async Task InitializeAsync()
@@ -65,26 +72,40 @@ namespace TaskApp_WinUI3.Services
                 return;
             }
 
-            string? root = GetOneDriveRootPath();
-            if (root == null)
+            if (_dbService == null)
             {
                 Mode = "standalone";
                 IsInitialized = true;
                 return;
             }
 
-            _fileService = new LeaderFileService(root);
+            bool dbOk = await _dbService.TestConnectionAsync();
+            if (!dbOk)
+            {
+                Mode = "standalone";
+                IsHost = false;
+                HostBaseUrl = null;
+                IsInitialized = true;
+                return;
+            }
 
             NodeInfo myNode = BuildSelfNode("active");
+            await _dbService.HeartbeatAsync(myNode);
 
-            await _fileService.WriteSelfNodeAsync(myNode);
-            await Task.Delay(500);
-            await _fileService.WriteSelfNodeAsync(myNode);
-
-            var alive = await _fileService.GetAliveNodesAsync();
+            var alive = await _dbService.GetAliveNodesAsync();
             var leader = ResolveLeader(alive);
-            ApplyMode(leader);
 
+            if (leader != null && leader.NodeId != _myNodeId)
+            {
+                bool reachable = await PingHostAsync($"{leader.Ip}:{ConfigLoader.ApiPort}");
+                if (!reachable)
+                {
+                    alive = alive.Where(n => n.NodeId != leader.NodeId).ToList();
+                    leader = ResolveLeader(alive);
+                }
+            }
+
+            ApplyMode(leader);
             StartReconciliationLoop();
             IsInitialized = true;
         }
@@ -98,21 +119,15 @@ namespace TaskApp_WinUI3.Services
                 _loopRunning = false;
             }
 
-            if (_fileService != null && !string.IsNullOrEmpty(_myNodeId))
+            if (_dbService != null && !string.IsNullOrEmpty(_myNodeId))
             {
-                await _fileService.MarkShutdownAsync(_myNodeId);
+                await _dbService.MarkShutdownAsync(_myNodeId);
             }
         }
 
         public void RecordClientActivity(string username, string ip)
         {
             _peerTracker.RecordActivity(username, ip);
-
-            if (_fileService != null && IsLanConnected)
-            {
-                NodeInfo node = BuildSelfNode("active");
-                _ = _fileService.WriteSelfNodeAsync(node);
-            }
         }
 
         public void UpdateRegistryActiveClients()
@@ -121,14 +136,29 @@ namespace TaskApp_WinUI3.Services
 
         public async Task ReconcileNowAsync()
         {
-            if (!IsLanConnected || _fileService == null) return;
+            if (!IsLanConnected || _dbService == null) return;
 
             await _reconcileLock.WaitAsync();
             try
             {
-                var alive = await _fileService.GetAliveNodesAsync();
+                NodeInfo myNode = BuildSelfNode("active");
+                await _dbService.HeartbeatAsync(myNode);
+
+                var alive = await _dbService.GetAliveNodesAsync();
                 LastNodeSnapshot = alive;
                 var leader = ResolveLeader(alive);
+
+                // Sticky guard: if currently client and file says we should be host,
+                // verify current host is actually dead before self-promoting
+                if (Mode == "client" && leader?.NodeId == _myNodeId && !string.IsNullOrEmpty(_currentHostIp))
+                {
+                    bool hostReachable = await PingHostAsync($"{_currentHostIp}:{ConfigLoader.ApiPort}");
+                    if (hostReachable)
+                    {
+                        return; // stay client, current host still alive
+                    }
+                }
+
                 ApplyMode(leader);
             }
             finally
@@ -152,10 +182,10 @@ namespace TaskApp_WinUI3.Services
                 {
                     try
                     {
-                        if (_fileService != null)
+                        if (_dbService != null)
                         {
                             NodeInfo node = BuildSelfNode("active");
-                            await _fileService.WriteSelfNodeAsync(node);
+                            await _dbService.HeartbeatAsync(node);
                         }
 
                         _lanCheckCounter++;
@@ -165,8 +195,8 @@ namespace TaskApp_WinUI3.Services
                             if (!lanOk)
                             {
                                 Debug.WriteLine($"[LeaderElection] Mất LAN, chuyển standalone");
-                                if (_fileService != null)
-                                    await _fileService.MarkShutdownAsync(_myNodeId);
+                                if (_dbService != null)
+                                    await _dbService.MarkShutdownAsync(_myNodeId);
                                 StopReconciliationLoop();
                                 ApplyMode(null);
                                 return;
@@ -176,12 +206,23 @@ namespace TaskApp_WinUI3.Services
                         await _reconcileLock.WaitAsync(token);
                         try
                         {
-                            if (_fileService != null)
+                            if (_dbService != null)
                             {
-                                var alive = await _fileService.GetAliveNodesAsync();
+                                var alive = await _dbService.GetAliveNodesAsync();
                                 LastNodeSnapshot = alive;
                                 var leader = ResolveLeader(alive);
-                                ApplyMode(leader);
+
+                                // Sticky guard in loop
+                                bool shouldApply = true;
+                                if (Mode == "client" && leader?.NodeId == _myNodeId && !string.IsNullOrEmpty(_currentHostIp))
+                                {
+                                    bool hostReachable = await PingHostAsync($"{_currentHostIp}:{ConfigLoader.ApiPort}");
+                                    if (hostReachable)
+                                        shouldApply = false;
+                                }
+
+                                if (shouldApply)
+                                    ApplyMode(leader);
                             }
                         }
                         finally
@@ -219,7 +260,6 @@ namespace TaskApp_WinUI3.Services
         {
             _loopCts?.Cancel();
             _loopRunning = false;
-            _fileService?.InvalidateCache();
         }
 
         private void ApplyMode(NodeInfo? leader)
@@ -248,7 +288,14 @@ namespace TaskApp_WinUI3.Services
             }
 
             if (newMode == Mode && newIsHost == IsHost && newHostUrl == HostBaseUrl)
+            {
+                if (newMode == "client" && leader != null)
+                {
+                    _currentHostNodeId = leader.NodeId;
+                    _currentHostIp = leader.Ip;
+                }
                 return;
+            }
 
             string oldMode = Mode;
 
@@ -262,6 +309,18 @@ namespace TaskApp_WinUI3.Services
             Mode = newMode;
             IsHost = newIsHost;
             HostBaseUrl = newHostUrl;
+
+            if (newMode == "client" && leader != null)
+            {
+                _currentHostNodeId = leader.NodeId;
+                _currentHostIp = leader.Ip;
+            }
+            else
+            {
+                _currentHostNodeId = null;
+                _currentHostIp = null;
+            }
+
             ModeChanged?.Invoke(newMode);
         }
 

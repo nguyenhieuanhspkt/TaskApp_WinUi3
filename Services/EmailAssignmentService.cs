@@ -19,6 +19,7 @@ namespace TaskApp_WinUI3.Services
             string currentUserDisplayName);
 
         List<EmailAssignment> GetUnnoticed();
+        EmailAssignment? GetAssignment(string messageId);
         void MarkNoticed(string messageId);
         void MarkTaskCreated(string messageId, string taskFolder);
         void MarkDismissed(string messageId);
@@ -311,6 +312,14 @@ namespace TaskApp_WinUI3.Services
                     match.IsDismissed = true;
                     SaveState();
                 }
+            }
+        }
+
+        public EmailAssignment? GetAssignment(string messageId)
+        {
+            lock (_lock)
+            {
+                return _assignments.FirstOrDefault(a => a.MessageId == messageId);
             }
         }
 

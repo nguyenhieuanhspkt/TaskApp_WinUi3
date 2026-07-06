@@ -75,11 +75,25 @@ namespace TaskApp_WinUI3.ViewModels
         // ─── Pagination ───────────────────────────────────────
         private List<TaskItem> _filteredTasks = new();
         public int PageSize { get; set; } = 8;
-        public int CurrentPage { get; private set; } = 1;
+        private int _currentPage = 1;
+        public int CurrentPage
+        {
+            get => _currentPage;
+            private set
+            {
+                if (SetProperty(ref _currentPage, value))
+                {
+                    OnPropertyChanged(nameof(HasPrevPage));
+                    OnPropertyChanged(nameof(HasNextPage));
+                    OnPropertyChanged(nameof(PageInfo));
+                }
+            }
+        }
         public int TotalPages => Math.Max(1, (int)Math.Ceiling((double)_filteredTasks.Count / PageSize));
         public bool HasPrevPage => CurrentPage > 1;
         public bool HasNextPage => CurrentPage < TotalPages;
         public int TotalFilteredCount => _filteredTasks.Count;
+        public string PageInfo => $"Trang {CurrentPage} / {TotalPages}";
 
 
         public string CurrentFilter { get; set; } = "doing";
@@ -284,6 +298,19 @@ namespace TaskApp_WinUI3.ViewModels
                 string displayName = ConfigLoader.GetDisplayNameForUser(ConfigLoader.CurrentUser) ?? ConfigLoader.CurrentUser;
                 var detected = await _emailService.CheckNewAssignmentsAsync(
                     ConfigLoader.CurrentUser, displayName);
+
+                // Merge persisted state (IsTaskCreated, IsDismissed, IsNoticed) vào detected objects
+                foreach (var d in detected)
+                {
+                    var existing = _emailService.GetAssignment(d.MessageId);
+                    if (existing != null)
+                    {
+                        d.IsNoticed = existing.IsNoticed;
+                        d.IsTaskCreated = existing.IsTaskCreated;
+                        d.IsDismissed = existing.IsDismissed;
+                        d.TaskFolder = existing.TaskFolder;
+                    }
+                }
 
                 if (detected.Count > 0)
                 {

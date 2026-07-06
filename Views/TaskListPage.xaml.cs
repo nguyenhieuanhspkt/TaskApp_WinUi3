@@ -215,10 +215,7 @@ namespace TaskApp_WinUI3.Views
 
         private void UpdatePaginationUI()
         {
-            PageInfoText.Text = $"Trang {ViewModel.CurrentPage} / {ViewModel.TotalPages}";
             TotalInfoText.Text = $"({ViewModel.TotalFilteredCount} hồ sơ)";
-            PrevPageButton.IsEnabled = ViewModel.HasPrevPage;
-            NextPageButton.IsEnabled = ViewModel.HasNextPage;
         }
 
         private void UpdateSystemStatusUI()

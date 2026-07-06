@@ -102,6 +102,79 @@ namespace TaskApp_WinUI3.Views
             }
         }
 
+        private async void OnSaveDbConnectionClick(object sender, RoutedEventArgs e)
+        {
+            string connStr = DbPasswordBox.Password.Trim();
+            if (string.IsNullOrEmpty(connStr))
+            {
+                DbStatusText.Text = "⚠️ Vui lòng nhập connection string trước khi lưu.";
+                DbStatusText.Visibility = Visibility.Visible;
+                return;
+            }
+
+            try
+            {
+                CredentialHelper.SaveConnectionString(connStr);
+                DbStatusText.Text = "✅ Đã lưu connection string vào Credential Manager.";
+                DbStatusText.Visibility = Visibility.Visible;
+            }
+            catch (Exception ex)
+            {
+                DbStatusText.Text = $"❌ Lỗi lưu credential: {ex.Message}";
+                DbStatusText.Visibility = Visibility.Visible;
+            }
+        }
+
+        private async void OnTestDbConnectionClick(object sender, RoutedEventArgs e)
+        {
+            string connStr = DbPasswordBox.Password.Trim();
+            if (string.IsNullOrEmpty(connStr))
+            {
+                DbStatusText.Text = "⚠️ Vui lòng nhập connection string trước khi kiểm tra.";
+                DbStatusText.Visibility = Visibility.Visible;
+                return;
+            }
+
+            TestDbConnectionButton.IsEnabled = false;
+            DbTestRing.Visibility = Visibility.Visible;
+            DbTestRing.IsActive = true;
+            DbStatusText.Visibility = Visibility.Collapsed;
+
+            try
+            {
+                var dbService = new LeaderDbService(connStr);
+                bool ok = await dbService.TestConnectionAsync();
+                DbStatusText.Text = ok
+                    ? "✅ Kết nối Database thành công! Có thể sử dụng cho Leader Election."
+                    : "❌ Kết nối thất bại. Kiểm tra lại connection string và network.";
+            }
+            catch (Exception ex)
+            {
+                DbStatusText.Text = $"❌ Lỗi kết nối: {ex.Message}";
+            }
+
+            DbStatusText.Visibility = Visibility.Visible;
+            DbTestRing.IsActive = false;
+            DbTestRing.Visibility = Visibility.Collapsed;
+            TestDbConnectionButton.IsEnabled = true;
+        }
+
+        private async void OnClearDbConnectionClick(object sender, RoutedEventArgs e)
+        {
+            try
+            {
+                CredentialHelper.DeleteConnectionString();
+                DbPasswordBox.Password = "";
+                DbStatusText.Text = "🗑️ Đã xóa connection string khỏi Credential Manager.";
+                DbStatusText.Visibility = Visibility.Visible;
+            }
+            catch (Exception ex)
+            {
+                DbStatusText.Text = $"❌ Lỗi xóa credential: {ex.Message}";
+                DbStatusText.Visibility = Visibility.Visible;
+            }
+        }
+
         private void SaveEwsSettings()
         {
             ConfigLoader.EwsUrl = EwsUrlTextBox.Text.Trim();
@@ -129,7 +202,20 @@ namespace TaskApp_WinUI3.Views
             try
             {
                 var (admin, user) = SettingsService.LoadSettings();
-                
+
+                // Load DB connection string từ Credential Manager
+                try
+                {
+                    string? cs = CredentialHelper.GetConnectionString();
+                    if (!string.IsNullOrEmpty(cs))
+                    {
+                        DbPasswordBox.Password = cs;
+                        DbStatusText.Text = "✅ Đã tìm thấy connection string trong Credential Manager";
+                        DbStatusText.Visibility = Visibility.Visible;
+                    }
+                }
+                catch { /* chưa lưu credential nào */ }
+
                 string envTenantId = Environment.GetEnvironmentVariable("TENANT_ID") ?? string.Empty;
                 TenantIdTextBox.Text = !string.IsNullOrEmpty(envTenantId) ? envTenantId : admin.TenantId;
 
@@ -728,6 +814,13 @@ namespace TaskApp_WinUI3.Views
                 // 5. Check if OneDrive process is running
                 bool oneDriveRunning = Process.GetProcessesByName("OneDrive").Any();
                 DiagOneDriveStatusTextBox.Text = oneDriveRunning ? "Đang hoạt động (Running)" : "Đang đóng (Not running)";
+
+                // 6a. DB Connection status
+                string? dbConnStr = null;
+                try { dbConnStr = CredentialHelper.GetConnectionString(); } catch { }
+                DiagDbStatusTextBox.Text = !string.IsNullOrEmpty(dbConnStr)
+                    ? "✅ Đã cấu hình (Credential Manager)"
+                    : "❌ Chưa cấu hình (thiếu connection string)";
 
                 // 6. Check local Flask Server (Port 9876 hoặc ApiPort)
                 int checkPort = ConfigLoader.ApiPort > 0 ? ConfigLoader.ApiPort : 9876;

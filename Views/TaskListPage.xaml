@@ -555,15 +555,18 @@
                                     FontSize="13" Padding="12,6" CornerRadius="6"
                                     BorderThickness="1" BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
                                     Background="Transparent"
+                                    IsEnabled="{x:Bind ViewModel.HasPrevPage, Mode=OneWay}"
                                     Command="{x:Bind ViewModel.PrevPageCommand}"/>
                             <Border Background="{ThemeResource LayerFillColorDefaultBrush}" CornerRadius="6" Padding="14,6">
-                                <TextBlock x:Name="PageInfoText" Text="Trang 1 / 1"
+                                <TextBlock x:Name="PageInfoText"
+                                           Text="{x:Bind ViewModel.PageInfo, Mode=OneWay}"
                                            FontSize="13" VerticalAlignment="Center"/>
                             </Border>
                             <Button x:Name="NextPageButton" Content="Sau ›"
                                     FontSize="13" Padding="12,6" CornerRadius="6"
                                     BorderThickness="1" BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
                                     Background="Transparent"
+                                    IsEnabled="{x:Bind ViewModel.HasNextPage, Mode=OneWay}"
                                     Command="{x:Bind ViewModel.NextPageCommand}"/>
                             <TextBlock x:Name="TotalInfoText" Text="(0 hồ sơ)"
                                        FontSize="12" Foreground="{ThemeResource TextFillColorTertiaryBrush}"
