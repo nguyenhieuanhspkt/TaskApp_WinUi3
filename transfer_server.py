@@ -417,12 +417,32 @@ def get_one_drive_root():
     taskapp_dir = os.path.join(ROOT_FOLDER, f"Năm {CURRENT_YEAR}", "TaskApp")
     return taskapp_dir
 
+def safe_int(val, default=0):
+    try:
+        if val is None:
+            return default
+        return int(val)
+    except (ValueError, TypeError):
+        return default
+
 def load_tasks_json():
     path = os.path.join(get_one_drive_root(), "tasks.json")
     if not os.path.exists(path):
         return []
     with open(path, "r", encoding="utf-8") as f:
-        return json.load(f)
+        try:
+            tasks = json.load(f)
+            if isinstance(tasks, list):
+                for t in tasks:
+                    if isinstance(t, dict):
+                        if "id" in t:
+                            t["id"] = safe_int(t["id"])
+                        if "year" in t:
+                            t["year"] = safe_int(t["year"])
+            return tasks
+        except Exception as ex:
+            _log.error(f"Error loading tasks.json: {ex}")
+            return []
 
 def save_tasks_json(tasks):
     path = os.path.join(get_one_drive_root(), "tasks.json")
@@ -435,7 +455,19 @@ def load_legacy_tasks():
     if not os.path.exists(path):
         return []
     with open(path, "r", encoding="utf-8") as f:
-        return json.load(f)
+        try:
+            tasks = json.load(f)
+            if isinstance(tasks, list):
+                for t in tasks:
+                    if isinstance(t, dict):
+                        if "id" in t:
+                            t["id"] = safe_int(t["id"])
+                        if "year" in t:
+                            t["year"] = safe_int(t["year"])
+            return tasks
+        except Exception as ex:
+            _log.error(f"Error loading legacy tasks: {ex}")
+            return []
 
 @app.route('/api/ping')
 def api_ping():
