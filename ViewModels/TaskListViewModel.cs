@@ -276,12 +276,12 @@ namespace TaskApp_WinUI3.ViewModels
 
         private DispatcherQueueTimer? _autoRefreshTimer;
 
-        public void StartAutoRefresh(int intervalMs = 200000)
+        public void StartAutoRefresh(int intervalMs = 15000)
         {
             if (_dispatcherQueue == null) return;
             _autoRefreshTimer = _dispatcherQueue.CreateTimer();
             _autoRefreshTimer.Interval = TimeSpan.FromMilliseconds(intervalMs);
-            _autoRefreshTimer.Tick += async (s, e) => await LoadTasksAsync();
+            _autoRefreshTimer.Tick += async (s, e) => await LoadTasksAsync(true);
             _autoRefreshTimer.Start();
         }
 
@@ -452,13 +452,15 @@ namespace TaskApp_WinUI3.ViewModels
 
         public void InvalidateCache() => _apiService.InvalidateCache();
 
-        public async Task LoadTasksAsync()
+        public async Task LoadTasksAsync(bool silent = false)
         {
-            SetStatus("Đang tải dữ liệu...", true);
+            if (!silent)
+                SetStatus("Đang tải dữ liệu...", true);
             try
             {
                 var data = await _apiService.GetTasksAsync();
-                SetStatus("Đang xử lý dữ liệu...", true);
+                if (!silent)
+                    SetStatus("Đang xử lý dữ liệu...", true);
                 AllTasks = new List<TaskItem>(data ?? new List<TaskItem>());
                 foreach (var task in AllTasks)
                     task.Title = SanitizeTitle(task.Title);
@@ -481,12 +483,12 @@ namespace TaskApp_WinUI3.ViewModels
                 RecalcScopeTasks();
                 ApplyFilter(CurrentFilter);
                 UpdateTaskPaths(SettingsService.GetScannedFolders());
-                SetStatus($"Đã tải {AllTasks.Count} hồ sơ");
+                SetStatus($"Đã tải {AllTasks.Count} hồ sơ", false);
             }
             catch (Exception ex)
             {
                 System.Diagnostics.Debug.WriteLine($"[LỖI API] {ex.Message}");
-                SetStatus("Lỗi tải dữ liệu");
+                SetStatus("Lỗi tải dữ liệu", false);
             }
         }
 
