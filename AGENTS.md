@@ -118,7 +118,6 @@ Host crash → Client detect API fail → retry → fail → reconcile DB
 | `Services/IDatabaseService.cs` | Generic DB interface | ✅ NEW |
 | `Services/DatabaseService.cs` | NpgsqlDataSource singleton + retry + observable | ✅ NEW |
 | `Services/LeaderDbService.cs` | Leader election DB ops (heartbeat, renew, query, shutdown) | ✅ Sửa — inject IDatabaseService, lease 5700s |
-| `Tools/TestDbConnection/` | Standalone DB connection test tool | ✅ NEW |
 
 ## Features implemented
 
@@ -267,7 +266,6 @@ Context menu → ViewModel.DeleteTaskAsync
 - `DatabaseService` singleton (`NpgsqlDataSource`) inject qua DI
 - Thêm `ConnectionStringHelper` tự động normalize URI→KV, strip `channel_binding`, auto-detect pooler endpoint
 - Thêm DB config card trong **User tab** Settings (PasswordBox + Save/Test/Clear)
-- Thêm `TestDbConnection` tool standalone (có thể test riêng không cần UI)
 
 **Tối ưu Neon Free Tier (100 compute hours/tháng):**
 - **Chỉ Host heartbeat** mỗi 90 phút (`RenewLeaseAsync`) — client không bao giờ ghi DB

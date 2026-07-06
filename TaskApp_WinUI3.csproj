@@ -46,9 +46,9 @@
     <PackageReference Include="SharpCompress" Version="0.49.1" />
   </ItemGroup>
   <ItemGroup>
-    <Content Include="config.json">
+    <None Update="Tools\**\*">
       <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
-    </Content>
+    </None>
   </ItemGroup>
   <ItemGroup>
     <Content Include="logo.ico">
