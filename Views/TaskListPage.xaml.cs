@@ -136,6 +136,7 @@ namespace TaskApp_WinUI3.Views
                 else
                     ViewModel.ApiService.SetMode(ApiMode.Standalone);
 
+                ViewModel.UpdateLongPollingState(ViewModel.ApiService.CurrentMode);
                 await ViewModel.LoadTasksAsync();
                 ViewModel.StartAutoRefresh();
 
@@ -185,6 +186,7 @@ namespace TaskApp_WinUI3.Views
         {
             base.OnNavigatedFrom(e);
             ViewModel.StopAutoRefresh();
+            ViewModel.UpdateLongPollingState(ApiMode.Standalone);
             _nodeStatusTimer?.Stop();
         }
 
@@ -336,6 +338,7 @@ namespace TaskApp_WinUI3.Views
                         _lanService?.Stop();
                         ViewModel.ApiService.SetMode(ApiMode.Standalone);
                     }
+                    ViewModel.UpdateLongPollingState(ViewModel.ApiService.CurrentMode);
                     UpdateSystemStatusUI();
                     _ = ViewModel.LoadTasksAsync();
                 }

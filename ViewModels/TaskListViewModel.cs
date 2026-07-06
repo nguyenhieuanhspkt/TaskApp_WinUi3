@@ -9,6 +9,7 @@ using System.Collections.Generic;
 using System.Collections.ObjectModel;
 using System.Linq;
 using System.Threading.Tasks;
+using System.Threading;
 using System.Windows.Input;
 using TaskApp_WinUI3.Models;
 using TaskApp_WinUI3.Services;
@@ -288,6 +289,84 @@ namespace TaskApp_WinUI3.ViewModels
         public void StopAutoRefresh()
         {
             _autoRefreshTimer?.Stop();
+        }
+
+        private CancellationTokenSource? _longPollCts;
+
+        public void UpdateLongPollingState(ApiMode mode)
+        {
+            if (mode == ApiMode.Client)
+            {
+                StartLongPolling();
+            }
+            else
+            {
+                StopLongPolling();
+            }
+        }
+
+        private void StartLongPolling()
+        {
+            _longPollCts?.Cancel();
+            _longPollCts = new CancellationTokenSource();
+            var token = _longPollCts.Token;
+
+            _ = Task.Run(async () =>
+            {
+                double lastMtime = 0;
+                try
+                {
+                    var initial = await _apiService.CheckTaskChangeAsync(0);
+                    lastMtime = initial.Mtime;
+                }
+                catch { }
+
+                while (!token.IsCancellationRequested)
+                {
+                    if (_apiService.CurrentMode != ApiMode.Client)
+                        break;
+
+                    try
+                    {
+                        var result = await _apiService.CheckTaskChangeAsync(lastMtime);
+                        if (token.IsCancellationRequested) break;
+
+                        if (result.Changed)
+                        {
+                            lastMtime = result.Mtime;
+                            if (_dispatcherQueue != null)
+                            {
+                                _dispatcherQueue.TryEnqueue(async () =>
+                                {
+                                    await LoadTasksAsync(true);
+                                });
+                            }
+                        }
+                        else
+                        {
+                            lastMtime = result.Mtime;
+                        }
+                    }
+                    catch (Exception ex)
+                    {
+                        System.Diagnostics.Debug.WriteLine($"[LongPoll] Error: {ex.Message}");
+                        try
+                        {
+                            await Task.Delay(5000, token);
+                        }
+                        catch (OperationCanceledException)
+                        {
+                            break;
+                        }
+                    }
+                }
+            }, token);
+        }
+
+        private void StopLongPolling()
+        {
+            _longPollCts?.Cancel();
+            _longPollCts = null;
         }
 
         public async Task CheckEmailAssignmentsAsync()

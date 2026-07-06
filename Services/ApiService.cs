@@ -1,4 +1,5 @@
 using System;
+using System.Text.Json.Serialization;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
@@ -288,6 +289,26 @@ namespace TaskApp_WinUI3.Services
                 System.Diagnostics.Debug.WriteLine($"[ApiService] Lỗi gọi API xóa task: {ex.Message}");
                 if (_leaderElection != null) await _leaderElection.ReconcileNowAsync();
                 return false;
+            }
+        }
+
+        public async Task<TaskChangeResult> CheckTaskChangeAsync(double mtime)
+        {
+            if (_mode != ApiMode.Client || string.IsNullOrEmpty(_hostBaseUrl))
+            {
+                return new TaskChangeResult { Changed = false, Mtime = mtime };
+            }
+
+            try
+            {
+                string url = $"{_hostBaseUrl}/api/tasks/wait_change?mtime={mtime}";
+                var result = await _httpClient.GetFromJsonAsync<TaskChangeResult>(url);
+                return result ?? new TaskChangeResult { Changed = false, Mtime = mtime };
+            }
+            catch (Exception ex)
+            {
+                System.Diagnostics.Debug.WriteLine($"[ApiService] Lỗi kiểm tra thay đổi task: {ex.Message}");
+                return new TaskChangeResult { Changed = false, Mtime = mtime };
             }
         }
 
@@ -713,5 +734,14 @@ namespace TaskApp_WinUI3.Services
             var dirs = Directory.GetDirectories(folderPath).Select(Path.GetFileName);
             return !files.Any() && !dirs.Any();
         }
+    }
+
+    public class TaskChangeResult
+    {
+        [JsonPropertyName("changed")]
+        public bool Changed { get; set; }
+
+        [JsonPropertyName("mtime")]
+        public double Mtime { get; set; }
     }
 }

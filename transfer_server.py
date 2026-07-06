@@ -535,6 +535,24 @@ def api_delete_task(task_id, year):
     save_tasks_json(new_tasks)
     return jsonify({"status": "success"})
 
+@app.route('/api/tasks/wait_change', methods=['GET'])
+def api_wait_change():
+    import time
+    client_mtime = request.args.get("mtime", 0.0, type=float)
+    path = os.path.join(get_one_drive_root(), "tasks.json")
+    
+    for _ in range(20):
+        if os.path.exists(path):
+            current_mtime = os.path.getmtime(path)
+            if current_mtime > client_mtime:
+                return jsonify({"changed": True, "mtime": current_mtime})
+        elif client_mtime > 0.0:
+            return jsonify({"changed": True, "mtime": 0.0})
+        time.sleep(1)
+        
+    current_mtime = os.path.getmtime(path) if os.path.exists(path) else 0.0
+    return jsonify({"changed": False, "mtime": current_mtime})
+
 # ──────────────────────────────────────────────
 
 @app.route('/api/activities', methods=['POST'])
