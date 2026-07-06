@@ -30,7 +30,9 @@
 	  <PublishProfile Condition="'$(Platform)' == 'AnyCPU'">win-x64.pubxml</PublishProfile>
   </PropertyGroup>
   <ItemGroup>
-    <None Remove="config.json" />
+    <None Update="config.json">
+      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+    </None>
     <None Remove="Views\NewTaskForm.xaml" />
     <None Remove="Views\SettingsPage.xaml" />
     <None Remove="Views\TaskListPage.xaml" />
