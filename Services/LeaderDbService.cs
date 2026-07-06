@@ -13,7 +13,50 @@ namespace TaskApp_WinUI3.Services
 
         public LeaderDbService(string connectionString)
         {
-            _connectionString = connectionString;
+            _connectionString = NormalizeConnectionString(connectionString);
+        }
+
+        private static string NormalizeConnectionString(string raw)
+        {
+            if (!raw.StartsWith("postgresql://", StringComparison.OrdinalIgnoreCase) &&
+                !raw.StartsWith("postgres://", StringComparison.OrdinalIgnoreCase))
+                return raw;
+
+            try
+            {
+                var uri = new Uri(raw);
+                string userInfo = uri.UserInfo;
+                string user = "", pass = "";
+                int colonIdx = userInfo.IndexOf(':');
+                if (colonIdx >= 0)
+                {
+                    user = userInfo[..colonIdx];
+                    pass = userInfo[(colonIdx + 1)..];
+                }
+                else
+                {
+                    user = userInfo;
+                }
+
+                string kv = $"Host={uri.Host};Port={uri.Port};Database={uri.AbsolutePath.TrimStart('/')};Username={user};Password={pass}";
+
+                string query = uri.Query.TrimStart('?');
+                if (!string.IsNullOrEmpty(query))
+                {
+                    foreach (string part in query.Split('&', StringSplitOptions.RemoveEmptyEntries))
+                    {
+                        string[] p = part.Split('=', 2);
+                        if (p.Length == 2 && !p[0].Equals("channel_binding", StringComparison.OrdinalIgnoreCase))
+                            kv += $";{p[0]}={p[1]}";
+                    }
+                }
+
+                return kv;
+            }
+            catch
+            {
+                return raw;
+            }
         }
 
         public async Task<bool> TestConnectionAsync()
