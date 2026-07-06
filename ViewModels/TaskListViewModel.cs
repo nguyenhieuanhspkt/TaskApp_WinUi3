@@ -293,7 +293,7 @@ namespace TaskApp_WinUI3.ViewModels
 
         private CancellationTokenSource? _longPollCts;
         private System.IO.FileSystemWatcher? _fileWatcher;
-        private DateTime _lastFileWatcherReload = DateTime.MinValue;
+        private long _lastFileWatcherReloadTick = 0; // Interlocked-safe debounce
 
         public void Deactivate()
         {
@@ -368,17 +368,24 @@ namespace TaskApp_WinUI3.ViewModels
 
         private void OnTasksFileChanged(object sender, System.IO.FileSystemEventArgs e)
         {
-            if ((DateTime.Now - _lastFileWatcherReload).TotalMilliseconds < 1000)
+            // Thread-safe debounce: dùng Interlocked để tránh race condition khi
+            // OneDrive ghi file nhiều lần liên tiếp (scan, upload, verify hash)
+            long now = DateTime.UtcNow.Ticks;
+            long last = System.Threading.Interlocked.Read(ref _lastFileWatcherReloadTick);
+            if (now - last < TimeSpan.FromSeconds(2).Ticks)
                 return;
 
-            _lastFileWatcherReload = DateTime.Now;
+            // Chỉ 1 thread thắng CAS mới được tiếp tục
+            if (System.Threading.Interlocked.CompareExchange(ref _lastFileWatcherReloadTick, now, last) != last)
+                return;
 
             if (_dispatcherQueue != null)
             {
                 _dispatcherQueue.TryEnqueue(async () =>
                 {
                     System.Diagnostics.Debug.WriteLine($"[FileWatcher] File {e.Name} changed, reloading tasks.");
-                    _apiService.InvalidateCache();
+                    // Không gọi InvalidateCache() ở đây — GetTasksAsync() tự phát hiện
+                    // qua mtime dict và chỉ đọc lại file khi thực sự cần
                     await LoadTasksAsync(true);
                 });
             }
