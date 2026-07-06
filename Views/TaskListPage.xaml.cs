@@ -185,8 +185,7 @@ namespace TaskApp_WinUI3.Views
         protected override void OnNavigatedFrom(NavigationEventArgs e)
         {
             base.OnNavigatedFrom(e);
-            ViewModel.StopAutoRefresh();
-            ViewModel.UpdateLongPollingState(ApiMode.Standalone);
+            ViewModel.Deactivate();
             _nodeStatusTimer?.Stop();
         }
 

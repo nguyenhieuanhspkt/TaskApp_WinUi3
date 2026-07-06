@@ -292,16 +292,95 @@ namespace TaskApp_WinUI3.ViewModels
         }
 
         private CancellationTokenSource? _longPollCts;
+        private System.IO.FileSystemWatcher? _fileWatcher;
+        private DateTime _lastFileWatcherReload = DateTime.MinValue;
+
+        public void Deactivate()
+        {
+            StopAutoRefresh();
+            StopLongPolling();
+            StopFileWatcher();
+        }
 
         public void UpdateLongPollingState(ApiMode mode)
         {
             if (mode == ApiMode.Client)
             {
                 StartLongPolling();
+                StopFileWatcher();
             }
             else
             {
                 StopLongPolling();
+                StartFileWatcher();
+            }
+        }
+
+        private void StartFileWatcher()
+        {
+            try
+            {
+                StopFileWatcher();
+
+                string? oneDriveRoot = _apiService.GetRootPath();
+                if (string.IsNullOrEmpty(oneDriveRoot) || !System.IO.Directory.Exists(oneDriveRoot))
+                {
+                    System.Diagnostics.Debug.WriteLine("[FileWatcher] OneDrive root path does not exist, skipping.");
+                    return;
+                }
+
+                _fileWatcher = new System.IO.FileSystemWatcher(oneDriveRoot, "tasks.json")
+                {
+                    IncludeSubdirectories = true,
+                    NotifyFilter = System.IO.NotifyFilters.LastWrite | System.IO.NotifyFilters.FileName | System.IO.NotifyFilters.Size
+                };
+
+                _fileWatcher.Changed += OnTasksFileChanged;
+                _fileWatcher.Created += OnTasksFileChanged;
+                _fileWatcher.EnableRaisingEvents = true;
+                System.Diagnostics.Debug.WriteLine($"[FileWatcher] Started monitoring root path: {oneDriveRoot}");
+            }
+            catch (Exception ex)
+            {
+                System.Diagnostics.Debug.WriteLine($"[FileWatcher] Start error: {ex.Message}");
+            }
+        }
+
+        private void StopFileWatcher()
+        {
+            try
+            {
+                if (_fileWatcher != null)
+                {
+                    _fileWatcher.EnableRaisingEvents = false;
+                    _fileWatcher.Changed -= OnTasksFileChanged;
+                    _fileWatcher.Created -= OnTasksFileChanged;
+                    _fileWatcher.Dispose();
+                    _fileWatcher = null;
+                    System.Diagnostics.Debug.WriteLine("[FileWatcher] Stopped monitoring.");
+                }
+            }
+            catch (Exception ex)
+            {
+                System.Diagnostics.Debug.WriteLine($"[FileWatcher] Stop error: {ex.Message}");
+            }
+        }
+
+        private void OnTasksFileChanged(object sender, System.IO.FileSystemEventArgs e)
+        {
+            if ((DateTime.Now - _lastFileWatcherReload).TotalMilliseconds < 1000)
+                return;
+
+            _lastFileWatcherReload = DateTime.Now;
+
+            if (_dispatcherQueue != null)
+            {
+                _dispatcherQueue.TryEnqueue(async () =>
+                {
+                    System.Diagnostics.Debug.WriteLine($"[FileWatcher] File {e.Name} changed, reloading tasks.");
+                    _apiService.InvalidateCache();
+                    await LoadTasksAsync(true);
+                });
             }
         }
 

@@ -25,6 +25,7 @@ namespace TaskApp_WinUI3.Services
 
         private List<TaskItem>? _tasksCache;
         private DateTime _cacheTimestamp = DateTime.MinValue;
+        private readonly Dictionary<int, DateTime> _lastCacheFileMtimes = new();
         private static readonly TimeSpan CacheDuration = TimeSpan.FromSeconds(30);
         private readonly Dictionary<int, int> _maxIdCache = new(); // year → maxId
 
@@ -60,6 +61,7 @@ namespace TaskApp_WinUI3.Services
         {
             _tasksCache = null;
             _cacheTimestamp = DateTime.MinValue;
+            _lastCacheFileMtimes.Clear();
         }
 
         public int[] GetAvailableYears()
@@ -86,14 +88,38 @@ namespace TaskApp_WinUI3.Services
                 return await GetTasksViaHttpAsync();
             }
 
-            if (_tasksCache != null && DateTime.Now - _cacheTimestamp < CacheDuration)
+            string? oneDriveRoot = GetOneDriveRootPath();
+            bool anyChanged = false;
+            if (!string.IsNullOrEmpty(oneDriveRoot))
+            {
+                foreach (int y in GetAvailableYears())
+                {
+                    string path = Path.Combine(oneDriveRoot, $"Năm {y}", "TaskApp", "tasks.json");
+                    if (File.Exists(path))
+                    {
+                        try
+                        {
+                            var currentMtime = File.GetLastWriteTimeUtc(path);
+                            if (!_lastCacheFileMtimes.TryGetValue(y, out var lastMtime) || currentMtime != lastMtime)
+                            {
+                                _lastCacheFileMtimes[y] = currentMtime;
+                                anyChanged = true;
+                            }
+                        }
+                        catch (Exception ex)
+                        {
+                            System.Diagnostics.Debug.WriteLine($"[ApiService] Lỗi đọc mtime cache cho năm {y}: {ex.Message}");
+                        }
+                    }
+                }
+            }
+
+            if (_tasksCache != null && !anyChanged)
             {
                 return _tasksCache;
             }
 
             _tasksCache = LoadTasksFromLocalJson();
-
-            _cacheTimestamp = DateTime.Now;
             return _tasksCache;
         }
 
