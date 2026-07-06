@@ -110,6 +110,29 @@ namespace TaskApp_WinUI3.Views
             DbStatusDot.Opacity = configured ? 1.0 : 0.4;
         }
 
+        private bool IsMongoBackend => DbBackendCombo.SelectedItem is ComboBoxItem item && item.Tag?.ToString() == "mongo";
+
+        private void OnDbBackendSelectionChanged(object sender, SelectionChangedEventArgs e)
+        {
+            bool isMongo = IsMongoBackend;
+            DbConnectionLabel.Text = isMongo
+                ? "Connection String (MongoDB Atlas)"
+                : "Connection String (Neon PostgreSQL)";
+            DbPasswordBox.PlaceholderText = isMongo
+                ? "mongodb+srv://user:pass@cluster.xxxxx.mongodb.net/taskapp"
+                : "Host=...;Database=...;Username=...;Password=...;sslmode=require";
+
+            // Lưu lựa chọn backend
+            LeaderDbSelector.Save(isMongo ? LeaderDbSelector.MongoKey : LeaderDbSelector.NeonKey);
+
+            // Load saved connection string for selected backend
+            string? saved = isMongo
+                ? CredentialHelper.GetMongoConnectionString()
+                : CredentialHelper.GetNeonConnectionString();
+            DbPasswordBox.Password = saved ?? "";
+            SetDbStatusDot(!string.IsNullOrEmpty(saved));
+        }
+
         private async void OnSaveDbConnectionClick(object sender, RoutedEventArgs e)
         {
             string connStr = DbPasswordBox.Password.Trim();
@@ -122,22 +145,41 @@ namespace TaskApp_WinUI3.Views
 
             try
             {
-                CredentialHelper.SaveConnectionString(connStr);
-
-                // Cập nhật singleton DatabaseService với connection string mới
-                var dbService = App.Services.GetService(typeof(IDatabaseService)) as IDatabaseService;
-                if (dbService != null)
+                if (IsMongoBackend)
                 {
-                    bool ok = await dbService.ReinitializeAsync();
-                    SetDbStatusDot(ok);
-                    DbStatusText.Text = ok
-                        ? $"✅ Đã lưu và kết nối Database thành công!"
-                        : $"✅ Đã lưu vào Credential Manager nhưng kết nối thất bại: {dbService.LastError}";
+                    CredentialHelper.SaveMongoConnectionString(connStr);
+                    var mongoService = App.Services.GetService(typeof(MongoLeaderService)) as MongoLeaderService;
+                    if (mongoService != null)
+                    {
+                        bool ok = await mongoService.ReinitializeAsync();
+                        SetDbStatusDot(ok);
+                        DbStatusText.Text = ok
+                            ? "✅ Đã lưu và kết nối MongoDB thành công!"
+                            : $"✅ Đã lưu nhưng kết nối thất bại: {mongoService.LastError}";
+                    }
+                    else
+                    {
+                        SetDbStatusDot(true);
+                        DbStatusText.Text = "✅ Đã lưu MongoDB connection string vào Credential Manager.";
+                    }
                 }
                 else
                 {
-                    SetDbStatusDot(true);
-                    DbStatusText.Text = "✅ Đã lưu connection string vào Credential Manager.";
+                    CredentialHelper.SaveNeonConnectionString(connStr);
+                    var dbService = App.Services.GetService(typeof(IDatabaseService)) as IDatabaseService;
+                    if (dbService != null)
+                    {
+                        bool ok = await dbService.ReinitializeAsync();
+                        SetDbStatusDot(ok);
+                        DbStatusText.Text = ok
+                            ? "✅ Đã lưu và kết nối Neon thành công!"
+                            : $"✅ Đã lưu nhưng kết nối thất bại: {dbService.LastError}";
+                    }
+                    else
+                    {
+                        SetDbStatusDot(true);
+                        DbStatusText.Text = "✅ Đã lưu Neon connection string vào Credential Manager.";
+                    }
                 }
                 DbStatusText.Visibility = Visibility.Visible;
             }
@@ -165,22 +207,39 @@ namespace TaskApp_WinUI3.Views
 
             try
             {
-                // Lưu vào Credential Manager
-                Helpers.CredentialHelper.SaveConnectionString(connStr);
-
-                // Dùng DatabaseService singleton (đã Reinitialize từ Credential Manager)
-                var dbService = App.Services.GetService(typeof(IDatabaseService)) as IDatabaseService;
-                if (dbService == null)
+                if (IsMongoBackend)
                 {
-                    DbStatusText.Text = "❌ Lỗi: DatabaseService không khả dụng.";
+                    CredentialHelper.SaveMongoConnectionString(connStr);
+                    var mongoService = App.Services.GetService(typeof(MongoLeaderService)) as MongoLeaderService;
+                    if (mongoService == null)
+                    {
+                        DbStatusText.Text = "❌ Lỗi: MongoLeaderService không khả dụng.";
+                    }
+                    else
+                    {
+                        bool ok = await mongoService.ReinitializeAsync();
+                        SetDbStatusDot(ok);
+                        DbStatusText.Text = ok
+                            ? "✅ Kết nối MongoDB thành công! Bấm 'Lưu vào Credential Manager' để ghi nhớ."
+                            : $"❌ Kết nối thất bại. {mongoService.LastError}";
+                    }
                 }
                 else
                 {
-                    bool ok = await dbService.ReinitializeAsync();
-                    SetDbStatusDot(ok);
-                    DbStatusText.Text = ok
-                        ? "✅ Kết nối Database thành công! Bấm 'Lưu vào Credential Manager' để ghi nhớ."
-                        : $"❌ Kết nối thất bại. {dbService.LastError}";
+                    CredentialHelper.SaveNeonConnectionString(connStr);
+                    var dbService = App.Services.GetService(typeof(IDatabaseService)) as IDatabaseService;
+                    if (dbService == null)
+                    {
+                        DbStatusText.Text = "❌ Lỗi: DatabaseService không khả dụng.";
+                    }
+                    else
+                    {
+                        bool ok = await dbService.ReinitializeAsync();
+                        SetDbStatusDot(ok);
+                        DbStatusText.Text = ok
+                            ? "✅ Kết nối Neon thành công! Bấm 'Lưu vào Credential Manager' để ghi nhớ."
+                            : $"❌ Kết nối thất bại. {dbService.LastError}";
+                    }
                 }
             }
             catch (Exception ex)
@@ -198,7 +257,14 @@ namespace TaskApp_WinUI3.Views
         {
             try
             {
-                CredentialHelper.DeleteConnectionString();
+                if (IsMongoBackend)
+                {
+                    CredentialHelper.DeleteMongoConnectionString();
+                }
+                else
+                {
+                    CredentialHelper.DeleteNeonConnectionString();
+                }
                 SetDbStatusDot(false);
                 DbPasswordBox.Password = "";
                 DbStatusText.Text = "🗑️ Đã xóa connection string khỏi Credential Manager.";
@@ -242,16 +308,24 @@ namespace TaskApp_WinUI3.Views
                 // Load DB connection string từ Credential Manager
                 try
                 {
-                    string? cs = CredentialHelper.GetConnectionString();
-                    if (!string.IsNullOrEmpty(cs))
+                    string? neonCs = CredentialHelper.GetNeonConnectionString();
+                    string? mongoCs = CredentialHelper.GetMongoConnectionString();
+
+                    if (!string.IsNullOrEmpty(neonCs))
                     {
-                        DbPasswordBox.Password = cs;
+                        DbBackendCombo.SelectedIndex = 0; // Neon
+                        DbPasswordBox.Password = neonCs;
                         SetDbStatusDot(true);
-                        DbStatusText.Text = "✅ Đã tìm thấy connection string trong Credential Manager";
-                        DbStatusText.Visibility = Visibility.Visible;
+                    }
+                    else if (!string.IsNullOrEmpty(mongoCs))
+                    {
+                        DbBackendCombo.SelectedIndex = 1; // MongoDB
+                        DbPasswordBox.Password = mongoCs;
+                        SetDbStatusDot(true);
                     }
                     else
                     {
+                        DbBackendCombo.SelectedIndex = 0;
                         SetDbStatusDot(false);
                     }
                 }
@@ -860,10 +934,13 @@ namespace TaskApp_WinUI3.Views
                 DiagOneDriveStatusTextBox.Text = oneDriveRunning ? "Đang hoạt động (Running)" : "Đang đóng (Not running)";
 
                 // 6a. DB Connection status
-                string? dbConnStr = null;
-                try { dbConnStr = CredentialHelper.GetConnectionString(); } catch { }
-                DiagDbStatusTextBox.Text = !string.IsNullOrEmpty(dbConnStr)
-                    ? "✅ Đã cấu hình (Credential Manager)"
+                string? neonCs = null, mongoCs = null;
+                try { neonCs = CredentialHelper.GetNeonConnectionString(); } catch { }
+                try { mongoCs = CredentialHelper.GetMongoConnectionString(); } catch { }
+                bool useMongo = string.Equals(LeaderDbSelector.ActiveBackend, LeaderDbSelector.MongoKey, StringComparison.OrdinalIgnoreCase);
+                string? activeStr = useMongo ? mongoCs : neonCs;
+                DiagDbStatusTextBox.Text = !string.IsNullOrEmpty(activeStr)
+                    ? $"✅ Đã cấu hình ({(useMongo ? "MongoDB" : "Neon")} — Credential Manager)"
                     : "❌ Chưa cấu hình (thiếu connection string)";
 
                 // 6. Check local Flask Server (Port 9876 hoặc ApiPort)

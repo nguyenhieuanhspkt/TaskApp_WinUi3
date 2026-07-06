@@ -31,8 +31,7 @@ namespace TaskApp_WinUI3.Services
         private const int LanCheckIntervalMs = 120000; // 2 minutes
         private string _startedAt = "";
 
-        private readonly IDatabaseService _databaseService;
-        private LeaderDbService? _dbService;
+        private ILeaderElectionDb _db;
         private string? _currentHostNodeId;
         private string? _currentHostIp;
 
@@ -51,19 +50,16 @@ namespace TaskApp_WinUI3.Services
         private readonly string _myMachineName;
         private readonly string _myIp;
 
-        public LeaderElectionService(IDatabaseService databaseService)
+        public LeaderElectionService(ILeaderElectionDb db)
         {
             Current = this;
-            _databaseService = databaseService;
+            _db = db;
             _myUserName = ConfigLoader.CurrentUser;
             _myMachineName = Environment.MachineName;
             _myIp = ConfigLoader.GetMyIp();
             string macHash = ConfigLoader.GetMacHash();
             _myNodeId = $"{_myUserName}_{_myMachineName}_{macHash}";
             CurrentNodeId = _myNodeId;
-
-            if (databaseService.IsInitialized)
-                _dbService = new LeaderDbService(databaseService);
         }
 
         public async Task InitializeAsync()
@@ -78,14 +74,14 @@ namespace TaskApp_WinUI3.Services
                 return;
             }
 
-            if (_dbService == null)
+            if (!_db.IsInitialized)
             {
                 Mode = "standalone";
                 IsInitialized = true;
                 return;
             }
 
-            bool dbOk = await _dbService.TestConnectionAsync();
+            bool dbOk = await _db.TestConnectionAsync();
             if (!dbOk)
             {
                 Mode = "standalone";
@@ -96,9 +92,9 @@ namespace TaskApp_WinUI3.Services
             }
 
             NodeInfo myNode = BuildSelfNode("active");
-            await _dbService.HeartbeatAsync(myNode);
+            await _db.HeartbeatAsync(myNode);
 
-            var alive = await _dbService.GetAliveNodesAsync();
+            var alive = await _db.GetAliveNodesAsync();
             var leader = ResolveLeader(alive);
 
             if (leader != null && leader.NodeId != _myNodeId)
@@ -131,10 +127,35 @@ namespace TaskApp_WinUI3.Services
                 _loopRunning = false;
             }
 
-            if (_dbService != null && !string.IsNullOrEmpty(_myNodeId))
+            if (_db.IsInitialized && !string.IsNullOrEmpty(_myNodeId))
             {
-                await _dbService.MarkShutdownAsync(_myNodeId);
+                await _db.MarkShutdownAsync(_myNodeId);
             }
+        }
+
+        public async Task SwitchBackendAsync(ILeaderElectionDb newDb)
+        {
+            if (_loopRunning)
+            {
+                _loopCts?.Cancel();
+                await Task.Delay(200);
+                _loopRunning = false;
+            }
+
+            if (_db.IsInitialized && !string.IsNullOrEmpty(_myNodeId))
+            {
+                await _db.MarkShutdownAsync(_myNodeId);
+            }
+
+            Mode = "standalone";
+            IsHost = false;
+            HostBaseUrl = null;
+            IsInitialized = false;
+            _startedAt = "";
+            _currentHostNodeId = null;
+            _currentHostIp = null;
+
+            _db = newDb;
         }
 
         public void RecordClientActivity(string username, string ip)
@@ -148,20 +169,12 @@ namespace TaskApp_WinUI3.Services
 
         public async Task ReconcileNowAsync()
         {
-            if (!IsLanConnected) return;
-
-            // Nếu DatabaseService được khởi tạo lại sau khi singleton đã tạo, tạo LeaderDbService mới
-            if (_dbService == null && _databaseService.IsInitialized)
-            {
-                _dbService = new LeaderDbService(_databaseService);
-            }
-
-            if (_dbService == null) return;
+            if (!IsLanConnected || !_db.IsInitialized) return;
 
             await _reconcileLock.WaitAsync();
             try
             {
-                var alive = await _dbService.GetAliveNodesAsync();
+                var alive = await _db.GetAliveNodesAsync();
                 LastNodeSnapshot = alive;
                 var leader = ResolveLeader(alive);
 
@@ -198,11 +211,11 @@ namespace TaskApp_WinUI3.Services
                     try
                     {
                         // 1. Host-only: renew lease every 90 minutes
-                        if (IsHost && _dbService != null)
+                        if (IsHost && _db.IsInitialized)
                         {
                             if ((DateTime.UtcNow - _lastLeaseRenew).TotalMilliseconds >= LeaseRenewIntervalMs)
                             {
-                                await _dbService.RenewLeaseAsync(_myNodeId);
+                                await _db.RenewLeaseAsync(_myNodeId);
                                 _lastLeaseRenew = DateTime.UtcNow;
                             }
                         }
@@ -213,9 +226,9 @@ namespace TaskApp_WinUI3.Services
                             await _reconcileLock.WaitAsync(token);
                             try
                             {
-                                if (_dbService != null)
+                                if (_db.IsInitialized)
                                 {
-                                    var alive = await _dbService.GetAliveNodesAsync();
+                                    var alive = await _db.GetAliveNodesAsync();
                                     LastNodeSnapshot = alive;
                                     var leader = ResolveLeader(alive);
 
@@ -246,8 +259,8 @@ namespace TaskApp_WinUI3.Services
                             if (!lanOk)
                             {
                                 Debug.WriteLine($"[LeaderElection] Mất LAN, chuyển standalone");
-                                if (_dbService != null)
-                                    await _dbService.MarkShutdownAsync(_myNodeId);
+                                if (_db.IsInitialized)
+                                    await _db.MarkShutdownAsync(_myNodeId);
                                 StopReconciliationLoop();
                                 ApplyMode(null);
                                 return;
@@ -396,7 +409,7 @@ namespace TaskApp_WinUI3.Services
                 Ip = _myIp,
                 Status = status,
                 LastSeen = now,
-                LeaseExpire = DateTime.UtcNow.AddSeconds(LeaderDbService.LeaseSeconds).ToString("o"),
+                LeaseExpire = DateTime.UtcNow.AddSeconds(LeaderElectionConstants.LeaseSeconds).ToString("o"),
                 CanHost = true,
                 DevicePriority = 1,
                 StartedAt = _startedAt,

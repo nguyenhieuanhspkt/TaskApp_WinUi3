@@ -42,7 +42,8 @@ namespace TaskApp_WinUI3
             AppDomain.CurrentDomain.UnhandledException += CurrentDomain_UnhandledException;
             TaskScheduler.UnobservedTaskException += TaskScheduler_UnobservedTaskException;
             TaskApp_WinUI3.Helpers.ConfigLoader.Initialize();
-            
+            TaskApp_WinUI3.Helpers.LeaderDbSelector.Load();
+
             // Khởi tạo DI Container
             Services = ConfigureServices();
 
@@ -54,6 +55,18 @@ namespace TaskApp_WinUI3
 
             // Đăng ký dịch vụ (Singleton)
             services.AddSingleton<IDatabaseService, DatabaseService>();
+            services.AddSingleton<NeonLeaderDbService>();
+            services.AddSingleton<MongoLeaderService>();
+            services.AddSingleton<ILeaderElectionDb>(sp =>
+            {
+                bool useMongo = string.Equals(
+                    Helpers.LeaderDbSelector.ActiveBackend,
+                    Helpers.LeaderDbSelector.MongoKey,
+                    StringComparison.OrdinalIgnoreCase);
+                return useMongo
+                    ? sp.GetRequiredService<MongoLeaderService>() as ILeaderElectionDb
+                    : sp.GetRequiredService<NeonLeaderDbService>();
+            });
             services.AddSingleton<ApiService>();
             services.AddSingleton<DialogService>();
             services.AddSingleton<IEmailAssignmentService, EmailAssignmentService>();

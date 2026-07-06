@@ -29,7 +29,7 @@ namespace TaskApp_WinUI3.Services
 
         private void InitializeFromCredentialManager()
         {
-            string? raw = CredentialHelper.GetConnectionString();
+            string? raw = CredentialHelper.GetNeonConnectionString();
             if (string.IsNullOrEmpty(raw))
             {
                 LastError = "Không tìm thấy connection string trong Credential Manager.";

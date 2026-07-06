@@ -291,13 +291,21 @@
                                     </Grid>
                                     <TextBlock Text="Cấu hình Database Leader Election" FontSize="16" FontWeight="SemiBold" Foreground="{ThemeResource TextFillColorPrimaryBrush}"/>
                                 </StackPanel>
-                                <TextBlock Text="Kết nối PostgreSQL (Neon) để đồng bộ trạng thái Host/Client trong LAN. Connection string được lưu trong Windows Credential Manager." FontSize="12" Foreground="{ThemeResource TextFillColorSecondaryBrush}" TextWrapping="Wrap"/>
+                                <TextBlock Text="Cấu hình cơ sở dữ liệu để đồng bộ trạng thái Host/Client trong LAN. Connection string được lưu trong Windows Credential Manager." FontSize="12" Foreground="{ThemeResource TextFillColorSecondaryBrush}" TextWrapping="Wrap"/>
+
+                                <StackPanel Orientation="Horizontal" Spacing="12">
+                                    <TextBlock Text="Backend:" VerticalAlignment="Center" FontSize="12" Foreground="{ThemeResource TextFillColorSecondaryBrush}"/>
+                                    <ComboBox x:Name="DbBackendCombo" SelectedIndex="0" Width="200" SelectionChanged="OnDbBackendSelectionChanged">
+                                        <ComboBoxItem Tag="neon" Content="Neon PostgreSQL"/>
+                                        <ComboBoxItem Tag="mongo" Content="MongoDB Atlas"/>
+                                    </ComboBox>
+                                </StackPanel>
 
                                 <StackPanel Spacing="6">
-                                    <TextBlock Text="Connection String (PostgreSQL)" FontSize="12" Foreground="{ThemeResource TextFillColorSecondaryBrush}"/>
+                                    <TextBlock x:Name="DbConnectionLabel" Text="Connection String (Neon PostgreSQL)" FontSize="12" Foreground="{ThemeResource TextFillColorSecondaryBrush}"/>
                                     <PasswordBox x:Name="DbPasswordBox"
                                                  PlaceholderText="Host=...;Database=...;Username=...;Password=...;sslmode=require"
-                                                 ToolTipService.ToolTip="Chuỗi kết nối Neon PostgreSQL (sslmode=required)"/>
+                                                 ToolTipService.ToolTip="Chuỗi kết nối Neon PostgreSQL hoặc MongoDB Atlas"/>
                                 </StackPanel>
 
                                 <StackPanel Orientation="Horizontal" Spacing="8">
