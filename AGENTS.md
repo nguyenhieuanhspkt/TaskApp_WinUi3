@@ -302,6 +302,28 @@ Context menu → ViewModel.DeleteTaskAsync
 | `Views/SettingsPage.xaml` + `.cs` | Thêm status dot (🟢/🔴) cho DB config card |
 | `TaskApp_WinUI3.csproj` | Xoá `<Compile Remove>` không còn cần (TestDbConnection đã xoá) |
 
+### 2026-07-06 — Tích hợp MongoDB, fix tương thích TLS SChannel (0x80090326), sửa lỗi đóng gói thiếu config.json
+
+**Vấn đề:**
+1. Lỗi map BSON khi tải node từ MongoDB Atlas: `MongoNodeDoc` thiếu `[BsonIgnoreExtraElements]` dẫn đến quăng ngoại lệ `FormatException` do trường `_id` ẩn của MongoDB.
+2. Lỗi bắt tay bảo mật TLS `0x80090326` (SEC_E_ILLEGAL_MESSAGE) trên một số máy trạm/máy laptop chạy Windows do tường lửa kiểm duyệt giải mã SSL của cơ quan (SSL Inspection) hoặc do tương thích TLS 1.3 của Windows SChannel.
+3. Khi đóng gói bản Unpackaged (`deploy_unpackaged.bat`), file `config.json` bị loại khỏi build output dẫn đến lỗi không tìm thấy thư mục làm việc khi đem sang máy trạm khác (nơi không có cấu trúc code gốc).
+4. Quy trình đóng gói trên các máy không cài Python/PyInstaller (như laptop của user) bị báo lỗi biên dịch file `transfer_server.exe`.
+
+**Giải pháp:**
+- Thêm `[BsonIgnoreExtraElements]` vào lớp mô hình `MongoNodeDoc` của `MongoLeaderService`.
+- Cấu hình `MongoClientSettings.SslSettings` ép buộc chạy giao thức **TLS 1.2** và bỏ qua xác thực chứng chỉ (`ServerCertificateValidationCallback = true`) để chống tường lửa giải mã SSL nội bộ của EVN.
+- Đổi từ `<None Remove="config.json" />` sang `<None Update="config.json"><CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory></None>` trong file `.csproj` để tự động copy file cấu hình sang thư mục `Publish`.
+- Bổ sung kiểm tra tệp tin có sẵn trong `deploy_unpackaged.bat`, bỏ qua chạy PyInstaller nếu tìm thấy file biên dịch sẵn `Tools/transfer_server.exe`, đồng thời thực hiện đưa file chạy này lên git quản lý.
+
+**File thay đổi:**
+| File | Thay đổi |
+|------|----------|
+| `Services/MongoLeaderService.cs` | Thêm attribute `[BsonIgnoreExtraElements]`, import namespace, ép cấu hình `SslSettings` (TLS 1.2, bypass cert) |
+| `TaskApp_WinUI3.csproj` | Cấu hình copy `config.json` sang output directory khi build/publish |
+| `deploy_unpackaged.bat` | Kiểm tra sự tồn tại của `Tools/transfer_server.exe` để bỏ qua bước chạy PyInstaller |
+| `Tools/transfer_server.exe` | Đẩy file biên dịch sẵn lên Git (force track) |
+
 ## Build notes
 
 - Must use `-r win-x64` flag: `dotnet build -r win-x64 .\TaskApp_WinUI3.csproj`
