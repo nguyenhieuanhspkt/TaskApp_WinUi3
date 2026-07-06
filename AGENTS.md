@@ -324,6 +324,25 @@ Context menu → ViewModel.DeleteTaskAsync
 | `deploy_unpackaged.bat` | Kiểm tra sự tồn tại của `Tools/transfer_server.exe` để bỏ qua bước chạy PyInstaller |
 | `Tools/transfer_server.exe` | Đẩy file biên dịch sẵn lên Git (force track) |
 
+### 2026-07-06 — Tối ưu hóa tốc độ chuyển đổi Host (Failover Speed) và sửa lỗi Python HTTP 500
+
+**Vấn đề:**
+1. Lỗi Python Flask Server trả về HTTP 500 khi Client gọi `GET /api/tasks` do dữ liệu `id` hoặc `year` trong file `tasks.json` lưu dưới dạng chuỗi (`str`), gây lỗi khi sắp xếp danh sách bằng toán tử âm (unary -).
+2. Thời gian đổi Host khi Desktop tắt máy chủ động bị lâu (do loop reconcile mặc định là 30 giây) và UI không tự động cập nhật danh sách hồ sơ khi trạng thái Host/Client thay đổi.
+
+**Giải pháp:**
+- Thêm hàm `safe_int()` và chuẩn hóa trường `id`, `year` thành kiểu số nguyên (`int`) ngay khi Python nạp file JSON trong `transfer_server.py`. Đóng gói lại file `Tools/transfer_server.exe` mới và đẩy lên Git.
+- Giảm chu kỳ đối chiếu mạng `ReconcileIntervalMs` từ 30 giây xuống còn **10 giây** trong `LeaderElectionService.cs` giúp phát hiện đổi Host nhanh gấp 3 lần.
+- Thêm hàm tự động gọi `LoadTasksAsync()` nạp lại danh sách hồ sơ ngay khi nhận diện thay đổi trạng thái Host/Client trong `TaskListPage.xaml.cs`.
+
+**File thay đổi:**
+| File | Thay đổi |
+|------|----------|
+| `transfer_server.py` | Thêm hàm `safe_int()`, tự động ép kiểu `id`/`year` khi load JSON |
+| `Tools/transfer_server.exe` | Đóng gói lại file chạy Python mới |
+| `Services/LeaderElectionService.cs` | Giảm `ReconcileIntervalMs` xuống 10 giây |
+| `Views/TaskListPage.xaml.cs` | Thêm `LoadTasksAsync()` trong sự kiện `OnLeaderModeChanged` |
+
 ## Build notes
 
 - Must use `-r win-x64` flag: `dotnet build -r win-x64 .\TaskApp_WinUI3.csproj`
