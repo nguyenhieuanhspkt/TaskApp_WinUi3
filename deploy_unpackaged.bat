@@ -12,11 +12,16 @@ taskkill /f /im transfer_server.exe >nul 2>&1
 taskkill /f /im TaskApp_WinUI3.exe >nul 2>&1
 echo.
 
-echo [B1] Dong goi transfer_server.exe (PyInstaller)...
-pyinstaller --onefile --distpath Tools --name transfer_server --noconsole --exclude-module matplotlib --exclude-module numpy --exclude-module notebook --exclude-module pandas --exclude-module scipy "transfer_server.py"
-if %errorlevel% neq 0 (
-    echo [LOI] Dong goi transfer_server.exe that bai!
-    goto end
+echo [B1] Kiem tra file transfer_server.exe...
+if exist "%~dp0Tools\transfer_server.exe" (
+    echo [INFO] Tim thay Tools\transfer_server.exe, bo qua buoc dong goi PyInstaller de tiet kiem thoi gian.
+) else (
+    echo [INFO] Khong tim thay Tools\transfer_server.exe. Tien hanh dong goi bang PyInstaller...
+    pyinstaller --onefile --distpath Tools --name transfer_server --noconsole --exclude-module matplotlib --exclude-module numpy --exclude-module notebook --exclude-module pandas --exclude-module scipy "transfer_server.py"
+    if %errorlevel% neq 0 (
+        echo [LOI] Dong goi transfer_server.exe that bai!
+        goto end
+    )
 )
 echo.
 
