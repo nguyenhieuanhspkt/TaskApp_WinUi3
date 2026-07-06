@@ -113,10 +113,31 @@ namespace TaskApp_WinUI3.Helpers
                 filePath = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "config.json");
             }
 
-            // 3. Nếu vẫn không thấy, log lỗi
+            // 3. Nếu vẫn không thấy, leo lên thư mục cha để tìm (VS build ra bin\x64\..., CLI ra bin\...)
+            if (!File.Exists(filePath))
+            {
+                var dir = new DirectoryInfo(AppDomain.CurrentDomain.BaseDirectory);
+                for (int i = 0; i < 5 && dir != null; i++)
+                {
+                    dir = dir.Parent;
+                    if (dir != null)
+                    {
+                        string candidate = Path.Combine(dir.FullName, "config.json");
+                        if (File.Exists(candidate))
+                        {
+                            filePath = candidate;
+                            break;
+                        }
+                    }
+                }
+            }
+
+            // 4. Nếu vẫn không thấy, log lỗi
             if (!File.Exists(filePath))
             {
                 Debug.WriteLine($"[ERROR] Không tìm thấy file config.json tại cả 2 vị trí:");
+                Debug.WriteLine($"  - {Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "config.json")}");
+                Debug.WriteLine($"  - (tìm cha 5 cấp cũng không thấy)");
                 return;
             }
 

@@ -102,6 +102,14 @@ namespace TaskApp_WinUI3.Views
             }
         }
 
+        private void SetDbStatusDot(bool configured)
+        {
+            DbStatusDot.Fill = configured
+                ? new Microsoft.UI.Xaml.Media.SolidColorBrush(Microsoft.UI.Colors.LimeGreen)
+                : new Microsoft.UI.Xaml.Media.SolidColorBrush(Microsoft.UI.Colors.Gray);
+            DbStatusDot.Opacity = configured ? 1.0 : 0.4;
+        }
+
         private async void OnSaveDbConnectionClick(object sender, RoutedEventArgs e)
         {
             string connStr = DbPasswordBox.Password.Trim();
@@ -115,6 +123,7 @@ namespace TaskApp_WinUI3.Views
             try
             {
                 CredentialHelper.SaveConnectionString(connStr);
+                SetDbStatusDot(true);
                 DbStatusText.Text = "✅ Đã lưu connection string vào Credential Manager.";
                 DbStatusText.Visibility = Visibility.Visible;
             }
@@ -150,6 +159,7 @@ namespace TaskApp_WinUI3.Views
 
                 // Nếu test xong mà user chưa bấm "Lưu" thì xóa tạm
                 // (user sẽ lưu vĩnh viễn qua nút "Lưu vào Credential Manager")
+                SetDbStatusDot(ok);
                 DbStatusText.Text = ok
                     ? "✅ Kết nối Database thành công! Bấm 'Lưu vào Credential Manager' để ghi nhớ."
                     : "❌ Kết nối thất bại. Kiểm tra lại connection string và network.";
@@ -170,6 +180,7 @@ namespace TaskApp_WinUI3.Views
             try
             {
                 CredentialHelper.DeleteConnectionString();
+                SetDbStatusDot(false);
                 DbPasswordBox.Password = "";
                 DbStatusText.Text = "🗑️ Đã xóa connection string khỏi Credential Manager.";
                 DbStatusText.Visibility = Visibility.Visible;
@@ -216,11 +227,19 @@ namespace TaskApp_WinUI3.Views
                     if (!string.IsNullOrEmpty(cs))
                     {
                         DbPasswordBox.Password = cs;
+                        SetDbStatusDot(true);
                         DbStatusText.Text = "✅ Đã tìm thấy connection string trong Credential Manager";
                         DbStatusText.Visibility = Visibility.Visible;
                     }
+                    else
+                    {
+                        SetDbStatusDot(false);
+                    }
                 }
-                catch { /* chưa lưu credential nào */ }
+                catch
+                {
+                    SetDbStatusDot(false);
+                }
 
                 string envTenantId = Environment.GetEnvironmentVariable("TENANT_ID") ?? string.Empty;
                 TenantIdTextBox.Text = !string.IsNullOrEmpty(envTenantId) ? envTenantId : admin.TenantId;

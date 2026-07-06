@@ -287,6 +287,21 @@ Context menu → ViewModel.DeleteTaskAsync
 | `Views/SettingsPage.xaml` + `.cs` | Sửa — DB config card trong User tab |
 | `TaskApp_WinUI3.csproj` | Sửa — thêm Npgsql, GenerateAssemblyInfo=false |
 
+### 2026-07-06 — Fix config.json không tìm thấy khi F5 từ VS + xoá TestDbConnection
+
+**Vấn đề:** VS Debug x64 build ra `bin\x64\...` khác CLI build `bin\...` → `config.json` không copy đến output → `ConfigLoader.Initialize()` không tìm thấy → `_cachedPaths` rỗng → lỗi "Không tìm thấy thư mục làm việc hợp lệ".
+
+**Giải pháp:**
+- `ConfigLoader.Initialize()`: thêm walk-up 5 cấp parent directory từ `BaseDirectory` → tìm được `config.json` ở project root dù build từ VS hay CLI
+- `Tools\TestDbConnection\` bị xoá vì SDK project auto-glob gây xung đột entry point (TestDbConnection top-level statements thành entry point thay vì WinUI)
+
+**File thay đổi:**
+| File | Thay đổi |
+|------|----------|
+| `ConfigLoader.cs` | Thêm walk-up tìm config.json khi không thấy ở BaseDirectory |
+| `Views/SettingsPage.xaml` + `.cs` | Thêm status dot (🟢/🔴) cho DB config card |
+| `TaskApp_WinUI3.csproj` | Xoá `<Compile Remove>` không còn cần (TestDbConnection đã xoá) |
+
 ## Build notes
 
 - Must use `-r win-x64` flag: `dotnet build -r win-x64 .\TaskApp_WinUI3.csproj`
