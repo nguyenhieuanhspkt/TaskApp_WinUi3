@@ -85,6 +85,32 @@ namespace TaskApp_WinUI3.ViewModels
         public string CurrentFilter { get; set; } = "doing";
         public string SearchQuery { get; set; } = string.Empty;
 
+        private string _statusText = "";
+        public string StatusText
+        {
+            get => _statusText;
+            set => SetProperty(ref _statusText, value);
+        }
+
+        private bool _isBusy;
+        public bool IsBusy
+        {
+            get => _isBusy;
+            set
+            {
+                if (SetProperty(ref _isBusy, value))
+                    OnPropertyChanged(nameof(BusyVisibility));
+            }
+        }
+
+        public Visibility BusyVisibility => IsBusy ? Visibility.Visible : Visibility.Collapsed;
+
+        public void SetStatus(string text, bool busy = false)
+        {
+            StatusText = text;
+            IsBusy = busy;
+        }
+
         private bool _showAllTasks = false;
         public bool ShowAllTasks
         {
@@ -252,6 +278,7 @@ namespace TaskApp_WinUI3.ViewModels
 
         public async Task CheckEmailAssignmentsAsync()
         {
+            SetStatus("Đang kiểm tra email...", true);
             try
             {
                 string displayName = ConfigLoader.GetDisplayNameForUser(ConfigLoader.CurrentUser) ?? ConfigLoader.CurrentUser;
@@ -274,10 +301,13 @@ namespace TaskApp_WinUI3.ViewModels
                 {
                     _dispatcherQueue?.TryEnqueue(() => RefreshEmailBadge());
                 }
+
+                SetStatus("Đã kiểm tra email");
             }
             catch (Exception ex)
             {
                 System.Diagnostics.Debug.WriteLine($"[LỖI Email] {ex.Message}");
+                SetStatus("Lỗi kiểm tra email");
             }
         }
 
@@ -338,23 +368,37 @@ namespace TaskApp_WinUI3.ViewModels
         {
             if (_taskService == null) return (false, "Service chưa được khởi tạo.");
 
+            SetStatus("Đang tạo hồ sơ...", true);
             var (success, _, error) = await _taskService.CreateTaskAsync(
                 title, category, groupId, startDate, dueDate, deadline, targetUser);
 
             if (success)
             {
+                SetStatus("Đang tải lại dữ liệu...", true);
                 await LoadTasksAsync();
+                SetStatus("Đã tạo hồ sơ");
+            }
+            else
+            {
+                SetStatus("Lỗi tạo hồ sơ");
             }
             return (success, error);
         }
 
         public async Task<bool> UpdateTaskAsync(TaskItem task)
         {
+            SetStatus("Đang lưu...", true);
             _apiService.InvalidateCache();
             bool success = await _apiService.UpdateTaskAsync(task);
             if (success)
             {
+                SetStatus("Đang tải lại dữ liệu...", true);
                 await LoadTasksAsync();
+                SetStatus("Đã lưu");
+            }
+            else
+            {
+                SetStatus("Lỗi lưu");
             }
             return success;
         }
@@ -363,11 +407,18 @@ namespace TaskApp_WinUI3.ViewModels
         {
             if (_taskService == null) return (false, "Dịch vụ TaskService chưa được khởi tạo.");
 
+            SetStatus("Đang xóa...", true);
             var (success, msg) = await _taskService.DeleteTaskAsync(task, deleteFolderPermanently);
             if (success)
             {
                 _apiService.InvalidateCache();
+                SetStatus("Đang tải lại dữ liệu...", true);
                 await LoadTasksAsync();
+                SetStatus("Đã xóa");
+            }
+            else
+            {
+                SetStatus("Lỗi xóa");
             }
             return (success, msg);
         }
@@ -376,9 +427,11 @@ namespace TaskApp_WinUI3.ViewModels
 
         public async Task LoadTasksAsync()
         {
+            SetStatus("Đang tải dữ liệu...", true);
             try
             {
                 var data = await _apiService.GetTasksAsync();
+                SetStatus("Đang xử lý dữ liệu...", true);
                 AllTasks = new List<TaskItem>(data ?? new List<TaskItem>());
                 foreach (var task in AllTasks)
                     task.Title = SanitizeTitle(task.Title);
@@ -392,15 +445,21 @@ namespace TaskApp_WinUI3.ViewModels
                     {
                         YearList.Add(y.ToString());
                     }
+
+                    string currentYear = DateTime.Now.Year.ToString();
+                    if (years.Contains(DateTime.Now.Year))
+                        _selectedYear = currentYear;
                 }
 
                 RecalcScopeTasks();
                 ApplyFilter(CurrentFilter);
                 UpdateTaskPaths(SettingsService.GetScannedFolders());
+                SetStatus($"Đã tải {AllTasks.Count} hồ sơ");
             }
             catch (Exception ex)
             {
                 System.Diagnostics.Debug.WriteLine($"[LỖI API] {ex.Message}");
+                SetStatus("Lỗi tải dữ liệu");
             }
         }
 
@@ -531,11 +590,10 @@ namespace TaskApp_WinUI3.ViewModels
                 {
                     if (task.IsPrivate && !string.IsNullOrEmpty(task.TargetUser) && !string.IsNullOrEmpty(privateRoot))
                     {
-                        string? privateName = ConfigLoader.GetPrivateNameForUser(task.TargetUser);
-                        if (!string.IsNullOrEmpty(privateName))
+                        string? path = ConfigLoader.BuildPrivateTaskPath(privateRoot, task.Year, task.Folder, task.TargetUser);
+                        if (path != null)
                         {
-                            task.CalculatedLocalPath = System.IO.Path.Combine(
-                                privateRoot, "Năm " + task.Year.ToString(), privateName, task.Folder);
+                            task.CalculatedLocalPath = path;
                             continue;
                         }
                     }

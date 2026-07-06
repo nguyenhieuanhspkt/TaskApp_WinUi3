@@ -734,6 +734,12 @@ namespace TaskApp_WinUI3.Services
 
         private static string BuildPath(string taskFolder, int year, bool isPrivate, string? targetUser)
         {
+            if (isPrivate && !string.IsNullOrEmpty(targetUser) && ConfigLoader.IsPrivateRootOwner())
+            {
+                string? privateName = ConfigLoader.GetPrivateNameForUser(targetUser);
+                if (!string.IsNullOrEmpty(privateName))
+                    return $"{privateName}/Năm {year}/{taskFolder}";
+            }
             return $"Năm {year}/{taskFolder}";
         }
 

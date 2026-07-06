@@ -28,6 +28,8 @@ namespace TaskApp_WinUI3.Services
         public string PrivateRootPath { get; set; } = string.Empty;
         public int DefaultDeadlineDuToan { get; set; } = 2;
         public int DefaultDeadlineKhac { get; set; } = 3;
+        public bool EmailTaskIsPrivate { get; set; } = false;
+        public bool DefaultTaskIsPrivate { get; set; } = true;
     }
 
     public static class SettingsService
@@ -51,6 +53,8 @@ namespace TaskApp_WinUI3.Services
         private const string KeyPrivateRootPath = "PrivateRootPath";
         private const string KeyDefaultDeadlineDuToan = "DefaultDeadlineDuToan";
         private const string KeyDefaultDeadlineKhac = "DefaultDeadlineKhac";
+        private const string KeyEmailTaskIsPrivate = "EmailTaskIsPrivate";
+        private const string KeyDefaultTaskIsPrivate = "DefaultTaskIsPrivate";
         private const string KeyTokenCache = "TokenCache";
         private const string KeyTokenExpiry = "TokenExpiry";
         private const string KeyAdminTokenCache = "AdminTokenCache";
@@ -171,6 +175,8 @@ namespace TaskApp_WinUI3.Services
             SetSettingString(KeyPrivateRootPath, user.PrivateRootPath, saveImmediately: false);
             SetSettingString(KeyDefaultDeadlineDuToan, user.DefaultDeadlineDuToan.ToString(), saveImmediately: false);
             SetSettingString(KeyDefaultDeadlineKhac, user.DefaultDeadlineKhac.ToString(), saveImmediately: false);
+            SetSettingString(KeyEmailTaskIsPrivate, user.EmailTaskIsPrivate.ToString(), saveImmediately: false);
+            SetSettingString(KeyDefaultTaskIsPrivate, user.DefaultTaskIsPrivate.ToString(), saveImmediately: false);
             SaveUnpackagedSettings();
         }
 
@@ -201,7 +207,9 @@ namespace TaskApp_WinUI3.Services
                 LocalRootPath = GetSettingString(KeyLocalRootPath),
                 PrivateRootPath = GetSettingString(KeyPrivateRootPath),
                 DefaultDeadlineDuToan = TryParseInt(GetSettingString(KeyDefaultDeadlineDuToan), 2),
-                DefaultDeadlineKhac = TryParseInt(GetSettingString(KeyDefaultDeadlineKhac), 3)
+                DefaultDeadlineKhac = TryParseInt(GetSettingString(KeyDefaultDeadlineKhac), 3),
+                EmailTaskIsPrivate = bool.TryParse(GetSettingString(KeyEmailTaskIsPrivate), out var e) && e,
+                DefaultTaskIsPrivate = bool.TryParse(GetSettingString(KeyDefaultTaskIsPrivate), out var d) && d
             };
 
             return (admin, user);

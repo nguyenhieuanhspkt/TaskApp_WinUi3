@@ -151,6 +151,8 @@ namespace TaskApp_WinUI3.Views
                 UserPrivateFolderUrlTextBox.Text = ConfigLoader.PrivateFolderUrl;
                 DuToanDeadlineBox.Value = user.DefaultDeadlineDuToan;
                 KhacDeadlineBox.Value = user.DefaultDeadlineKhac;
+                EmailPrivateCheckBox.IsChecked = user.EmailTaskIsPrivate;
+                DefaultPrivateCheckBox.IsChecked = user.DefaultTaskIsPrivate;
                 UpdateAdminUI();
             }
             catch (Exception ex)
@@ -510,7 +512,9 @@ namespace TaskApp_WinUI3.Views
                     LocalRootPath = localRootPath,
                     PrivateRootPath = inputPrivatePath,
                     DefaultDeadlineDuToan = (int)(DuToanDeadlineBox.Value),
-                    DefaultDeadlineKhac = (int)(KhacDeadlineBox.Value)
+                    DefaultDeadlineKhac = (int)(KhacDeadlineBox.Value),
+                    EmailTaskIsPrivate = EmailPrivateCheckBox.IsChecked == true,
+                    DefaultTaskIsPrivate = DefaultPrivateCheckBox.IsChecked == true
                 };
 
                 SettingsService.SaveSettings(admin, user);

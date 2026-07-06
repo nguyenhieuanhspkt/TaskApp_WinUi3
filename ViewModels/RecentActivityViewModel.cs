@@ -26,6 +26,11 @@ namespace TaskApp_WinUI3.ViewModels
         /// </summary>
         public Func<string, string, Task>? ShowErrorAsync { get; set; }
 
+        /// <summary>
+        /// Callback báo trạng thái lên status bar của page chính.
+        /// </summary>
+        public Action<string, bool>? ReportStatus { get; set; }
+
         public ObservableCollection<UserActivityGroup> GroupedActivities { get; } = new();
 
         private bool _isLoading = false;
@@ -111,6 +116,7 @@ namespace TaskApp_WinUI3.ViewModels
         {
             Debug.WriteLine("[RecentActivityViewModel] LoadActivitiesAsync bắt đầu...");
             IsLoading = true;
+            ReportStatus?.Invoke("Đang tải hoạt động...", true);
             try
             {
             if (_apiService == null)
@@ -197,15 +203,18 @@ namespace TaskApp_WinUI3.ViewModels
             finally
             {
                 IsLoading = false;
+                ReportStatus?.Invoke("Đã tải hoạt động", false);
             }
         }
 
         public async Task OpenActivityFolderAsync(ActivityModel activity)
         {
+            ReportStatus?.Invoke("Đang mở thư mục...", true);
             Debug.WriteLine($"[RV] OpenActivityFolderAsync START: FolderName={activity?.FolderName}, RelativePath={activity?.RelativePath}, FolderName={activity?.FolderName}");
             if (activity == null)
             {
                 Debug.WriteLine("[RV] OpenActivityFolderAsync: activity is NULL, return");
+                ReportStatus?.Invoke("", false);
                 return;
             }
 
@@ -337,6 +346,10 @@ namespace TaskApp_WinUI3.ViewModels
                 Debug.WriteLine($"[EXCEPTION] OpenActivityFolderAsync: {ex.Message}");
                 if (ShowErrorAsync != null)
                     await ShowErrorAsync("Lỗi mở thư mục", ex.Message);
+            }
+            finally
+            {
+                ReportStatus?.Invoke("", false);
             }
         }
     }

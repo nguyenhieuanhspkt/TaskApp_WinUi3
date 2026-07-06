@@ -23,8 +23,7 @@ namespace TaskApp_WinUI3.Views
         private readonly Services.DialogService _dialogService;
         private Services.TaskListCoordinator? _coordinator;
         private LanTransferService? _lanService;
-        private bool _isInitialized;
-        private bool _quickIsPrivate = true;
+        private bool _quickIsPrivate = SettingsService.LoadSettings().Item2.DefaultTaskIsPrivate;
         private bool _isUpdatingToggle = false;
         private DispatcherTimer? _searchTimer;
         private DispatcherTimer? _nodeStatusTimer;
@@ -50,6 +49,20 @@ namespace TaskApp_WinUI3.Views
                 _searchTimer.Stop();
                 ViewModel.SearchTasks(QuickTitleInput.Text);
             };
+
+            // Ctrl+F: focus search box
+            var ctrlF = new KeyboardAccelerator
+            {
+                Key = Windows.System.VirtualKey.F,
+                Modifiers = Windows.System.VirtualKeyModifiers.Control,
+            };
+            ctrlF.Invoked += (s, args) =>
+            {
+                QuickTitleInput.Focus(FocusState.Keyboard);
+                QuickTitleInput.SelectAll();
+                args.Handled = true;
+            };
+            KeyboardAccelerators.Add(ctrlF);
         }
 
         protected override async void OnNavigatedTo(NavigationEventArgs e)
@@ -89,56 +102,49 @@ namespace TaskApp_WinUI3.Views
 
             try
             {
-                if (!_isInitialized)
+                if (_leaderService == null || !_leaderService.IsInitialized)
                 {
                     _leaderService = App.Services.GetRequiredService<LeaderElectionService>();
 
-                    ViewModel.Initialize(
-                        ConfigLoader.CurrentUser,
-                        DateTime.Now.Year,
-                        this.DispatcherQueue,
-                        this.Frame
-                    );
-
-                    // Chạy song song: load task từ JSON local + Leader Election
                     ViewModel.ApiService.SetMode(ApiMode.Standalone);
-                    var electionTask = _leaderService.InitializeAsync();
-                    var loadTask = ViewModel.LoadTasksAsync();
-
-                    await electionTask;
-                    ViewModel.SetLeaderElectionService(_leaderService);
-
-                    // Set mode dựa trên election
-                    if (_leaderService.Mode == "host")
-                        ViewModel.ApiService.SetMode(ApiMode.Host);
-                    else if (_leaderService.Mode == "client" && _leaderService.HostBaseUrl != null)
-                        ViewModel.ApiService.SetMode(ApiMode.Client, _leaderService.HostBaseUrl);
-                    else
-                        ViewModel.ApiService.SetMode(ApiMode.Standalone);
-
-                    if (ViewModel.ApiService.CurrentMode == ApiMode.Client)
-                        await ViewModel.LoadTasksAsync();
-                    else
-                        await loadTask;
-
-                    ViewModel.StartAutoRefresh();
-
-                    _lanService.ServerReady += () => DispatcherHelper.RunOnUIThread(() => UpdateSystemStatusUI());
-
-                    string? rootPath = ConfigLoader.GetPathForCurrentUser();
-                    if (!string.IsNullOrEmpty(rootPath) && _leaderService.IsLanConnected)
-                        _ = _lanService.StartAsync(rootPath);
+                    ViewModel.SetStatus("Đang kiểm tra mạng LAN...", true);
+                    await _leaderService.InitializeAsync();
 
                     _leaderService.ModeChanged += OnLeaderModeChanged;
 
-                    UpdateSystemStatusUI();
+                    string? rootPath = ConfigLoader.GetPathForCurrentUser();
+                    if (!string.IsNullOrEmpty(rootPath) && _leaderService.IsLanConnected)
+                    {
+                        ViewModel.SetStatus("Đang khởi động máy chủ LAN...", true);
+                        _ = _lanService.StartAsync(rootPath);
+                    }
 
-                    _nodeStatusTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(5) };
-                    _nodeStatusTimer.Tick += (_, _) => UpdateNodeStatusUI();
-                    _nodeStatusTimer.Start();
-
-                    _isInitialized = true;
+                    _lanService.ServerReady += () => DispatcherHelper.RunOnUIThread(() =>
+                    {
+                        UpdateSystemStatusUI();
+                        ViewModel.SetStatus("Máy chủ LAN sẵn sàng");
+                    });
                 }
+
+                ViewModel.Initialize(ConfigLoader.CurrentUser, DateTime.Now.Year, this.DispatcherQueue, this.Frame);
+                ViewModel.SetLeaderElectionService(_leaderService);
+
+                if (_leaderService.Mode == "host")
+                    ViewModel.ApiService.SetMode(ApiMode.Host);
+                else if (_leaderService.Mode == "client" && _leaderService.HostBaseUrl != null)
+                    ViewModel.ApiService.SetMode(ApiMode.Client, _leaderService.HostBaseUrl);
+                else
+                    ViewModel.ApiService.SetMode(ApiMode.Standalone);
+
+                await ViewModel.LoadTasksAsync();
+                ViewModel.StartAutoRefresh();
+
+                UpdateSystemStatusUI();
+
+                _nodeStatusTimer?.Stop();
+                _nodeStatusTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(5) };
+                _nodeStatusTimer.Tick += (_, _) => UpdateNodeStatusUI();
+                _nodeStatusTimer.Start();
 
                 await InitializeDataAsync();
                 UpdateRequestsBadge();
@@ -175,15 +181,11 @@ namespace TaskApp_WinUI3.Views
             }
         }
 
-        protected override async void OnNavigatedFrom(NavigationEventArgs e)
+        protected override void OnNavigatedFrom(NavigationEventArgs e)
         {
             base.OnNavigatedFrom(e);
             ViewModel.StopAutoRefresh();
             _nodeStatusTimer?.Stop();
-            if (_leaderService != null)
-                await _leaderService.PrepareShutdownAsync();
-            _lanService?.Stop();
-            _isInitialized = false;
         }
 
         private void RefreshKpiAndFooter()
@@ -398,7 +400,7 @@ namespace TaskApp_WinUI3.Views
             form.DeadlineInput.Date = DateTimeOffset.Now.AddDays(SettingsService.GetDefaultDeadlineDays(defaultCat));
 
             form.PrivateCheck.IsEnabled = hasPrivatePath;
-            form.PrivateCheck.IsChecked = hasPrivatePath;
+            form.PrivateCheck.IsChecked = hasPrivatePath && userSettings.DefaultTaskIsPrivate;
 
             form.CategoryInput.SelectionChanged += (_, _) =>
             {
@@ -444,7 +446,19 @@ namespace TaskApp_WinUI3.Views
                 DateTime deadline = form.DeadlineInput.Date?.DateTime ?? receiveDate.AddDays(SettingsService.GetDefaultDeadlineDays(cat));
 
                 bool isPrivate = form.PrivateCheck.IsChecked == true && form.PrivateCheck.IsEnabled;
-                string? targetUser = isPrivate ? currentUser : null;
+                string? targetUser = null;
+                if (isPrivate)
+                {
+                    if (ConfigLoader.IsPrivateRootOwner() && form.TargetUserInput.Visibility == Visibility.Visible)
+                    {
+                        var selectedItem = form.TargetUserInput.SelectedItem as ComboBoxItem;
+                        targetUser = selectedItem?.Tag?.ToString() ?? currentUser;
+                    }
+                    else
+                    {
+                        targetUser = currentUser;
+                    }
+                }
 
                 dialog.IsPrimaryButtonEnabled = false;
 
@@ -491,6 +505,14 @@ namespace TaskApp_WinUI3.Views
         private async void OnQuickCreateClick(object sender, RoutedEventArgs e)
         {
             string currentUser = ConfigLoader.CurrentUser;
+
+            // Hoàng: private quick create → redirect to full dialog to pick target user
+            if (_quickIsPrivate && ConfigLoader.IsPrivateRootOwner())
+            {
+                OnCreateNewTaskClick(sender, e);
+                return;
+            }
+
             string title = QuickTitleInput.Text?.Trim() ?? string.Empty;
             if (string.IsNullOrEmpty(title))
             {
@@ -952,11 +974,14 @@ namespace TaskApp_WinUI3.Views
 
                 try
                 {
+                    var (_, userSettings) = SettingsService.LoadSettings();
+                    string? emailTargetUser = userSettings.EmailTaskIsPrivate ? ConfigLoader.CurrentUser : null;
                     var (success, error) = await ViewModel.CreateTaskAsync(
                         form.TitleInput.Text.Trim(), category, groupId,
                         receiveDate.ToString("dd/MM/yyyy"),
                         dueDate.ToString("dd/MM/yyyy"),
-                        deadline.ToString("dd/MM/yyyy"));
+                        deadline.ToString("dd/MM/yyyy"),
+                        emailTargetUser);
 
                     if (success)
                     {

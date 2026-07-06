@@ -9,7 +9,14 @@
 
     <StackPanel Spacing="12" MinWidth="400">
         <CheckBox x:Name="PrivateCheck" x:FieldModifier="public" Content="☼ Hồ sơ mật (lưu trên OneDrive của Hoàng)"
-                  IsEnabled="False" IsChecked="True" />
+                  IsEnabled="False" IsChecked="True" Checked="OnPrivateCheckChanged" Unchecked="OnPrivateCheckChanged" />
+
+        <ComboBox x:Name="TargetUserInput" x:FieldModifier="public" Header="Chọn user mục tiêu"
+                  HorizontalAlignment="Stretch" Visibility="Collapsed">
+            <ComboBoxItem Content="Kiệt" Tag="kietnht"/>
+            <ComboBoxItem Content="Chi" Tag="chinvn"/>
+            <ComboBoxItem Content="Hiếu" Tag="hieuna"/>
+        </ComboBox>
 
         <TextBox x:Name="TitleInput" x:FieldModifier="public" Header="Tên task mới" PlaceholderText="Nhập tên dự án..." />
 

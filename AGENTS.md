@@ -224,6 +224,22 @@ Context menu → ViewModel.DeleteTaskAsync
 - Thiết lập flag `JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE` cho Job Object và gán tiến trình Python (`_serverProcess`) vào Job này.
 - Khi ứng dụng C# kết thúc hoặc crash, hệ điều hành tự động đóng handle của Job Object, từ đó tự động dứt điểm (kill) toàn bộ cây tiến trình Python đi kèm mà không cần dựa vào logic tắt thủ công.
 
+### 2026-07-06 — PDF file picker mở từ thư mục làm việc của hồ sơ
+
+**Vấn đề:** `SavePdfToVaultAsync` dùng `FileOpenPicker` không cho chỉ định thư mục mặc định → mỗi lần lưu PDF phải điều hướng thủ công đến thư mục hồ sơ.
+
+**Giải pháp:**
+- `PickFileAsync` nhận thêm tham số `initialFolderPath` (optional string)
+- Khi có `initialFolderPath`: dùng native Win32 `GetOpenFileNameW` (P/Invoke, không cần dependency ngoài) với `InitialDirectory` = task path
+- Khi không có `initialFolderPath`: dùng `FileOpenPicker` như cũ
+- `TaskListCoordinator.SavePdfToVaultAsync` truyền `taskPath` vào `PickFileAsync`
+
+**File thay đổi:**
+| File | Thay đổi |
+|------|----------|
+| `DialogService.cs` | `PickFileAsync` signature: thêm `string? initialFolderPath = null`; thêm `OpenFileNameDialog` + `OpenFileName` struct + P/Invoke `GetOpenFileNameW`; thêm `using System.Runtime.InteropServices; using System.IO;` |
+| `TaskListCoordinator.cs:358` | `PickFileAsync(".pdf")` → `PickFileAsync(".pdf", taskPath)` |
+
 ## Build notes
 
 - Must use `-r win-x64` flag: `dotnet build -r win-x64 .\TaskApp_WinUI3.csproj`

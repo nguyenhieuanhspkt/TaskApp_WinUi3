@@ -1,5 +1,7 @@
 using System;
 using System.Collections.Generic;
+using System.IO;
+using System.Runtime.InteropServices;
 using System.Threading.Tasks;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
@@ -163,7 +165,7 @@ namespace TaskApp_WinUI3.Services
             return await tcs.Task;
         }
 
-        public async Task<StorageFile?> PickFileAsync(string fileTypeFilter)
+        public async Task<StorageFile?> PickFileAsync(string fileTypeFilter, string? initialFolderPath = null)
         {
             if (_xamlRoot == null) return null;
 
@@ -172,16 +174,32 @@ namespace TaskApp_WinUI3.Services
             {
                 try
                 {
-                    var picker = new FileOpenPicker
+                    if (!string.IsNullOrEmpty(initialFolderPath) && Directory.Exists(initialFolderPath))
                     {
-                        ViewMode = PickerViewMode.List,
-                        SuggestedStartLocation = PickerLocationId.DocumentsLibrary
-                    };
-                    picker.FileTypeFilter.Add(fileTypeFilter);
-                    InitializeWithWindow.Initialize(picker, _windowHandle);
+                        var fileName = OpenFileNameDialog(_windowHandle, initialFolderPath, fileTypeFilter);
+                        if (fileName != null)
+                        {
+                            var file = await StorageFile.GetFileFromPathAsync(fileName);
+                            tcs.SetResult(file);
+                        }
+                        else
+                        {
+                            tcs.SetResult(null);
+                        }
+                    }
+                    else
+                    {
+                        var picker = new FileOpenPicker
+                        {
+                            ViewMode = PickerViewMode.List,
+                            SuggestedStartLocation = PickerLocationId.DocumentsLibrary
+                        };
+                        picker.FileTypeFilter.Add(fileTypeFilter);
+                        InitializeWithWindow.Initialize(picker, _windowHandle);
 
-                    var file = await picker.PickSingleFileAsync();
-                    tcs.SetResult(file);
+                        var file = await picker.PickSingleFileAsync();
+                        tcs.SetResult(file);
+                    }
                 }
                 catch (Exception ex)
                 {
@@ -190,6 +208,65 @@ namespace TaskApp_WinUI3.Services
                 }
             });
             return await tcs.Task;
+        }
+
+        private static string? OpenFileNameDialog(IntPtr owner, string initialFolder, string fileTypeFilter)
+        {
+            var ofn = new OpenFileName();
+            ofn.lStructSize = Marshal.SizeOf<OpenFileName>();
+            ofn.hwndOwner = owner;
+            ofn.lpstrFilter = "PDF Files (*.pdf)\0*.pdf\0All Files (*.*)\0*.*\0";
+            ofn.lpstrFile = new string('\0', 2048);
+            ofn.nMaxFile = ofn.lpstrFile.Length;
+            ofn.lpstrInitialDir = initialFolder;
+            ofn.lpstrTitle = "Chọn file PDF";
+            ofn.Flags = 0x00080000 | 0x00001000 | 0x00000008;
+            ofn.nFilterIndex = 1;
+
+            if (GetOpenFileNameW(ofn))
+            {
+                return ofn.lpstrFile.Substring(0, ofn.lpstrFile.IndexOf('\0'));
+            }
+            return null;
+        }
+
+        [DllImport("comdlg32.dll", CharSet = CharSet.Auto)]
+        private static extern bool GetOpenFileNameW([In, Out] OpenFileName ofn);
+
+        [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Auto)]
+        private struct OpenFileName
+        {
+            public int lStructSize;
+            public IntPtr hwndOwner;
+            public IntPtr hInstance;
+            [MarshalAs(UnmanagedType.LPTStr)]
+            public string lpstrFilter;
+            [MarshalAs(UnmanagedType.LPTStr)]
+            public string lpstrCustomFilter;
+            public int nMaxCustFilter;
+            public int nFilterIndex;
+            [MarshalAs(UnmanagedType.LPTStr)]
+            public string lpstrFile;
+            public int nMaxFile;
+            [MarshalAs(UnmanagedType.LPTStr)]
+            public string lpstrFileTitle;
+            public int nMaxFileTitle;
+            [MarshalAs(UnmanagedType.LPTStr)]
+            public string lpstrInitialDir;
+            [MarshalAs(UnmanagedType.LPTStr)]
+            public string lpstrTitle;
+            public int Flags;
+            public short nFileOffset;
+            public short nFileExtension;
+            [MarshalAs(UnmanagedType.LPTStr)]
+            public string lpstrDefExt;
+            public IntPtr lCustData;
+            public IntPtr lpfnHook;
+            [MarshalAs(UnmanagedType.LPTStr)]
+            public string lpstrTemplateName;
+            public IntPtr pvReserved;
+            public int dwReserved;
+            public int flagsEx;
         }
 
         public async Task<string?> PickDocTypeAsync(string[] options)

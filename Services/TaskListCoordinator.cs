@@ -103,39 +103,51 @@ namespace TaskApp_WinUI3.Services
         public async Task OpenFolderAsync(TaskItem? task)
         {
             if (task == null) return;
-            var (error, fullPath) = _viewModel.OpenOneDriveFolder(task);
-            if (error != null)
+            _viewModel.SetStatus("Đang mở thư mục...", true);
+            try
             {
-                if (error == "empty")
+                var (error, fullPath) = _viewModel.OpenOneDriveFolder(task);
+                if (error != null)
                 {
-                    await _dialogService.ShowErrorAsync("Thư mục trống", "Hồ sơ chưa có thư mục lưu trữ cục bộ. Vui lòng kiểm tra lại cấu hình hoặc kết nối OneDrive.");
-                }
-                else if (error == "not_exist")
-                {
-                    bool createNew = await _dialogService.ShowConfirmAsync(
-                        "Thư mục không tồn tại",
-                        $"Thư mục cục bộ sau không tồn tại:\n{fullPath}\n\nBạn có muốn tự động tạo thư mục này không?",
-                        "Tạo thư mục"
-                    );
-
-                    if (createNew)
+                    if (error == "empty")
                     {
-                        try
+                        await _dialogService.ShowErrorAsync("Thư mục trống", "Hồ sơ chưa có thư mục lưu trữ cục bộ. Vui lòng kiểm tra lại cấu hình hoặc kết nối OneDrive.");
+                    }
+                    else if (error == "not_exist")
+                    {
+                        bool createNew = await _dialogService.ShowConfirmAsync(
+                            "Thư mục không tồn tại",
+                            $"Thư mục cục bộ sau không tồn tại:\n{fullPath}\n\nBạn có muốn tự động tạo thư mục này không?",
+                            "Tạo thư mục"
+                        );
+
+                        if (createNew)
                         {
-                            Directory.CreateDirectory(fullPath);
-                            _showNotification("Thành công", "Đã tạo thư mục cục bộ mới.", InfoBarSeverity.Success);
-                            await _dialogService.OpenFolderAsync(fullPath);
+                            try
+                            {
+                                Directory.CreateDirectory(fullPath);
+                                _showNotification("Thành công", "Đã tạo thư mục cục bộ mới.", InfoBarSeverity.Success);
+                                await _dialogService.OpenFolderAsync(fullPath);
+                            }
+                            catch (Exception ex)
+                            {
+                                await _dialogService.ShowErrorAsync("Lỗi tạo thư mục", ex.Message);
+                            }
                         }
-                        catch (Exception ex)
-                        {
-                            await _dialogService.ShowErrorAsync("Lỗi tạo thư mục", ex.Message);
-                        }
+                    }
+                    else
+                    {
+                        await _dialogService.ShowErrorAsync("Lỗi", error);
                     }
                 }
                 else
                 {
-                    await _dialogService.ShowErrorAsync("Lỗi", error);
+                    await _dialogService.OpenFolderAsync(fullPath);
                 }
+            }
+            finally
+            {
+                _viewModel.SetStatus("", false);
             }
         }
 
@@ -355,7 +367,7 @@ namespace TaskApp_WinUI3.Services
                 if (string.IsNullOrEmpty(taskPath) || !Directory.Exists(taskPath))
                     return new PdfVaultResult(false, "Không tìm thấy thư mục làm việc của hồ sơ.");
 
-                var file = await _dialogService.PickFileAsync(".pdf");
+                var file = await _dialogService.PickFileAsync(".pdf", taskPath);
                 if (file == null) return new PdfVaultResult(false, "", cancelled: true);
 
                 string docPrefix = "";

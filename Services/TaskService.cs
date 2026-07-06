@@ -154,8 +154,8 @@ namespace TaskApp_WinUI3.Services
                 bool matchQuery = true;
                 if (!string.IsNullOrEmpty(query))
                 {
-                    string raw = $"{t.Title} {t.Folder} {t.GroupId}".ToLower();
-                    string[] words = query.ToLower().Split('+', StringSplitOptions.RemoveEmptyEntries).Select(w => w.Trim()).Where(w => w.Length > 0).ToArray();
+                    string raw = VietnameseTextHelper.RemoveDiacritics($"{t.Title} {t.Folder} {t.GroupId}".ToLower());
+                    string[] words = VietnameseTextHelper.RemoveDiacritics(query.ToLower()).Split('+', StringSplitOptions.RemoveEmptyEntries).Select(w => w.Trim()).Where(w => w.Length > 0).ToArray();
                     matchQuery = words.All(w => raw.Contains(w));
                 }
 
@@ -169,7 +169,7 @@ namespace TaskApp_WinUI3.Services
                 {
                     "overdue" => isOverdue,
                     "" or "all" => true,
-                    _ => t.Status == status
+                    _ => t.Status == status || (year != "Tất cả" && t.Year.ToString() == year && t.Status == "done")
                 };
 
                 string tStart = TaskItem.NormalizeDateFormat(t.StartDate ?? "");
@@ -214,7 +214,8 @@ namespace TaskApp_WinUI3.Services
                 string? privateRoot = userSettings.PrivateRootPath;
                 if (!string.IsNullOrEmpty(privateRoot))
                 {
-                    string customRoot = Path.Combine(privateRoot, $"Năm {CurrentYear}");
+                    string? customRoot = BuildPrivateCustomRoot(privateRoot, targetUser, CurrentYear);
+                    if (customRoot == null) return (false, null, "Không xác định được thư mục đích cho hồ sơ mật.");
                     reused = _apiService.ClaimDeletedFolder(CurrentYear, customRoot);
                 }
             }
@@ -246,7 +247,11 @@ namespace TaskApp_WinUI3.Services
                 {
                     return (false, null, "Chưa cấu hình thư mục hồ sơ mật.");
                 }
-                string customRoot = Path.Combine(privateRoot, $"Năm {CurrentYear}");
+                string? customRoot = BuildPrivateCustomRoot(privateRoot, targetUser, CurrentYear);
+                if (string.IsNullOrEmpty(customRoot))
+                {
+                    return (false, null, "Không xác định được thư mục đích cho hồ sơ mật.");
+                }
                 
                 string taskPath = Path.Combine(customRoot, folderName);
                 if (!Directory.Exists(taskPath))
@@ -501,7 +506,8 @@ namespace TaskApp_WinUI3.Services
             }
 
             if (string.IsNullOrEmpty(root)) return "";
-            return Path.Combine(root, $"Năm {year}", task.Folder);
+            string? path = ConfigLoader.BuildPrivateTaskPath(root, year, task.Folder, task.TargetUser);
+            return path ?? Path.Combine(root, $"Năm {year}", task.Folder);
         }
 
         private static string GetLanIp()
@@ -525,6 +531,18 @@ namespace TaskApp_WinUI3.Services
         {
             if (string.IsNullOrEmpty(title)) return title;
             return title.Replace('\n', ' ').Replace('\r', ' ').Trim();
+        }
+
+        private static string? BuildPrivateCustomRoot(string privateRoot, string? targetUser, int year)
+        {
+            if (string.IsNullOrEmpty(targetUser)) return null;
+            string? privateName = ConfigLoader.IsPrivateRootOwner()
+                ? ConfigLoader.GetPrivateNameForUser(targetUser)
+                : null;
+            if (ConfigLoader.IsPrivateRootOwner() && string.IsNullOrEmpty(privateName)) return null;
+            if (ConfigLoader.IsPrivateRootOwner())
+                return Path.Combine(privateRoot, privateName, $"Năm {year}");
+            return Path.Combine(privateRoot, $"Năm {year}");
         }
 
         public void InvalidateCache()

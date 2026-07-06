@@ -203,6 +203,15 @@
                             </StackPanel>
                         </Border>
 
+                        <!-- Cấu hình mặc định tạo hồ sơ -->
+                        <Border Background="{ThemeResource CardBackgroundFillColorDefaultBrush}" BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}" BorderThickness="1" CornerRadius="8" Padding="20">
+                            <StackPanel Spacing="8">
+                                <TextBlock Text="Cấu hình mặc định tạo hồ sơ" FontSize="16" FontWeight="SemiBold"/>
+                                <CheckBox x:Name="EmailPrivateCheckBox" Content="Tạo hồ sơ từ email mặc định là hồ sơ mật"/>
+                                <CheckBox x:Name="DefaultPrivateCheckBox" Content="Tạo hồ sơ thường mặc định là hồ sơ mật"/>
+                            </StackPanel>
+                        </Border>
+
                         <!-- Cấu hình Email EWS -->
                         <Border Background="{ThemeResource CardBackgroundFillColorDefaultBrush}" BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}" BorderThickness="1" CornerRadius="8" Padding="20">
                             <StackPanel Spacing="16">

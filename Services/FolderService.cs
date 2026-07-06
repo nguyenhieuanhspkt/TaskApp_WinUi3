@@ -21,7 +21,8 @@ namespace TaskApp_WinUI3.Services
                 string? privateRoot = userSettings.PrivateRootPath;
                 if (!string.IsNullOrEmpty(privateRoot))
                 {
-                    fullPath = Path.Combine(privateRoot, "Năm " + task.Year, task.Folder.TrimStart('\\', '/'));
+                    fullPath = ConfigLoader.BuildPrivateTaskPath(privateRoot, task.Year, task.Folder.TrimStart('\\', '/'), task.TargetUser)
+                              ?? Path.Combine(privateRoot, "Năm " + task.Year, task.Folder.TrimStart('\\', '/'));
                 }
             }
 

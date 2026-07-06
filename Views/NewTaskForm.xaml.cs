@@ -10,11 +10,9 @@ using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Runtime.InteropServices.WindowsRuntime;
+using TaskApp_WinUI3.Helpers;
 using Windows.Foundation;
 using Windows.Foundation.Collections;
-
-// To learn more about WinUI, the WinUI project structure,
-// and more about our project templates, see: http://aka.ms/winui-project-info.
 
 namespace TaskApp_WinUI3.Views
 {
@@ -23,6 +21,16 @@ namespace TaskApp_WinUI3.Views
         public NewTaskForm()
         {
             this.InitializeComponent();
+            if (ConfigLoader.IsPrivateRootOwner())
+            {
+                TargetUserInput.Visibility = Visibility.Visible;
+            }
+        }
+
+        private void OnPrivateCheckChanged(object sender, RoutedEventArgs e)
+        {
+            if (!ConfigLoader.IsPrivateRootOwner()) return;
+            TargetUserInput.IsEnabled = PrivateCheck.IsChecked == true;
         }
     }
 }

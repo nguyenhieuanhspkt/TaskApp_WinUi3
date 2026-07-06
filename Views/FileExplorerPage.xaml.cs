@@ -7,11 +7,12 @@ using System.Collections.Generic;
 using System.Collections.ObjectModel;
 using System.Diagnostics;
 using System.IO;
-using System.IO.Compression;
 using System.Linq;
 using System.Threading.Tasks;
 using TaskApp_WinUI3.Helpers;
 using TaskApp_WinUI3.Models;
+using SharpCompress.Archives;
+using SharpCompress.Common;
 using TaskApp_WinUI3.Services;
 
 namespace TaskApp_WinUI3.Views
@@ -37,7 +38,9 @@ namespace TaskApp_WinUI3.Views
                 _task = task;
                 TaskTitleText.Text = task.Title;
                 TaskYearText.Text = $"Năm {task.Year}";
+                SetStatus("Đang mở thư mục...", true);
                 ResolveAndBuildTree();
+                SetStatus("", false);
 
                 // Register keyboard accelerators for Alt+Arrow
                 var altUp = new KeyboardAccelerator
@@ -63,6 +66,21 @@ namespace TaskApp_WinUI3.Views
                 };
                 altRight.Invoked += (s, args) => { GoForward(); args.Handled = true; };
                 KeyboardAccelerators.Add(altRight);
+
+                // Escape: go back one level or exit folder view
+                var esc = new KeyboardAccelerator
+                {
+                    Key = Windows.System.VirtualKey.Escape,
+                };
+                esc.Invoked += (s, args) =>
+                {
+                    if (_backStack.Count > 0)
+                        GoBack();
+                    else if (Frame.CanGoBack)
+                        Frame.GoBack();
+                    args.Handled = true;
+                };
+                KeyboardAccelerators.Add(esc);
             }
         }
 
@@ -251,6 +269,8 @@ namespace TaskApp_WinUI3.Views
 
         private void NavigateToFolder(FileTreeNode folder)
         {
+            SetStatus($"Đang mở {folder.Name}...", true);
+
             // Push current path to back stack
             if (!string.IsNullOrEmpty(_currentPath))
                 _backStack.Push(_currentPath);
@@ -258,6 +278,8 @@ namespace TaskApp_WinUI3.Views
 
             _currentPath = folder.FullPath;
             ShowFolderContents(folder);
+
+            SetStatus("", false);
         }
 
         private void TV_ItemInvoked(TreeView sender, TreeViewItemInvokedEventArgs args)
@@ -401,77 +423,39 @@ namespace TaskApp_WinUI3.Views
             flyout.ShowAt(element, e.GetPosition(element));
         }
 
+        private void SetStatus(string text, bool busy = false)
+        {
+            StatusItemCount.Text = text;
+            StatusProgressRing.IsActive = busy;
+            StatusProgressRing.Visibility = busy ? Visibility.Visible : Visibility.Collapsed;
+        }
+
         private async Task ExtractArchiveAsync(FileTreeNode archive)
         {
-            string ext = Path.GetExtension(archive.Name)?.ToLowerInvariant() ?? "";
             string destDir = Path.Combine(
                 Path.GetDirectoryName(archive.FullPath) ?? "",
                 Path.GetFileNameWithoutExtension(archive.Name));
 
             try
             {
-                StatusItemCount.Text = $"Đang giải nén {archive.Name}...";
+                SetStatus($"Đang giải nén {archive.Name}...", true);
+                Directory.CreateDirectory(destDir);
 
-                if (ext == ".zip")
+                ArchiveFactory.WriteToDirectory(archive.FullPath, destDir, new ExtractionOptions
                 {
-                    ZipFile.ExtractToDirectory(archive.FullPath, destDir);
-                }
-                else
-                {
-                    // Use 7-Zip CLI for non-zip archives
-                    string? sevenZipPath = FindSevenZip();
-                    if (sevenZipPath == null)
-                    {
-                        await ShowDialog("Giải nén",
-                            $"Không tìm thấy 7-Zip. Hãy cài đặt 7-Zip (https://7-zip.org) để giải nén file .{ext}.",
-                            "Đóng");
-                        return;
-                    }
-                    Directory.CreateDirectory(destDir);
-                    var psi = new ProcessStartInfo
-                    {
-                        FileName = sevenZipPath,
-                        Arguments = $"x \"{archive.FullPath}\" -o\"{destDir}\" -y",
-                        UseShellExecute = false,
-                        CreateNoWindow = true,
-                        RedirectStandardOutput = true,
-                        RedirectStandardError = true,
-                    };
-                    using var proc = Process.Start(psi);
-                    if (proc != null)
-                    {
-                        await proc.WaitForExitAsync();
-                        if (proc.ExitCode != 0)
-                        {
-                            string err = await proc.StandardError.ReadToEndAsync();
-                            throw new Exception($"7-Zip lỗi (mã {proc.ExitCode}): {err}");
-                        }
-                    }
-                }
+                    ExtractFullPath = true,
+                    Overwrite = true
+                });
 
+                SetStatus($"Đã giải nén {archive.Name}");
                 await ShowDialog("Giải nén", $"Giải nén {archive.Name} thành công!", "OK");
                 await RefreshCurrentFolderAsync();
             }
             catch (Exception ex)
             {
+                SetStatus("Lỗi giải nén");
                 await ShowDialog("Lỗi giải nén", $"{ex.Message}", "Đóng");
             }
-            finally
-            {
-                // StatusItemCount already updated by RefreshCurrentFolderAsync
-            }
-        }
-
-        private static string? FindSevenZip()
-        {
-            string[] candidates =
-            {
-                Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles), "7-Zip", "7z.exe"),
-                Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFilesX86), "7-Zip", "7z.exe"),
-            };
-            foreach (var path in candidates)
-                if (File.Exists(path)) return path;
-            return null;
         }
 
         private static void TryDeleteFile(string path)
@@ -495,6 +479,7 @@ namespace TaskApp_WinUI3.Views
         {
             if (string.IsNullOrEmpty(_currentPath) || !Directory.Exists(_currentPath)) return;
 
+            SetStatus("Đang làm mới thư mục...", true);
             var items = await Task.Run(() => ScanFolder(_currentPath));
             FileListView.ItemsSource = items;
             EmptyFolderText.Visibility = items.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
@@ -515,6 +500,8 @@ namespace TaskApp_WinUI3.Views
                 bool hasSubFolder = items.Any(c => c.IsFolder);
                 node.HasUnrealizedChildren = hasSubFolder;
             }
+
+            SetStatus("", false);
         }
 
         private TreeViewNode? FindTreeNode(System.Collections.Generic.IList<TreeViewNode> nodes, string fullPath)
@@ -573,6 +560,7 @@ namespace TaskApp_WinUI3.Views
                     var items = await e.DataView.GetStorageItemsAsync();
                     if (items != null && items.Count > 0 && !string.IsNullOrEmpty(_currentPath) && Directory.Exists(_currentPath))
                     {
+                        SetStatus($"Đang sao chép {items.Count} tệp...", true);
                         foreach (var item in items)
                         {
                             string sourcePath = item.Path;
@@ -597,6 +585,7 @@ namespace TaskApp_WinUI3.Views
                 }
                 catch (Exception ex)
                 {
+                    SetStatus("Lỗi sao chép");
                     Debug.WriteLine($"[FileExplorer] Lỗi xử lý kéo thả file: {ex.Message}");
                 }
                 finally

@@ -145,70 +145,25 @@ namespace TaskApp_WinUI3.Services
             {
                 try
                 {
-                    var privateYearDirs = Directory.GetDirectories(privateRootPath)
-                        .Where(d => Path.GetFileName(d).StartsWith("Năm ", StringComparison.OrdinalIgnoreCase));
-
-                    foreach (var yearDir in privateYearDirs)
+                    if (ConfigLoader.IsPrivateRootOwner())
                     {
-                        string yearName = Path.GetFileName(yearDir);
-                        int year = 0;
-                        var match = Regex.Match(yearName, @"\d+");
-                        if (match.Success)
+                        // Hoàng: {PrivateRootPath}/{privateName}/Năm {year}/{taskFolder}
+                        foreach (string? privateName in ConfigLoader.AllPrivateNames)
                         {
-                            int.TryParse(match.Value, out year);
+                            string userRoot = Path.Combine(privateRootPath, privateName);
+                            if (!Directory.Exists(userRoot)) continue;
+
+                            var privateYearDirs = Directory.GetDirectories(userRoot)
+                                .Where(d => Path.GetFileName(d).StartsWith("Năm ", StringComparison.OrdinalIgnoreCase));
+                            ScanPrivateYearDirs(privateYearDirs, allTasks, orphans);
                         }
-                        if (year == 0) continue;
-
-                        // Lấy danh sách các thư mục chuyên viên con (như kietnht, Chinvn, hieuna)
-                        var userDirs = Directory.GetDirectories(yearDir);
-                        foreach (var userDir in userDirs)
-                        {
-                            string privateName = Path.GetFileName(userDir);
-
-                            // Lấy danh sách các thư mục gói thầu mật của chuyên viên đó
-                            var taskDirs = Directory.GetDirectories(userDir);
-                            foreach (var taskDir in taskDirs)
-                            {
-                                string folderName = Path.GetFileName(taskDir);
-
-                                // Bỏ qua folder hệ thống và folder xóa mềm
-                                if (folderName.Equals("TaskApp", StringComparison.OrdinalIgnoreCase) ||
-                                    folderName.EndsWith("_đã xóa", StringComparison.OrdinalIgnoreCase))
-                                {
-                                    continue;
-                                }
-
-                                // Kiểm tra xem folderName có tương ứng với Task mật nào trong database cùng năm không
-                                bool hasTask = allTasks.Any(t => t.Year == year && t.IsPrivate && string.Equals(t.Folder, folderName, StringComparison.OrdinalIgnoreCase));
-                                if (!hasTask)
-                                {
-                                    bool isEmpty = IsFolderEmptyLocal(taskDir);
-                                    string label = isEmpty 
-                                        ? $"Thư mục mật trống thừa trên đĩa (không có hồ sơ liên kết): {taskDir}"
-                                        : $"Thư mục mật CÓ DỮ LIỆU thừa trên đĩa (không có hồ sơ liên kết trong database): {taskDir}";
-
-                                    var dummyTask = new TaskItem
-                                    {
-                                        Id = -1,
-                                        Year = year,
-                                        Title = $"[Thư mục mồ côi MẬT] {folderName} (User: {privateName})",
-                                        Folder = folderName,
-                                        Author = "Hệ thống",
-                                        IsPrivate = true,
-                                        TargetUser = privateName
-                                    };
-
-                                    orphans.Add(new OrphanTaskInfo
-                                    {
-                                        Task = dummyTask,
-                                        IssueType = "orphan_folder",
-                                        IssueLabel = label,
-                                        FolderPath = taskDir,
-                                        IsFolderEmpty = isEmpty
-                                    });
-                                }
-                            }
-                        }
+                    }
+                    else
+                    {
+                        // User khác: {PrivateRootPath}/Năm {year}/{taskFolder}
+                        var privateYearDirs = Directory.GetDirectories(privateRootPath)
+                            .Where(d => Path.GetFileName(d).StartsWith("Năm ", StringComparison.OrdinalIgnoreCase));
+                        ScanPrivateYearDirs(privateYearDirs, allTasks, orphans);
                     }
                 }
                 catch (Exception ex)
@@ -218,6 +173,61 @@ namespace TaskApp_WinUI3.Services
             }
 
             return orphans;
+        }
+
+        private static void ScanPrivateYearDirs(IEnumerable<string> privateYearDirs, List<TaskItem> allTasks, List<OrphanTaskInfo> results)
+        {
+            foreach (var yearDir in privateYearDirs)
+            {
+                string yearName = Path.GetFileName(yearDir);
+                int year = 0;
+                var match = Regex.Match(yearName, @"\d+");
+                if (match.Success)
+                {
+                    int.TryParse(match.Value, out year);
+                }
+                if (year == 0) continue;
+
+                foreach (var taskDir in Directory.GetDirectories(yearDir))
+                {
+                    string folderName = Path.GetFileName(taskDir);
+
+                    if (folderName.Equals("TaskApp", StringComparison.OrdinalIgnoreCase) ||
+                        folderName.EndsWith("_đã xóa", StringComparison.OrdinalIgnoreCase))
+                    {
+                        continue;
+                    }
+
+                    bool hasTask = allTasks.Any(t => t.Year == year && t.IsPrivate && string.Equals(t.Folder, folderName, StringComparison.OrdinalIgnoreCase));
+                    if (!hasTask)
+                    {
+                        bool isEmpty = IsFolderEmptyLocal(taskDir);
+                        string label = isEmpty
+                            ? $"Thư mục mật trống thừa trên đĩa (không có hồ sơ liên kết): {taskDir}"
+                            : $"Thư mục mật CÓ DỮ LIỆU thừa trên đĩa (không có hồ sơ liên kết trong database): {taskDir}";
+
+                        var dummyTask = new TaskItem
+                        {
+                            Id = -1,
+                            Year = year,
+                            Title = $"[Thư mục mồ côi MẬT] {folderName}",
+                            Folder = folderName,
+                            Author = "Hệ thống",
+                            IsPrivate = true,
+                            TargetUser = ""
+                        };
+
+                        results.Add(new OrphanTaskInfo
+                        {
+                            Task = dummyTask,
+                            IssueType = "orphan_folder",
+                            IssueLabel = label,
+                            FolderPath = taskDir,
+                            IsFolderEmpty = isEmpty
+                        });
+                    }
+                }
+            }
         }
 
         private static string BuildParentFolderUrl(TaskItem task)

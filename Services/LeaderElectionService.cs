@@ -27,6 +27,7 @@ namespace TaskApp_WinUI3.Services
         private int _lanCheckCounter;
         private string _startedAt = "";
 
+        public bool IsInitialized { get; private set; }
         public bool IsLanConnected { get; private set; }
         public bool IsHost { get; private set; }
         public string Mode { get; private set; } = "standalone";
@@ -60,6 +61,7 @@ namespace TaskApp_WinUI3.Services
                 Mode = "standalone";
                 IsHost = false;
                 HostBaseUrl = null;
+                IsInitialized = true;
                 return;
             }
 
@@ -67,6 +69,7 @@ namespace TaskApp_WinUI3.Services
             if (root == null)
             {
                 Mode = "standalone";
+                IsInitialized = true;
                 return;
             }
 
@@ -83,6 +86,7 @@ namespace TaskApp_WinUI3.Services
             ApplyMode(leader);
 
             StartReconciliationLoop();
+            IsInitialized = true;
         }
 
         public async Task PrepareShutdownAsync()

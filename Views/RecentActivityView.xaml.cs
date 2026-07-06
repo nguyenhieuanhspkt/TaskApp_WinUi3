@@ -30,6 +30,9 @@ namespace TaskApp_WinUI3.Views
                 _graphApi = new GraphApiService(hWnd);
                 ViewModel.Initialize(mainViewModel.ApiService, _graphApi);
 
+                // Gán callback báo trạng thái lên status bar của page chính
+                ViewModel.ReportStatus = (text, busy) => _mainViewModel?.SetStatus(text, busy);
+
                 // Gán callback hiển thị lỗi từ code-behind (có UI context)
                 ViewModel.ShowErrorAsync = async (title, message) =>
                 {

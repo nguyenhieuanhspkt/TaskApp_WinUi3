@@ -234,6 +234,25 @@ namespace TaskApp_WinUI3.Helpers
             return string.IsNullOrEmpty(path) ? null : path;
         }
 
+        // 9b. Kiểm tra user hiện tại có phải owner của Private Root (Hoàng) không
+        public static bool IsPrivateRootOwner() =>
+            string.Equals(CurrentUser, "hoangbh", StringComparison.OrdinalIgnoreCase);
+
+        // 9c. Xây path private task thống nhất
+        //      Owner (Hoàng): {privateRoot}/{privateName}/Năm {year}/{folder}
+        //      User khác:     {privateRoot}/Năm {year}/{folder}
+        public static string? BuildPrivateTaskPath(string? privateRoot, int year, string folder, string? targetUser)
+        {
+            if (string.IsNullOrEmpty(privateRoot)) return null;
+            if (IsPrivateRootOwner() && !string.IsNullOrEmpty(targetUser))
+            {
+                string? privateName = GetPrivateNameForUser(targetUser);
+                if (string.IsNullOrEmpty(privateName)) return null;
+                return Path.Combine(privateRoot, privateName, $"Năm {year}", folder);
+            }
+            return Path.Combine(privateRoot, $"Năm {year}", folder);
+        }
+
         // 10. Lấy tên hiển thị đầy đủ cho user (VD: "Kietnht" → "Nguyễn Huỳnh Tuấn Kiệt")
         public static string? GetDisplayNameForUser(string username)
         {

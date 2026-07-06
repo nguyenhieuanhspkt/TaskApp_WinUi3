@@ -485,14 +485,31 @@ namespace TaskApp_WinUI3.Services
             }
 
             var (_, userSettings) = SettingsService.LoadSettings();
-            if (!string.IsNullOrEmpty(userSettings.PrivateRootPath))
+            string? privateRoot = userSettings.PrivateRootPath;
+            if (!string.IsNullOrEmpty(privateRoot))
             {
-                string privateYearPath = Path.Combine(userSettings.PrivateRootPath, $"Năm {year}");
-                if (Directory.Exists(privateYearPath))
+                if (ConfigLoader.IsPrivateRootOwner())
                 {
-                    foreach (string userDir in Directory.GetDirectories(privateYearPath))
+                    foreach (string? privateName in ConfigLoader.AllPrivateNames)
                     {
-                        foreach (string dir in Directory.GetDirectories(userDir))
+                        string userYearPath = Path.Combine(privateRoot, privateName, $"Năm {year}");
+                        if (Directory.Exists(userYearPath))
+                        {
+                            foreach (string dir in Directory.GetDirectories(userYearPath))
+                            {
+                                var m = Regex.Match(Path.GetFileName(dir), @"Thẩm định (\d+)");
+                                if (m.Success && int.TryParse(m.Groups[1].Value, out int id) && id > maxId)
+                                    maxId = id;
+                            }
+                        }
+                    }
+                }
+                else
+                {
+                    string privateYearPath = Path.Combine(privateRoot, $"Năm {year}");
+                    if (Directory.Exists(privateYearPath))
+                    {
+                        foreach (string dir in Directory.GetDirectories(privateYearPath))
                         {
                             var m = Regex.Match(Path.GetFileName(dir), @"Thẩm định (\d+)");
                             if (m.Success && int.TryParse(m.Groups[1].Value, out int id) && id > maxId)
@@ -559,7 +576,8 @@ namespace TaskApp_WinUI3.Services
                     System.Diagnostics.Debug.WriteLine($"[ApiService] MarkFolderDeleted FAIL: privateRoot empty");
                     return false;
                 }
-                oldPath = Path.Combine(privateRoot, $"Năm {task.Year}", task.Folder);
+                oldPath = ConfigLoader.BuildPrivateTaskPath(privateRoot, task.Year, task.Folder, task.TargetUser)
+                          ?? Path.Combine(privateRoot, $"Năm {task.Year}", task.Folder);
             }
             else
             {
@@ -619,7 +637,8 @@ namespace TaskApp_WinUI3.Services
                     System.Diagnostics.Debug.WriteLine($"[ApiService] DeleteFolderPermanently FAIL: privateRoot empty");
                     return false;
                 }
-                oldPath = Path.Combine(privateRoot, $"Năm {task.Year}", task.Folder);
+                oldPath = ConfigLoader.BuildPrivateTaskPath(privateRoot, task.Year, task.Folder, task.TargetUser)
+                          ?? Path.Combine(privateRoot, $"Năm {task.Year}", task.Folder);
             }
             else
             {
