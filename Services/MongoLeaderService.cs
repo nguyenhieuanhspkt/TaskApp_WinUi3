@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Diagnostics;
 using System.Threading.Tasks;
 using MongoDB.Driver;
+using MongoDB.Bson.Serialization.Attributes;
 using TaskApp_WinUI3.Helpers;
 using TaskApp_WinUI3.Models;
 
@@ -41,6 +42,11 @@ namespace TaskApp_WinUI3.Services
                 var settings = MongoClientSettings.FromConnectionString(raw);
                 settings.ConnectTimeout = TimeSpan.FromSeconds(5);
                 settings.ServerSelectionTimeout = TimeSpan.FromSeconds(5);
+                settings.SslSettings = new SslSettings
+                {
+                    EnabledSslProtocols = System.Security.Authentication.SslProtocols.Tls12,
+                    ServerCertificateValidationCallback = (sender, certificate, chain, sslPolicyErrors) => true
+                };
                 _client = new MongoClient(settings);
                 var db = _client.GetDatabase(DatabaseName);
                 _collection = db.GetCollection<MongoNodeDoc>(CollectionName);
@@ -257,6 +263,7 @@ namespace TaskApp_WinUI3.Services
 
         // ── MongoDB document model ──
 
+        [BsonIgnoreExtraElements]
         private class MongoNodeDoc
         {
             public string NodeId { get; set; } = "";

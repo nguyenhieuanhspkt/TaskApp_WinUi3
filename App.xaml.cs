@@ -55,7 +55,6 @@ namespace TaskApp_WinUI3
 
             // Đăng ký dịch vụ (Singleton)
             services.AddSingleton<IDatabaseService, DatabaseService>();
-            services.AddSingleton<NeonLeaderDbService>();
             services.AddSingleton<MongoLeaderService>();
             services.AddSingleton<ILeaderElectionDb>(sp =>
             {
@@ -65,7 +64,7 @@ namespace TaskApp_WinUI3
                     StringComparison.OrdinalIgnoreCase);
                 return useMongo
                     ? sp.GetRequiredService<MongoLeaderService>() as ILeaderElectionDb
-                    : sp.GetRequiredService<NeonLeaderDbService>();
+                    : new NeonLeaderDbService(sp.GetRequiredService<IDatabaseService>());
             });
             services.AddSingleton<ApiService>();
             services.AddSingleton<DialogService>();

@@ -425,11 +425,13 @@ namespace TaskApp_WinUI3.Services
             try
             {
                 using var ping = new Ping();
-                var reply = await ping.SendPingAsync(ip, 2000);
+                var reply = await ping.SendPingAsync(ip, 3000);
+                Debug.WriteLine($"[PingAnchor] Ping {ip}: status={reply.Status}, roundtrip={reply.RoundtripTime}ms");
                 return reply.Status == IPStatus.Success;
             }
-            catch
+            catch (Exception ex)
             {
+                Debug.WriteLine($"[PingAnchor] Ping {ip} EXCEPTION: {ex.Message}");
                 return false;
             }
         }

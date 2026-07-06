@@ -17,7 +17,7 @@ namespace TaskApp_WinUI3.Services
         public LeaderDbService(IDatabaseService databaseService)
         {
             _db = databaseService;
-            _ds = databaseService.DataSource;
+            try { _ds = databaseService.DataSource; } catch { _ds = null; }
         }
 
         public async Task<bool> TestConnectionAsync()
@@ -27,6 +27,7 @@ namespace TaskApp_WinUI3.Services
 
         public async Task HeartbeatAsync(NodeInfo node)
         {
+            if (_ds == null) return;
             try
             {
                 await using var conn = await _ds.OpenConnectionAsync();
@@ -58,6 +59,7 @@ namespace TaskApp_WinUI3.Services
         public async Task<List<NodeInfo>> GetAliveNodesAsync()
         {
             var result = new List<NodeInfo>();
+            if (_ds == null) return result;
             try
             {
                 await using var conn = await _ds.OpenConnectionAsync();
@@ -101,6 +103,7 @@ namespace TaskApp_WinUI3.Services
 
         public async Task RenewLeaseAsync(string nodeId)
         {
+            if (_ds == null) return;
             try
             {
                 await using var conn = await _ds.OpenConnectionAsync();
@@ -122,6 +125,7 @@ namespace TaskApp_WinUI3.Services
 
         public async Task MarkShutdownAsync(string nodeId)
         {
+            if (_ds == null) return;
             try
             {
                 await using var conn = await _ds.OpenConnectionAsync();

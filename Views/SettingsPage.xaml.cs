@@ -114,6 +114,7 @@ namespace TaskApp_WinUI3.Views
 
         private void OnDbBackendSelectionChanged(object sender, SelectionChangedEventArgs e)
         {
+            if (DbConnectionLabel == null) return; // XAML chưa load xong
             bool isMongo = IsMongoBackend;
             DbConnectionLabel.Text = isMongo
                 ? "Connection String (MongoDB Atlas)"
