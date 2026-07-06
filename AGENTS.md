@@ -357,7 +357,7 @@ Khi một máy trạm tạo mới/sửa/xóa hồ sơ, các máy trạm khác (C
 |------|----------|
 | `transfer_server.py` | Bổ sung endpoint `/api/tasks/wait_change` hỗ trợ long polling theo file `tasks.json` mtime |
 | `Tools/transfer_server.exe` | Đóng gói lại file chạy Python mới chứa route mới |
-| `Services/ApiService.cs` | Bổ sung phương thức `CheckTaskChangeAsync` để gọi endpoint wait_change |
+| `Services/ApiService.cs` | Bổ sung phương thức `CheckTaskChangeAsync` để gọi endpoint wait_change, định dạng mtime qua `InvariantCulture` chống lỗi dấu phẩy hệ điều hành tiếng Việt |
 | `ViewModels/TaskListViewModel.cs` | Bổ sung các phương thức điều phối `StartLongPolling`, `StopLongPolling`, và vòng lặp check thay đổi ngầm |
 | `Views/TaskListPage.xaml.cs` | Tích hợp bật/tắt Long Polling trong `OnNavigatedTo`, `OnNavigatedFrom` và `OnLeaderModeChanged` |
 
