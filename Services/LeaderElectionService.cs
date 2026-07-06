@@ -23,7 +23,12 @@ namespace TaskApp_WinUI3.Services
         private bool _loopRunning;
         private readonly SemaphoreSlim _reconcileLock = new(1, 1);
 
-        private int _lanCheckCounter;
+        private DateTime _lastLeaseRenew = DateTime.MinValue;
+        private DateTime _lastReconcile = DateTime.MinValue;
+        private DateTime _lastLanCheck = DateTime.MinValue;
+        private const int LeaseRenewIntervalMs = 5400000; // 90 minutes
+        private const int ReconcileIntervalMs = 30000; // 30 seconds
+        private const int LanCheckIntervalMs = 120000; // 2 minutes
         private string _startedAt = "";
 
         private LeaderDbService? _dbService;
@@ -45,7 +50,7 @@ namespace TaskApp_WinUI3.Services
         private readonly string _myMachineName;
         private readonly string _myIp;
 
-        public LeaderElectionService()
+        public LeaderElectionService(IDatabaseService databaseService)
         {
             Current = this;
             _myUserName = ConfigLoader.CurrentUser;
@@ -55,9 +60,8 @@ namespace TaskApp_WinUI3.Services
             _myNodeId = $"{_myUserName}_{_myMachineName}_{macHash}";
             CurrentNodeId = _myNodeId;
 
-            var cs = Helpers.CredentialHelper.GetConnectionString();
-            if (!string.IsNullOrEmpty(cs))
-                _dbService = new LeaderDbService(cs);
+            if (databaseService.IsInitialized)
+                _dbService = new LeaderDbService(databaseService);
         }
 
         public async Task InitializeAsync()
@@ -106,6 +110,12 @@ namespace TaskApp_WinUI3.Services
             }
 
             ApplyMode(leader);
+
+            _lastReconcile = DateTime.UtcNow;
+            if (IsHost)
+                _lastLeaseRenew = DateTime.UtcNow;
+            _lastLanCheck = DateTime.UtcNow;
+
             StartReconciliationLoop();
             IsInitialized = true;
         }
@@ -141,14 +151,11 @@ namespace TaskApp_WinUI3.Services
             await _reconcileLock.WaitAsync();
             try
             {
-                NodeInfo myNode = BuildSelfNode("active");
-                await _dbService.HeartbeatAsync(myNode);
-
                 var alive = await _dbService.GetAliveNodesAsync();
                 LastNodeSnapshot = alive;
                 var leader = ResolveLeader(alive);
 
-                // Sticky guard: if currently client and file says we should be host,
+                // Sticky guard: if currently client and DB says we should be host,
                 // verify current host is actually dead before self-promoting
                 if (Mode == "client" && leader?.NodeId == _myNodeId && !string.IsNullOrEmpty(_currentHostIp))
                 {
@@ -174,23 +181,57 @@ namespace TaskApp_WinUI3.Services
             _loopRunning = true;
             var token = _loopCts.Token;
 
-            bool first = true;
-
             _ = Task.Run(async () =>
             {
                 while (!token.IsCancellationRequested)
                 {
                     try
                     {
-                        if (_dbService != null)
+                        // 1. Host-only: renew lease every 90 minutes
+                        if (IsHost && _dbService != null)
                         {
-                            NodeInfo node = BuildSelfNode("active");
-                            await _dbService.HeartbeatAsync(node);
+                            if ((DateTime.UtcNow - _lastLeaseRenew).TotalMilliseconds >= LeaseRenewIntervalMs)
+                            {
+                                await _dbService.RenewLeaseAsync(_myNodeId);
+                                _lastLeaseRenew = DateTime.UtcNow;
+                            }
                         }
 
-                        _lanCheckCounter++;
-                        if (_lanCheckCounter % 5 == 0)
+                        // 2. Reconcile every 30s: query alive + sticky guard + apply mode
+                        if ((DateTime.UtcNow - _lastReconcile).TotalMilliseconds >= ReconcileIntervalMs)
                         {
+                            await _reconcileLock.WaitAsync(token);
+                            try
+                            {
+                                if (_dbService != null)
+                                {
+                                    var alive = await _dbService.GetAliveNodesAsync();
+                                    LastNodeSnapshot = alive;
+                                    var leader = ResolveLeader(alive);
+
+                                    bool shouldApply = true;
+                                    if (Mode == "client" && leader?.NodeId == _myNodeId && !string.IsNullOrEmpty(_currentHostIp))
+                                    {
+                                        bool hostReachable = await PingHostAsync($"{_currentHostIp}:{ConfigLoader.ApiPort}");
+                                        if (hostReachable)
+                                            shouldApply = false;
+                                    }
+
+                                    if (shouldApply)
+                                        ApplyMode(leader);
+                                }
+                            }
+                            finally
+                            {
+                                _reconcileLock.Release();
+                            }
+                            _lastReconcile = DateTime.UtcNow;
+                        }
+
+                        // 3. LAN anchor check every 2 minutes
+                        if ((DateTime.UtcNow - _lastLanCheck).TotalMilliseconds >= LanCheckIntervalMs)
+                        {
+                            _lastLanCheck = DateTime.UtcNow;
                             bool lanOk = await PingAnchorAsync();
                             if (!lanOk)
                             {
@@ -202,33 +243,6 @@ namespace TaskApp_WinUI3.Services
                                 return;
                             }
                         }
-
-                        await _reconcileLock.WaitAsync(token);
-                        try
-                        {
-                            if (_dbService != null)
-                            {
-                                var alive = await _dbService.GetAliveNodesAsync();
-                                LastNodeSnapshot = alive;
-                                var leader = ResolveLeader(alive);
-
-                                // Sticky guard in loop
-                                bool shouldApply = true;
-                                if (Mode == "client" && leader?.NodeId == _myNodeId && !string.IsNullOrEmpty(_currentHostIp))
-                                {
-                                    bool hostReachable = await PingHostAsync($"{_currentHostIp}:{ConfigLoader.ApiPort}");
-                                    if (hostReachable)
-                                        shouldApply = false;
-                                }
-
-                                if (shouldApply)
-                                    ApplyMode(leader);
-                            }
-                        }
-                        finally
-                        {
-                            _reconcileLock.Release();
-                        }
                     }
                     catch (OperationCanceledException)
                     {
@@ -239,12 +253,9 @@ namespace TaskApp_WinUI3.Services
                         Debug.WriteLine($"[LeaderElection] Loop error: {ex.Message}");
                     }
 
-                    int delay = first ? 2000 : 3000 + _rng.Next(0, 1001);
-                    first = false;
-
                     try
                     {
-                        await Task.Delay(delay, token);
+                        await Task.Delay(3000, token);
                     }
                     catch (OperationCanceledException)
                     {
@@ -375,7 +386,7 @@ namespace TaskApp_WinUI3.Services
                 Ip = _myIp,
                 Status = status,
                 LastSeen = now,
-                LeaseExpire = DateTime.UtcNow.AddSeconds(10).ToString("o"),
+                LeaseExpire = DateTime.UtcNow.AddSeconds(LeaderDbService.LeaseSeconds).ToString("o"),
                 CanHost = true,
                 DevicePriority = 1,
                 StartedAt = _startedAt,

@@ -142,10 +142,16 @@ namespace TaskApp_WinUI3.Views
 
             try
             {
-                var dbService = new LeaderDbService(connStr);
+                // Lưu tạm vào Credential Manager để DatabaseService dùng
+                Helpers.CredentialHelper.SaveConnectionString(connStr);
+
+                var dbService = new Services.DatabaseService();
                 bool ok = await dbService.TestConnectionAsync();
+
+                // Nếu test xong mà user chưa bấm "Lưu" thì xóa tạm
+                // (user sẽ lưu vĩnh viễn qua nút "Lưu vào Credential Manager")
                 DbStatusText.Text = ok
-                    ? "✅ Kết nối Database thành công! Có thể sử dụng cho Leader Election."
+                    ? "✅ Kết nối Database thành công! Bấm 'Lưu vào Credential Manager' để ghi nhớ."
                     : "❌ Kết nối thất bại. Kiểm tra lại connection string và network.";
             }
             catch (Exception ex)

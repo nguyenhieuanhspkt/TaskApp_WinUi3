@@ -37,10 +37,13 @@ App khởi động:
   1. Ping AnchorIp (async, timeout 2s)
   2. FAIL → Standalone mode (code JSON cũ)
   3. OK:
-     a. Đọc leader_registry.json từ OneDrive local
-     b. Không có registry → tự host → start Flask API → ghi registry
-     c. Có host active → gọi GET /api/ping → OK → Client mode
-     d. Host shutdown → thấy next_host → thử API successor
+     a. Test DB connection (Neon PostgreSQL)
+     b. DB fail → Standalone mode
+     c. DB OK → INSERT heartbeat (lease 95 phút)
+     d. Query alive nodes → có host active → HTTP ping → OK → Client mode
+     e. Không có host → tự Host → start Flask API
+     f. Host renewal heartbeat mỗi 90 phút
+     g. Client reconcile mỗi 30s (SELECT + sticky guard)
 ```
 
 ### Host tracking & successor
@@ -62,7 +65,7 @@ App khởi động:
 
 | File | Vai trò | Nơi lưu |
 |---|---|---|
-| `leader_registry.json` | Host tracking, successor, active clients | OneDrive (thư mục gốc) |
+| `leader_nodes` table | Host tracking, successor, lease, election | Neon PostgreSQL |
 | `Năm {y}/TaskApp/tasks.json` | Task data (source of truth) | OneDrive |
 | `Năm {y}/TaskApp/tasks_legacy.json` | Task history (read-only) | OneDrive |
 
@@ -74,6 +77,14 @@ Host crash → Client detect API fail → retry → fail → đọc registry
   │   ├── OK → tiếp tục Client
   │   └── Fail → tự Host
   └── Registry "active" (chưa kịp update) → retry → fail → tự Host
+```
+
+### Thứ tự failover (Neon SQL)
+
+```
+Host crash → Client detect API fail → retry → fail → reconcile DB
+  ├── Lease còn hạn (host còn trong leader_nodes active) → retry tiếp
+  └── Lease hết hạn (95 phút sau crash) → client tự promote → INSERT/UPDATE leader_nodes
 ```
 
 ## Entrypoint
@@ -99,9 +110,15 @@ Host crash → Client detect API fail → retry → fail → đọc registry
 | `Views/FinalReviewDialog.xaml(.cs)` | Final review form (status → done) | ✅ NEW |
 | `Views/TransferLinkDialog.xaml(.cs)` | LAN transfer link + copy clipboard | ✅ NEW |
 | `transfer_server.py` | Flask file upload server + API CRUD + client tracking | ✅ Added `__main__` entry point (env vars), routes `/api/*` |
-| `Services/LeaderElectionService.cs` | Anchor ping, election, successor, shutdown | ✅ NEW |
+| `Services/LeaderElectionService.cs` | Anchor ping, election, successor, shutdown, Neon SQL election | ✅ Sửa — inject IDatabaseService, host heartbeat 90 phút |
 | `Helpers/PeerTracker.cs` | Active clients tracking từ X-User-Name header | ✅ NEW |
-| `Models/LeaderRegistry.cs` | Leader registry model | ✅ NEW |
+| `Models/LeaderRegistry.cs` | Leader registry model (legacy, replaced by Neon) | ✅ NEW |
+| `Helpers/CredentialHelper.cs` | Windows Credential Manager CRUD cho DB connection | ✅ NEW |
+| `Helpers/ConnectionStringHelper.cs` | URI normalize, pooler detect, pooling policy | ✅ NEW |
+| `Services/IDatabaseService.cs` | Generic DB interface | ✅ NEW |
+| `Services/DatabaseService.cs` | NpgsqlDataSource singleton + retry + observable | ✅ NEW |
+| `Services/LeaderDbService.cs` | Leader election DB ops (heartbeat, renew, query, shutdown) | ✅ Sửa — inject IDatabaseService, lease 5700s |
+| `Tools/TestDbConnection/` | Standalone DB connection test tool | ✅ NEW |
 
 ## Features implemented
 
@@ -240,6 +257,38 @@ Context menu → ViewModel.DeleteTaskAsync
 | `DialogService.cs` | `PickFileAsync` signature: thêm `string? initialFolderPath = null`; thêm `OpenFileNameDialog` + `OpenFileName` struct + P/Invoke `GetOpenFileNameW`; thêm `using System.Runtime.InteropServices; using System.IO;` |
 | `TaskListCoordinator.cs:358` | `PickFileAsync(".pdf")` → `PickFileAsync(".pdf", taskPath)` |
 
+### 2026-07-06 — Neon PostgreSQL leader election + Credential Manager + tối ưu heartbeat 90 phút
+
+**Vấn đề:** OneDrive file-based leader election (`leader_registry.json`) gây race condition dual host do sync không kịp thời.
+
+**Giải pháp:**
+- Thay `leader_registry.json` bằng bảng `leader_nodes` trên Neon PostgreSQL
+- Connection string lưu trong Windows Credential Manager (`PasswordVault`), không phải `config.json`
+- `DatabaseService` singleton (`NpgsqlDataSource`) inject qua DI
+- Thêm `ConnectionStringHelper` tự động normalize URI→KV, strip `channel_binding`, auto-detect pooler endpoint
+- Thêm DB config card trong **User tab** Settings (PasswordBox + Save/Test/Clear)
+- Thêm `TestDbConnection` tool standalone (có thể test riêng không cần UI)
+
+**Tối ưu Neon Free Tier (100 compute hours/tháng):**
+- **Chỉ Host heartbeat** mỗi 90 phút (`RenewLeaseAsync`) — client không bao giờ ghi DB
+- **Lease_expire = 95 phút** — nếu host crash, DB tự expire lease sau 95 phút mới cho client promote
+- **Client dùng HTTP ping** (Flask API LAN, port 9877) để phát hiện host alive
+- **Reconcile** (SELECT + sticky guard) mỗi 30s — chỉ đọc, không tốn compute
+- Tổng compute: **~1.7h/ngày → ~51h/tháng ✅ trong 100h Free**
+
+**File thay đổi:**
+| File | Thay đổi |
+|------|----------|
+| `Helpers/CredentialHelper.cs` | Mới — PasswordVault CRUD |
+| `Helpers/ConnectionStringHelper.cs` | Mới — URI normalize, pooler detect, pooling policy |
+| `Services/IDatabaseService.cs` | Mới — generic DB interface |
+| `Services/DatabaseService.cs` | Mới — NpgsqlDataSource singleton + retry + observable |
+| `Services/LeaderDbService.cs` | Sửa — inject IDatabaseService, thêm RenewLeaseAsync, lease 5700s |
+| `Services/LeaderElectionService.cs` | Sửa — inject IDatabaseService, loop 3 timer (90 phút / 30s / 2 phút) |
+| `App.xaml.cs` | Sửa — DI registration IDatabaseService |
+| `Views/SettingsPage.xaml` + `.cs` | Sửa — DB config card trong User tab |
+| `TaskApp_WinUI3.csproj` | Sửa — thêm Npgsql, GenerateAssemblyInfo=false |
+
 ## Build notes
 
 - Must use `-r win-x64` flag: `dotnet build -r win-x64 .\TaskApp_WinUI3.csproj`
@@ -251,7 +300,8 @@ Context menu → ViewModel.DeleteTaskAsync
 - **`config.json`**: `SharedFolderUrl`, `AnchorIp`, `ApiPort`, `UserPaths` (username → OneDrive path), `UserEmails`
 - **`local_settings.json`** (auto-generated): persisted settings for unpackaged mode
 - **`scanned_folders.json`** (auto-generated): cached OneDrive folder mappings
-- **`leader_registry.json`** (auto-generated): host tracking, successor, active clients
+- **Windows Credential Manager** (via `PasswordVault`): Neon PostgreSQL connection string
+- **Neon PostgreSQL** (`leader_nodes` table): host tracking, lease, election (replaces `leader_registry.json`)
 - **Data format**: JSON array of TaskItem in `{OneDriveRoot}/Năm {year}/TaskApp/tasks.json`
 - **Legacy data**: also reads `tasks_legacy.json` (read-only, not overwritten)
 
@@ -276,29 +326,6 @@ Context menu → ViewModel.DeleteTaskAsync
 
 **Fix:** `RefreshCurrentFolderAsync()` rebuild cả TreeViewNode.Children từ ScanFolder mới, set `HasUnrealizedChildren` nếu có subfolder.
 
-## TODO: Fix dual host race condition (UDP Broadcast)
-
-### Vấn đề
-2+ máy cùng LAN cùng tự Host vì `leader_registry.json` qua OneDrive sync không kịp thời.
-
-### Giải pháp thay thế
-Bỏ phụ thuộc OneDrive cho election, dùng **UDP Broadcast** để discovery peers trong LAN.
-
-### File cần sửa
-| File | Thay đổi |
-|---|---|
-| `LeaderElectionService.cs` | Thêm UDP listener port 9878 + broadcast `{user}\|{ip}\|{port}` + bully algorithm (ping peers priority cao hơn) |
-| `ApiService.cs` | Start Flask API ở tất cả các mode (không chờ election) — ai nghe port 9877 đều phải phản hồi `/api/ping` |
-
-### Cơ chế
-```
-1. Mỗi máy start Flask API + UDP listener (port 9878)
-2. Broadcast "username|ip|9877" đến 255.255.255.255:9878
-3. Chờ 3s thu thập peer
-4. Ping HTTP từng peer priority cao hơn
-5. Có peer alive → Client, không ai → Host
-```
-
 ## Dependencies
 
 | Package | Version |
@@ -309,3 +336,4 @@ Bỏ phụ thuộc OneDrive cho election, dùng **UDP Broadcast** để discover
 | Microsoft.Windows.SDK.BuildTools | 10.0.28000.1839 |
 | Python (for transfer_server.py) | 3.10+ |
 | Flask (Python) | any |
+| Npgsql | 8.0.6 |

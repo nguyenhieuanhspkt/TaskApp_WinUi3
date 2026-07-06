@@ -53,6 +53,7 @@ namespace TaskApp_WinUI3
             var services = new ServiceCollection();
 
             // Đăng ký dịch vụ (Singleton)
+            services.AddSingleton<IDatabaseService, DatabaseService>();
             services.AddSingleton<ApiService>();
             services.AddSingleton<DialogService>();
             services.AddSingleton<IEmailAssignmentService, EmailAssignmentService>();
