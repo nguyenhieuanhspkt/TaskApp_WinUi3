@@ -27,7 +27,7 @@ namespace TaskApp_WinUI3.Services
         private DateTime _lastReconcile = DateTime.MinValue;
         private DateTime _lastLanCheck = DateTime.MinValue;
         private const int LeaseRenewIntervalMs = 5400000; // 90 minutes
-        private const int ReconcileIntervalMs = 30000; // 30 seconds
+        private const int ReconcileIntervalMs = 10000; // 10 seconds
         private const int LanCheckIntervalMs = 120000; // 2 minutes
         private string _startedAt = "";
 

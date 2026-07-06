@@ -331,6 +331,7 @@ namespace TaskApp_WinUI3.Views
                         ViewModel.ApiService.SetMode(ApiMode.Standalone);
                     }
                     UpdateSystemStatusUI();
+                    _ = ViewModel.LoadTasksAsync();
                 }
                 catch (Exception ex)
                 {
