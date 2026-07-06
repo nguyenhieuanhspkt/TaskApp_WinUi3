@@ -31,6 +31,7 @@ namespace TaskApp_WinUI3.Services
         private const int LanCheckIntervalMs = 120000; // 2 minutes
         private string _startedAt = "";
 
+        private readonly IDatabaseService _databaseService;
         private LeaderDbService? _dbService;
         private string? _currentHostNodeId;
         private string? _currentHostIp;
@@ -53,6 +54,7 @@ namespace TaskApp_WinUI3.Services
         public LeaderElectionService(IDatabaseService databaseService)
         {
             Current = this;
+            _databaseService = databaseService;
             _myUserName = ConfigLoader.CurrentUser;
             _myMachineName = Environment.MachineName;
             _myIp = ConfigLoader.GetMyIp();
@@ -146,7 +148,15 @@ namespace TaskApp_WinUI3.Services
 
         public async Task ReconcileNowAsync()
         {
-            if (!IsLanConnected || _dbService == null) return;
+            if (!IsLanConnected) return;
+
+            // Nếu DatabaseService được khởi tạo lại sau khi singleton đã tạo, tạo LeaderDbService mới
+            if (_dbService == null && _databaseService.IsInitialized)
+            {
+                _dbService = new LeaderDbService(_databaseService);
+            }
+
+            if (_dbService == null) return;
 
             await _reconcileLock.WaitAsync();
             try

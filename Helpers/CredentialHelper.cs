@@ -10,6 +10,7 @@ namespace TaskApp_WinUI3.Helpers
         {
             try
             {
+                DeleteConnectionString();
                 var vault = new PasswordVault();
                 vault.Add(new PasswordCredential(ResourceName, "DbConnectionString", connectionString));
             }

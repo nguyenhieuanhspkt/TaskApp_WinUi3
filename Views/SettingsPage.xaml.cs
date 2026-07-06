@@ -123,8 +123,22 @@ namespace TaskApp_WinUI3.Views
             try
             {
                 CredentialHelper.SaveConnectionString(connStr);
-                SetDbStatusDot(true);
-                DbStatusText.Text = "✅ Đã lưu connection string vào Credential Manager.";
+
+                // Cập nhật singleton DatabaseService với connection string mới
+                var dbService = App.Services.GetService(typeof(IDatabaseService)) as IDatabaseService;
+                if (dbService != null)
+                {
+                    bool ok = await dbService.ReinitializeAsync();
+                    SetDbStatusDot(ok);
+                    DbStatusText.Text = ok
+                        ? $"✅ Đã lưu và kết nối Database thành công!"
+                        : $"✅ Đã lưu vào Credential Manager nhưng kết nối thất bại: {dbService.LastError}";
+                }
+                else
+                {
+                    SetDbStatusDot(true);
+                    DbStatusText.Text = "✅ Đã lưu connection string vào Credential Manager.";
+                }
                 DbStatusText.Visibility = Visibility.Visible;
             }
             catch (Exception ex)
@@ -151,18 +165,23 @@ namespace TaskApp_WinUI3.Views
 
             try
             {
-                // Lưu tạm vào Credential Manager để DatabaseService dùng
+                // Lưu vào Credential Manager
                 Helpers.CredentialHelper.SaveConnectionString(connStr);
 
-                var dbService = new Services.DatabaseService();
-                bool ok = await dbService.TestConnectionAsync();
-
-                // Nếu test xong mà user chưa bấm "Lưu" thì xóa tạm
-                // (user sẽ lưu vĩnh viễn qua nút "Lưu vào Credential Manager")
-                SetDbStatusDot(ok);
-                DbStatusText.Text = ok
-                    ? "✅ Kết nối Database thành công! Bấm 'Lưu vào Credential Manager' để ghi nhớ."
-                    : "❌ Kết nối thất bại. Kiểm tra lại connection string và network.";
+                // Dùng DatabaseService singleton (đã Reinitialize từ Credential Manager)
+                var dbService = App.Services.GetService(typeof(IDatabaseService)) as IDatabaseService;
+                if (dbService == null)
+                {
+                    DbStatusText.Text = "❌ Lỗi: DatabaseService không khả dụng.";
+                }
+                else
+                {
+                    bool ok = await dbService.ReinitializeAsync();
+                    SetDbStatusDot(ok);
+                    DbStatusText.Text = ok
+                        ? "✅ Kết nối Database thành công! Bấm 'Lưu vào Credential Manager' để ghi nhớ."
+                        : $"❌ Kết nối thất bại. {dbService.LastError}";
+                }
             }
             catch (Exception ex)
             {

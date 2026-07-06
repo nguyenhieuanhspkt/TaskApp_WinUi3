@@ -16,6 +16,7 @@ namespace TaskApp_WinUI3.Services
 
         public bool IsConnected { get; private set; }
         public bool IsInitialized => _dataSource != null;
+        public string? LastError { get; private set; }
         public event EventHandler<bool>? ConnectionStateChanged;
 
         public NpgsqlDataSource DataSource =>
@@ -23,24 +24,70 @@ namespace TaskApp_WinUI3.Services
 
         public DatabaseService()
         {
+            InitializeFromCredentialManager();
+        }
+
+        private void InitializeFromCredentialManager()
+        {
             string? raw = CredentialHelper.GetConnectionString();
             if (string.IsNullOrEmpty(raw))
+            {
+                LastError = "Không tìm thấy connection string trong Credential Manager.";
                 return;
+            }
 
             try
             {
                 string normalized = ConnectionStringHelper.Normalize(raw);
                 normalized = ConnectionStringHelper.BuildWithPoolerPolicy(normalized);
                 _dataSource = NpgsqlDataSource.Create(normalized);
+                LastError = null;
             }
             catch (Exception ex)
             {
-                Debug.WriteLine($"[DatabaseService] Lỗi khởi tạo DataSource: {ex.Message}");
+                LastError = $"Lỗi khởi tạo DataSource: {ex.Message}";
+                Debug.WriteLine($"[DatabaseService] {LastError}");
+            }
+        }
+
+        public async Task<bool> ReinitializeAsync()
+        {
+            try
+            {
+                if (_disposed)
+                {
+                    LastError = "DatabaseService đã được dispose.";
+                    return false;
+                }
+
+                _dataSource?.Dispose();
+                _dataSource = null;
+                IsConnected = false;
+
+                InitializeFromCredentialManager();
+
+                if (!IsInitialized)
+                    return false;
+
+                return await TestConnectionAsync();
+            }
+            catch (Exception ex)
+            {
+                LastError = ex.Message;
+                Debug.WriteLine($"[DatabaseService] Reinitialize FAIL: {ex.Message}");
+                return false;
             }
         }
 
         public async Task<bool> TestConnectionAsync()
         {
+            if (!IsInitialized)
+            {
+                LastError = "Database chưa được khởi tạo. Vui lòng nhập connection string trong Settings.";
+                Debug.WriteLine($"[DatabaseService] TestConnection skipped: {LastError}");
+                return false;
+            }
+
             for (int i = 0; i < MaxRetries; i++)
             {
                 try
@@ -49,16 +96,19 @@ namespace TaskApp_WinUI3.Services
                     await using var cmd = new NpgsqlCommand("SELECT 1", conn);
                     await cmd.ExecuteScalarAsync();
                     IsConnected = true;
+                    LastError = null;
                     ConnectionStateChanged?.Invoke(this, true);
                     return true;
                 }
                 catch (Exception ex) when (i < MaxRetries - 1)
                 {
+                    LastError = ex.Message;
                     Debug.WriteLine($"[DatabaseService] Thử lần {i + 1} thất bại: {ex.Message}");
                     await Task.Delay(2000 * (i + 1));
                 }
                 catch (Exception ex)
                 {
+                    LastError = ex.Message;
                     Debug.WriteLine($"[DatabaseService] TestConnection FAIL: {ex.Message}");
                     IsConnected = false;
                     ConnectionStateChanged?.Invoke(this, false);
@@ -71,6 +121,9 @@ namespace TaskApp_WinUI3.Services
 
         public async Task<T?> ExecuteScalarAsync<T>(string sql, params NpgsqlParameter[] parameters)
         {
+            if (!IsInitialized)
+                throw new InvalidOperationException("Database chưa được khởi tạo.");
+
             try
             {
                 await using var conn = await DataSource.OpenConnectionAsync();
@@ -89,6 +142,9 @@ namespace TaskApp_WinUI3.Services
 
         public async Task<int> ExecuteNonQueryAsync(string sql, params NpgsqlParameter[] parameters)
         {
+            if (!IsInitialized)
+                throw new InvalidOperationException("Database chưa được khởi tạo.");
+
             try
             {
                 await using var conn = await DataSource.OpenConnectionAsync();
@@ -106,6 +162,9 @@ namespace TaskApp_WinUI3.Services
 
         public async Task<List<T>> ExecuteReaderAsync<T>(string sql, Func<NpgsqlDataReader, T> map, params NpgsqlParameter[] parameters)
         {
+            if (!IsInitialized)
+                throw new InvalidOperationException("Database chưa được khởi tạo.");
+
             var results = new List<T>();
             try
             {

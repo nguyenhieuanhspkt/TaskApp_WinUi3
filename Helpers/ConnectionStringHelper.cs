@@ -17,7 +17,14 @@ namespace TaskApp_WinUI3.Helpers
             if (builder.ContainsKey("channel_binding"))
                 builder.Remove("channel_binding");
 
-            return builder.ConnectionString;
+            // Npgsql 8.0.x URI parser có thể không nhận diện đúng sslmode=require
+            // trong query string (URI format). Force SslMode=Require cho Neon.
+            if (builder.SslMode == SslMode.Prefer)
+                builder.SslMode = SslMode.Require;
+
+            var result = builder.ConnectionString;
+
+            return result;
         }
 
         public static bool IsPoolerEndpoint(string normalized)

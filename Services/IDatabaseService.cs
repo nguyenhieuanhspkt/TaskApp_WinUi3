@@ -13,7 +13,9 @@ namespace TaskApp_WinUI3.Services
         event EventHandler<bool>? ConnectionStateChanged;
 
         NpgsqlDataSource DataSource { get; }
+        string? LastError { get; }
 
+        Task<bool> ReinitializeAsync();
         Task<bool> TestConnectionAsync();
         Task<T?> ExecuteScalarAsync<T>(string sql, params NpgsqlParameter[] parameters);
         Task<int> ExecuteNonQueryAsync(string sql, params NpgsqlParameter[] parameters);
