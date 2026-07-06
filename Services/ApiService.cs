@@ -301,7 +301,7 @@ namespace TaskApp_WinUI3.Services
 
             try
             {
-                string url = $"{_hostBaseUrl}/api/tasks/wait_change?mtime={mtime}";
+                string url = $"{_hostBaseUrl}/api/tasks/wait_change?mtime={mtime.ToString(System.Globalization.CultureInfo.InvariantCulture)}";
                 var result = await _httpClient.GetFromJsonAsync<TaskChangeResult>(url);
                 return result ?? new TaskChangeResult { Changed = false, Mtime = mtime };
             }
