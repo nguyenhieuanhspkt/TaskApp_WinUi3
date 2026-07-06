@@ -292,14 +292,11 @@ namespace TaskApp_WinUI3.ViewModels
         }
 
         private CancellationTokenSource? _longPollCts;
-        private System.IO.FileSystemWatcher? _fileWatcher;
-        private long _lastFileWatcherReloadTick = 0; // Interlocked-safe debounce
 
         public void Deactivate()
         {
             StopAutoRefresh();
             StopLongPolling();
-            StopFileWatcher();
         }
 
         public void UpdateLongPollingState(ApiMode mode)
@@ -307,87 +304,10 @@ namespace TaskApp_WinUI3.ViewModels
             if (mode == ApiMode.Client)
             {
                 StartLongPolling();
-                StopFileWatcher();
             }
             else
             {
                 StopLongPolling();
-                StartFileWatcher();
-            }
-        }
-
-        private void StartFileWatcher()
-        {
-            try
-            {
-                StopFileWatcher();
-
-                string? oneDriveRoot = _apiService.GetRootPath();
-                if (string.IsNullOrEmpty(oneDriveRoot) || !System.IO.Directory.Exists(oneDriveRoot))
-                {
-                    System.Diagnostics.Debug.WriteLine("[FileWatcher] OneDrive root path does not exist, skipping.");
-                    return;
-                }
-
-                _fileWatcher = new System.IO.FileSystemWatcher(oneDriveRoot, "tasks.json")
-                {
-                    IncludeSubdirectories = true,
-                    NotifyFilter = System.IO.NotifyFilters.LastWrite | System.IO.NotifyFilters.FileName | System.IO.NotifyFilters.Size
-                };
-
-                _fileWatcher.Changed += OnTasksFileChanged;
-                _fileWatcher.Created += OnTasksFileChanged;
-                _fileWatcher.EnableRaisingEvents = true;
-                System.Diagnostics.Debug.WriteLine($"[FileWatcher] Started monitoring root path: {oneDriveRoot}");
-            }
-            catch (Exception ex)
-            {
-                System.Diagnostics.Debug.WriteLine($"[FileWatcher] Start error: {ex.Message}");
-            }
-        }
-
-        private void StopFileWatcher()
-        {
-            try
-            {
-                if (_fileWatcher != null)
-                {
-                    _fileWatcher.EnableRaisingEvents = false;
-                    _fileWatcher.Changed -= OnTasksFileChanged;
-                    _fileWatcher.Created -= OnTasksFileChanged;
-                    _fileWatcher.Dispose();
-                    _fileWatcher = null;
-                    System.Diagnostics.Debug.WriteLine("[FileWatcher] Stopped monitoring.");
-                }
-            }
-            catch (Exception ex)
-            {
-                System.Diagnostics.Debug.WriteLine($"[FileWatcher] Stop error: {ex.Message}");
-            }
-        }
-
-        private void OnTasksFileChanged(object sender, System.IO.FileSystemEventArgs e)
-        {
-            // Thread-safe debounce: dùng Interlocked để tránh race condition khi
-            // OneDrive ghi file nhiều lần liên tiếp (scan, upload, verify hash)
-            long now = DateTime.UtcNow.Ticks;
-            long last = System.Threading.Interlocked.Read(ref _lastFileWatcherReloadTick);
-            if (now - last < TimeSpan.FromSeconds(2).Ticks)
-                return;
-
-            // Chỉ 1 thread thắng CAS mới được tiếp tục
-            if (System.Threading.Interlocked.CompareExchange(ref _lastFileWatcherReloadTick, now, last) != last)
-                return;
-
-            if (_dispatcherQueue != null)
-            {
-                _dispatcherQueue.TryEnqueue(async () =>
-                {
-                    System.Diagnostics.Debug.WriteLine($"[FileWatcher] File {e.Name} changed, reloading tasks.");
-                    // Không gọi InvalidateCache() ở đây — GetTasksAsync() tự phát hiện
-                    // qua mtime dict và chỉ đọc lại file khi thực sự cần
-                    await LoadTasksAsync(true);
-                });
             }
         }
 

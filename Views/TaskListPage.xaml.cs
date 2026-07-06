@@ -138,7 +138,10 @@ namespace TaskApp_WinUI3.Views
 
                 ViewModel.UpdateLongPollingState(ViewModel.ApiService.CurrentMode);
                 await ViewModel.LoadTasksAsync();
-                ViewModel.StartAutoRefresh();
+                // Host/Standalone: 5s (không có long polling, dùng timer nư bù)
+                // Client: 15s (long polling xử lý tức thời, timer chỉ để dự phòng)
+                int refreshMs = ViewModel.ApiService.CurrentMode == ApiMode.Client ? 15000 : 5000;
+                ViewModel.StartAutoRefresh(refreshMs);
 
                 UpdateSystemStatusUI();
 
@@ -339,6 +342,9 @@ namespace TaskApp_WinUI3.Views
                     }
                     ViewModel.UpdateLongPollingState(ViewModel.ApiService.CurrentMode);
                     UpdateSystemStatusUI();
+                    ViewModel.StopAutoRefresh();
+                    int refreshMs = ViewModel.ApiService.CurrentMode == ApiMode.Client ? 15000 : 5000;
+                    ViewModel.StartAutoRefresh(refreshMs);
                     _ = ViewModel.LoadTasksAsync();
                 }
                 catch (Exception ex)
