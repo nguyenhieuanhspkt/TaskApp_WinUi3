@@ -343,6 +343,24 @@ Context menu → ViewModel.DeleteTaskAsync
 | `Services/LeaderElectionService.cs` | Giảm `ReconcileIntervalMs` xuống 10 giây |
 | `Views/TaskListPage.xaml.cs` | Thêm `LoadTasksAsync()` trong sự kiện `OnLeaderModeChanged` |
 
+### 2026-07-06 — Cập nhật danh sách hồ sơ tức thời qua HTTP Long Polling
+
+**Vấn đề:**
+Khi một máy trạm tạo mới/sửa/xóa hồ sơ, các máy trạm khác (Client) phải đợi chu kỳ quét tự động (15 giây) hoặc bấm nút Refresh thủ công mới nhìn thấy sự thay đổi. Người dùng muốn thay đổi này xuất hiện tức thời (real-time).
+
+**Giải pháp:**
+- **Phía Python Server**: Bổ sung endpoint `/api/tasks/wait_change` nhận tham số `mtime`. Server sẽ giữ kết nối (long polling) tối đa 20 giây và liên tục kiểm tra thời gian sửa đổi (mtime) của file `tasks.json`. Nếu file được sửa đổi (bởi Host hoặc Client), Server lập tức trả về phản hồi kèm theo `mtime` mới.
+- **Phía C# Client**: Khi chuyển sang chế độ Client, ViewModel khởi động một Task chạy ngầm (`StartLongPolling`) liên tục gửi yêu cầu HTTP long polling tới Host. Nếu Host báo có thay đổi dữ liệu, Client ngay lập tức kích hoạt hàm nạp lại dữ liệu im lặng `LoadTasksAsync(true)` để cập nhật danh sách hồ sơ tức thời. Khi tắt hoặc đổi chế độ, vòng lặp long polling được giải phóng sạch sẽ.
+
+**File thay đổi:**
+| File | Thay đổi |
+|------|----------|
+| `transfer_server.py` | Bổ sung endpoint `/api/tasks/wait_change` hỗ trợ long polling theo file `tasks.json` mtime |
+| `Tools/transfer_server.exe` | Đóng gói lại file chạy Python mới chứa route mới |
+| `Services/ApiService.cs` | Bổ sung phương thức `CheckTaskChangeAsync` để gọi endpoint wait_change |
+| `ViewModels/TaskListViewModel.cs` | Bổ sung các phương thức điều phối `StartLongPolling`, `StopLongPolling`, và vòng lặp check thay đổi ngầm |
+| `Views/TaskListPage.xaml.cs` | Tích hợp bật/tắt Long Polling trong `OnNavigatedTo`, `OnNavigatedFrom` và `OnLeaderModeChanged` |
+
 ## Build notes
 
 - Must use `-r win-x64` flag: `dotnet build -r win-x64 .\TaskApp_WinUI3.csproj`
