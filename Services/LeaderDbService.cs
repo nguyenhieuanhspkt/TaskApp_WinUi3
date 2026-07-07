@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.Threading.Tasks;
@@ -12,25 +12,32 @@ namespace TaskApp_WinUI3.Services
         public const int LeaseSeconds = 5700; // 95 minutes
 
         private readonly IDatabaseService _db;
-        private readonly NpgsqlDataSource _ds;
 
+        // Constructor bây giờ cực kỳ an toàn, chỉ nhận Dependency Injection
         public LeaderDbService(IDatabaseService databaseService)
         {
             _db = databaseService;
-            try { _ds = databaseService.DataSource; } catch { _ds = null; }
         }
 
         public async Task<bool> TestConnectionAsync()
         {
+            // Ủy quyền việc test kết nối cho DatabaseService (đã có cơ chế retry)
             return await _db.TestConnectionAsync();
         }
 
         public async Task HeartbeatAsync(NodeInfo node)
         {
-            if (_ds == null) return;
+            // Kiểm tra an toàn: Nếu chưa đọc được .env, bỏ qua, không làm sập app
+            if (!_db.IsInitialized)
+            {
+                Debug.WriteLine("[LeaderDb] Heartbeat skipped: Database chưa khởi tạo.");
+                return;
+            }
+
             try
             {
-                await using var conn = await _ds.OpenConnectionAsync();
+                // Mở kết nối trực tiếp từ _db.DataSource
+                await using var conn = await _db.DataSource.OpenConnectionAsync();
 
                 const string sql = @"
                     INSERT INTO leader_nodes (node_id, user_name, machine_name, ip, status, can_host, device_priority, last_seen, lease_expire, started_at, updated_at)
@@ -59,10 +66,17 @@ namespace TaskApp_WinUI3.Services
         public async Task<List<NodeInfo>> GetAliveNodesAsync()
         {
             var result = new List<NodeInfo>();
-            if (_ds == null) return result;
+
+            // Kiểm tra an toàn
+            if (!_db.IsInitialized)
+            {
+                Debug.WriteLine("[LeaderDb] GetAliveNodes skipped: Database chưa khởi tạo.");
+                return result;
+            }
+
             try
             {
-                await using var conn = await _ds.OpenConnectionAsync();
+                await using var conn = await _db.DataSource.OpenConnectionAsync();
 
                 const string sql = @"
                     SELECT node_id, user_name, machine_name, ip, status, can_host, device_priority,
@@ -72,6 +86,7 @@ namespace TaskApp_WinUI3.Services
 
                 await using var cmd = new NpgsqlCommand(sql, conn);
                 await using var reader = await cmd.ExecuteReaderAsync();
+
                 while (await reader.ReadAsync())
                 {
                     result.Add(new NodeInfo
@@ -98,15 +113,18 @@ namespace TaskApp_WinUI3.Services
             {
                 Debug.WriteLine($"[LeaderDb] GetAliveNodes FAIL: {ex.Message}");
             }
+
             return result;
         }
 
         public async Task RenewLeaseAsync(string nodeId)
         {
-            if (_ds == null) return;
+            // Kiểm tra an toàn
+            if (!_db.IsInitialized) return;
+
             try
             {
-                await using var conn = await _ds.OpenConnectionAsync();
+                await using var conn = await _db.DataSource.OpenConnectionAsync();
                 const string sql = @"
                     UPDATE leader_nodes
                     SET last_seen = NOW(),
@@ -125,10 +143,12 @@ namespace TaskApp_WinUI3.Services
 
         public async Task MarkShutdownAsync(string nodeId)
         {
-            if (_ds == null) return;
+            // Kiểm tra an toàn
+            if (!_db.IsInitialized) return;
+
             try
             {
-                await using var conn = await _ds.OpenConnectionAsync();
+                await using var conn = await _db.DataSource.OpenConnectionAsync();
 
                 const string sql = @"
                     UPDATE leader_nodes

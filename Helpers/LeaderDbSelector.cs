@@ -1,7 +1,7 @@
 using System;
-using System.Collections.Generic;
 using System.IO;
 using System.Text.Json;
+using System.Collections.Generic;
 
 namespace TaskApp_WinUI3.Helpers
 {
@@ -26,7 +26,23 @@ namespace TaskApp_WinUI3.Helpers
                     var dict = JsonSerializer.Deserialize<Dictionary<string, string>>(json);
                     if (dict != null && dict.TryGetValue("backend", out var backend))
                         ActiveBackend = backend;
+                    return;
                 }
+
+                // If no pref file, try to auto-detect available backend:
+                // prefer Mongo when a connection string is available (PasswordVault or .env)
+                try
+                {
+                    var mongoCs = CredentialHelper.GetMongoConnectionString();
+                    if (!string.IsNullOrEmpty(mongoCs))
+                    {
+                        ActiveBackend = MongoKey;
+                        return;
+                    }
+                }
+                catch { }
+
+                // default remains NeonKey
             }
             catch { }
         }

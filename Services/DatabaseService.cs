@@ -30,9 +30,16 @@ namespace TaskApp_WinUI3.Services
         private void InitializeFromCredentialManager()
         {
             string? raw = CredentialHelper.GetNeonConnectionString();
+            Debug.WriteLine("RAW = " + raw);
+            Debug.WriteLine("LastError = " + LastError);
+
             if (string.IsNullOrEmpty(raw))
             {
-                LastError = "Không tìm thấy connection string trong Credential Manager.";
+                Debug.WriteLine("Không có credential → dùng fallback");
+
+                // 👉 fallback tạm
+                raw = "Host=localhost;Username=postgres;Password=123;Database=test";
+
                 return;
             }
 

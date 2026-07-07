@@ -7,10 +7,8 @@ using Microsoft.UI.Xaml.Media;
 using Microsoft.UI.Xaml.Navigation;
 using Microsoft.UI.Xaml.Shapes;
 using System;
-using System.Collections.Generic;
 using System.IO;
-using System.Linq;
-using System.Runtime.InteropServices.WindowsRuntime;
+using System.Diagnostics;
 using System.Threading.Tasks;
 using Microsoft.Extensions.DependencyInjection;
 using TaskApp_WinUI3.Helpers;
@@ -20,6 +18,7 @@ using Windows.ApplicationModel;
 using Windows.ApplicationModel.Activation;
 using Windows.Foundation;
 using Windows.Foundation.Collections;
+using System.Diagnostics;
 
 // To learn more about WinUI, the WinUI project structure,
 // and more about our project templates, see: http://aka.ms/winui-project-info.
@@ -58,13 +57,33 @@ namespace TaskApp_WinUI3
             services.AddSingleton<MongoLeaderService>();
             services.AddSingleton<ILeaderElectionDb>(sp =>
             {
-                bool useMongo = string.Equals(
-                    Helpers.LeaderDbSelector.ActiveBackend,
-                    Helpers.LeaderDbSelector.MongoKey,
-                    StringComparison.OrdinalIgnoreCase);
-                return useMongo
-                    ? sp.GetRequiredService<MongoLeaderService>() as ILeaderElectionDb
-                    : new NeonLeaderDbService(sp.GetRequiredService<IDatabaseService>());
+                var mongo = sp.GetRequiredService<MongoLeaderService>();
+                try
+                {
+                    // Prefer MongoDB when it's initialized and a TestConnection check succeeds.
+                    if (mongo.IsInitialized)
+                    {
+                        bool mongoOk = Task.Run(() => mongo.TestConnectionAsync()).GetAwaiter().GetResult();
+                        if (mongoOk)
+                        {
+                                Debug.WriteLine("[DI] Using MongoLeaderService for ILeaderElectionDb.");
+                            return mongo as ILeaderElectionDb;
+                        }
+                        Debug.WriteLine("[DI] MongoLeaderService available but TestConnectionAsync failed.");
+                    }
+                    else
+                    {
+                        Debug.WriteLine("[DI] MongoLeaderService not initialized (no connection string).");
+                    }
+                }
+                catch (Exception ex)
+                {
+                    Debug.WriteLine($"[DI] MongoLeaderService check failed: {ex.Message}");
+                }
+
+                // Fallback to Neon (Postgres). NeonLeaderDbService will safely handle missing DB.
+                Debug.WriteLine("[DI] Falling back to NeonLeaderDbService for ILeaderElectionDb.");
+                return new NeonLeaderDbService(sp.GetRequiredService<IDatabaseService>());
             });
             services.AddSingleton<ApiService>();
             services.AddSingleton<DialogService>();
