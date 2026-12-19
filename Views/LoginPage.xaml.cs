@@ -4,6 +4,7 @@ using System;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
+using System.Linq;
 using System.Threading.Tasks;
 using TaskApp_WinUI3.Helpers;
 using TaskApp_WinUI3.Services;
@@ -14,6 +15,8 @@ namespace TaskApp_WinUI3.Views
 {
     public sealed partial class LoginPage : Page
     {
+        private string? _resolvedLocalPath;
+
         public LoginPage()
         {
             this.InitializeComponent();
@@ -35,11 +38,14 @@ namespace TaskApp_WinUI3.Views
                     return;
                 }
 
+                _resolvedLocalPath = null;
                 if (!await ValidateUserEnvironment(selectedUser)) return;
 
                 var (admin, user) = SettingsService.LoadSettings();
                 string? resolvedEmail = ConfigLoader.GetEmailForUser(selectedUser);
-                string? resolvedLocalPath = ConfigLoader.GetPathForUser(selectedUser);
+                string? resolvedLocalPath = !string.IsNullOrEmpty(_resolvedLocalPath)
+                    ? _resolvedLocalPath
+                    : ConfigLoader.GetPathForUser(selectedUser);
 
                 if (!string.IsNullOrEmpty(resolvedEmail))
                     user.UserEmail = resolvedEmail;
@@ -95,18 +101,184 @@ namespace TaskApp_WinUI3.Views
             }
         }
 
-        // Phương thức kiểm tra thư mục riêng biệt
+        // Phương thức kiểm tra thư mục riêng biệt (có tự động dò OneDrive & cho chọn thủ công)
         private async Task<bool> ValidateUserEnvironment(string username)
         {
+            // 1. Kiểm tra đường dẫn từ config.json / Tauri sync theo user
             string? path = ConfigLoader.GetPathForUser(username);
-
-            if (string.IsNullOrEmpty(path) || !Directory.Exists(path))
+            if (!string.IsNullOrEmpty(path) && Directory.Exists(path))
             {
-                await ShowMessage("Lỗi xác thực OneDrive",
-                    $"Không tìm thấy thư mục làm việc hợp lệ cho tài khoản '{username}'.\nĐường dẫn yêu cầu: {path}");
-                return false;
+                _resolvedLocalPath = path;
+                return true;
             }
-            return true;
+
+            // 2. Fallback: Kiểm tra đường dẫn đã lưu trước đó trong SettingsService
+            var (admin, user) = SettingsService.LoadSettings();
+            if (!string.IsNullOrEmpty(user.LocalRootPath) && Directory.Exists(user.LocalRootPath))
+            {
+                _resolvedLocalPath = user.LocalRootPath;
+                return true;
+            }
+
+            // 3. Fallback: Kiểm tra RootFolder trong app_config.json của TaskApp_Tauri (dù khác SelectedUser)
+            var tauriApp = TauriCryptoHelper.TryLoadTauriAppConfig();
+            if (tauriApp != null && !string.IsNullOrWhiteSpace(tauriApp.RootFolder) && Directory.Exists(tauriApp.RootFolder))
+            {
+                _resolvedLocalPath = tauriApp.RootFolder.Trim();
+                return true;
+            }
+
+            // 4. Fallback: Tự động dò tìm thư mục OneDrive trên máy
+            string? detected = AutoDetectOneDriveRoot();
+            if (!string.IsNullOrEmpty(detected) && Directory.Exists(detected))
+            {
+                _resolvedLocalPath = detected;
+                return true;
+            }
+
+            // 5. Hỏi người dùng chọn thư mục thủ công qua FolderPicker
+            var dialog = new ContentDialog
+            {
+                Title = "Chưa tìm thấy thư mục OneDrive",
+                Content = $"Không tìm thấy thư mục làm việc tự động cho tài khoản '{username}'.\n" +
+                          (string.IsNullOrEmpty(path) ? string.Empty : $"Đường dẫn cấu hình: {path}\n") +
+                          "Vui lòng chọn thư mục gốc (VD: Tổ Thẩm định) trên OneDrive của máy này.",
+                PrimaryButtonText = "Chọn thư mục...",
+                CloseButtonText = "Hủy",
+                DefaultButton = ContentDialogButton.Primary,
+                XamlRoot = this.XamlRoot
+            };
+
+            if (await dialog.ShowAsync() == ContentDialogResult.Primary)
+            {
+                string? pickedPath = await PickOneDriveFolderAsync();
+                if (!string.IsNullOrEmpty(pickedPath) && Directory.Exists(pickedPath))
+                {
+                    _resolvedLocalPath = pickedPath;
+                    return true;
+                }
+            }
+
+            return false;
+        }
+
+        private static string? AutoDetectOneDriveRoot()
+        {
+            var oneDriveRoots = new List<string>();
+
+            void AddCandidate(string? dir)
+            {
+                if (!string.IsNullOrWhiteSpace(dir) && Directory.Exists(dir) &&
+                    !oneDriveRoots.Contains(dir, StringComparer.OrdinalIgnoreCase))
+                {
+                    oneDriveRoots.Add(dir);
+                }
+            }
+
+            // Kiểm tra biến môi trường Windows và thư mục người dùng
+            AddCandidate(Environment.GetEnvironmentVariable("OneDriveCommercial"));
+            AddCandidate(Environment.GetEnvironmentVariable("OneDrive"));
+            AddCandidate(Environment.GetEnvironmentVariable("OneDriveConsumer"));
+
+            string userProfile = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
+            if (!string.IsNullOrEmpty(userProfile))
+            {
+                AddCandidate(Path.Combine(userProfile, "OneDrive - EVN"));
+                AddCandidate(Path.Combine(userProfile, "OneDrive"));
+            }
+
+            // Quét các ổ đĩa cố định (C:, D:, E:, ...)
+            try
+            {
+                foreach (var drive in DriveInfo.GetDrives())
+                {
+                    if (!drive.IsReady || drive.DriveType != DriveType.Fixed) continue;
+                    string root = drive.RootDirectory.FullName;
+
+                    AddCandidate(Path.Combine(root, "OneDrive - EVN"));
+                    AddCandidate(Path.Combine(root, "OneDrive"));
+
+                    try
+                    {
+                        foreach (string subDir in Directory.GetDirectories(root, "onedrive*"))
+                        {
+                            AddCandidate(Path.Combine(subDir, "OneDrive - EVN"));
+                            AddCandidate(subDir);
+                        }
+                    }
+                    catch { }
+                }
+            }
+            catch { }
+
+            string[] preferredSubFolders =
+            {
+                "Tổ Thẩm định",
+                "Tệp của Nguyễn Anh Hiếu - Tổ Thẩm định",
+                "Nguyễn Anh Hiếu's files - Tổ Thẩm định"
+            };
+
+            foreach (string odRoot in oneDriveRoots)
+            {
+                foreach (string sub in preferredSubFolders)
+                {
+                    string candidate = Path.Combine(odRoot, sub);
+                    if (Directory.Exists(candidate))
+                        return candidate;
+                }
+
+                // Tìm thư mục con có chứa "Tổ Thẩm định" hoặc có cấu trúc "Năm 20xx"
+                try
+                {
+                    foreach (string dir in Directory.GetDirectories(odRoot))
+                    {
+                        string name = Path.GetFileName(dir);
+                        if (name.Contains("Tổ Thẩm định", StringComparison.OrdinalIgnoreCase))
+                            return dir;
+
+                        if (Directory.GetDirectories(dir, "Năm 20*").Any())
+                            return dir;
+                    }
+                }
+                catch { }
+            }
+
+            return null;
+        }
+
+        private async Task<string?> PickOneDriveFolderAsync()
+        {
+            try
+            {
+                var folderPicker = new Windows.Storage.Pickers.FolderPicker();
+                folderPicker.FileTypeFilter.Add("*");
+
+                IntPtr hWnd = GetWindowHandle();
+                WinRT.Interop.InitializeWithWindow.Initialize(folderPicker, hWnd);
+
+                var folder = await folderPicker.PickSingleFolderAsync();
+                return folder?.Path;
+            }
+            catch (Exception ex)
+            {
+                await ShowMessage("Lỗi chọn thư mục", $"Không thể mở hộp thoại chọn thư mục: {ex.Message}");
+                return null;
+            }
+        }
+
+        private IntPtr GetWindowHandle()
+        {
+            IntPtr hWnd = IntPtr.Zero;
+            if (this.XamlRoot != null && this.XamlRoot.ContentIslandEnvironment != null)
+            {
+                var windowId = this.XamlRoot.ContentIslandEnvironment.AppWindowId;
+                hWnd = Microsoft.UI.Win32Interop.GetWindowFromWindowId(windowId);
+            }
+            if (hWnd == IntPtr.Zero)
+            {
+                hWnd = Process.GetCurrentProcess().MainWindowHandle;
+            }
+            return hWnd;
         }
 
         // Hàm hỗ trợ hiển thị ContentDialog
