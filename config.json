@@ -1,16 +1,12 @@
 {
+  "FollowTauriWorkspaceConfig": true,
+  "NasSharePath": "",
+  "NasBackupPath": "",
   "SharedFolderUrl": "https://cmsihn-my.sharepoint.com/:f:/g/personal/hieuna_vinhtan4tpp_evn_com_vn/IgBx8GnP7y1dR7skioSE7htzAQgljjFw6wCeyiXJ9dIzUEk?e=r3eB5T",
   "TenantId": "ef04341b-43f5-4419-b8e5-e2fb0723fbc2",
   "ClientId": "6fd72685-9d0c-4d00-8795-6fab9210f094",
   "PrivateFolderUrl": "",
-  "AnchorIp": "10.156.42.201",
-  "ApiPort": 9876,
-  "UserPaths": {
-    "hoangbh": "D:\\onedrive_bh\\OneDrive - EVN\\Nguy\u1EC5n Anh Hi\u1EBFu\u0027s files - T\u1ED5 Th\u1EA9m \u0111\u1ECBnh",
-    "kietnht": "E:\\OneDrive - EVN\\T\u1EC7p c\u1EE7a Nguy\u1EC5n Anh Hi\u1EBFu - T\u1ED5 Th\u1EA9m \u0111\u1ECBnh",
-    "chinvn": "D:\\OneDrive - EVN\\T\u1EC7p c\u1EE7a Nguy\u1EC5n Anh Hi\u1EBFu - T\u1ED5 Th\u1EA9m \u0111\u1ECBnh",
-    "hieuna": "D:\\onedrive_hieuna\\OneDrive - EVN\\T\u1ED5 Th\u1EA9m \u0111\u1ECBnh"
-  },
+  "UserPaths": {},
   "UserEmails": {
     "hoangbh": "hoangbh.vinhtan4tpp@evn.com.vn",
     "kietnht": "kietnht.vinhtan4tpp@evn.com.vn",
@@ -18,21 +14,21 @@
     "hieuna": "hieuna.vinhtan4tpp@evn.com.vn"
   },
   "UserPrivateNames": {
-    "kietnht": "Ki\u1EC7t",
+    "kietnht": "Kiệt",
     "chinvn": "Chi",
-    "hieuna": "Hi\u1EBFu"
+    "hieuna": "Hiếu"
   },
   "UserPrivatePaths": {
-    "hoangbh": "T\u1ED5 Th\u1EA9m \u0111\u1ECBnh",
-    "kietnht": "T\u1EC7p c\u1EE7a B\u00F9i Huy Ho\u00E0ng - Ki\u1EC7t",
-    "chinvn": "T\u1EC7p c\u1EE7a B\u00F9i Huy Ho\u00E0ng - Chi",
-    "hieuna": "T\u1EC7p c\u1EE7a B\u00F9i Huy Ho\u00E0ng - Hi\u1EBFu"
+    "hoangbh": "Tổ Thẩm định",
+    "kietnht": "Tệp của Bùi Huy Hoàng - Kiệt",
+    "chinvn": "Tệp của Bùi Huy Hoàng - Chi",
+    "hieuna": "Tệp của Bùi Huy Hoàng - Hiếu"
   },
   "UserDisplayNames": {
-    "hoangbh": "B\u00F9i Huy Ho\u00E0ng",
-    "kietnht": "Nguy\u1EC5n Hu\u1EF3nh Tu\u1EA5n Ki\u1EC7t",
-    "chinvn": "Nguy\u1EC5n V\u0169 Nh\u01B0 Chi",
-    "hieuna": "Nguy\u1EC5n Anh Hi\u1EBFu"
+    "hoangbh": "Bùi Huy Hoàng",
+    "kietnht": "Nguyễn Huỳnh Tuấn Kiệt",
+    "chinvn": "Nguyễn Vũ Như Chi",
+    "hieuna": "Nguyễn Anh Hiếu"
   },
   "UserInitials": {
     "hoangbh": "BH",
@@ -56,7 +52,7 @@
   },
   "EwsUrl": "https://mail.vinhtan4tpp.evn.vn/EWS/Exchange.asmx",
   "EwsManagerEmails": "hoangbh@vinhtan4tpp.evn.vn",
-  "EwsEmail": "hieuna@vinhtan4tpp.evn.vn",
+  "EwsEmail": "",
   "EwsPass": "",
   "EwsFolder": ""
 }

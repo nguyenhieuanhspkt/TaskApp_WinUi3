@@ -1,4 +1,4 @@
-using Microsoft.UI.Xaml;
+﻿using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Controls.Primitives;
 using Microsoft.UI.Xaml.Data;
@@ -41,7 +41,6 @@ namespace TaskApp_WinUI3
             AppDomain.CurrentDomain.UnhandledException += CurrentDomain_UnhandledException;
             TaskScheduler.UnobservedTaskException += TaskScheduler_UnobservedTaskException;
             TaskApp_WinUI3.Helpers.ConfigLoader.Initialize();
-            TaskApp_WinUI3.Helpers.LeaderDbSelector.Load();
 
             // Khởi tạo DI Container
             Services = ConfigureServices();
@@ -53,43 +52,10 @@ namespace TaskApp_WinUI3
             var services = new ServiceCollection();
 
             // Đăng ký dịch vụ (Singleton)
-            services.AddSingleton<IDatabaseService, DatabaseService>();
-            services.AddSingleton<MongoLeaderService>();
-            services.AddSingleton<ILeaderElectionDb>(sp =>
-            {
-                var mongo = sp.GetRequiredService<MongoLeaderService>();
-                try
-                {
-                    // Prefer MongoDB when it's initialized and a TestConnection check succeeds.
-                    if (mongo.IsInitialized)
-                    {
-                        bool mongoOk = Task.Run(() => mongo.TestConnectionAsync()).GetAwaiter().GetResult();
-                        if (mongoOk)
-                        {
-                                Debug.WriteLine("[DI] Using MongoLeaderService for ILeaderElectionDb.");
-                            return mongo as ILeaderElectionDb;
-                        }
-                        Debug.WriteLine("[DI] MongoLeaderService available but TestConnectionAsync failed.");
-                    }
-                    else
-                    {
-                        Debug.WriteLine("[DI] MongoLeaderService not initialized (no connection string).");
-                    }
-                }
-                catch (Exception ex)
-                {
-                    Debug.WriteLine($"[DI] MongoLeaderService check failed: {ex.Message}");
-                }
-
-                // Fallback to Neon (Postgres). NeonLeaderDbService will safely handle missing DB.
-                Debug.WriteLine("[DI] Falling back to NeonLeaderDbService for ILeaderElectionDb.");
-                return new NeonLeaderDbService(sp.GetRequiredService<IDatabaseService>());
-            });
+            services.AddSingleton<NasDataService>();
             services.AddSingleton<ApiService>();
             services.AddSingleton<DialogService>();
             services.AddSingleton<IEmailAssignmentService, EmailAssignmentService>();
-            services.AddSingleton<LeaderElectionService>();
-            services.AddSingleton<LanTransferService>();
 
             // Đăng ký ViewModels (Transient)
             services.AddTransient<TaskListViewModel>();
@@ -124,24 +90,7 @@ namespace TaskApp_WinUI3
         protected override void OnLaunched(Microsoft.UI.Xaml.LaunchActivatedEventArgs args)
         {
             _window = new MainWindow();
-            _window.Closed += OnWindowClosed;
             _window.Activate();
-        }
-
-        private async void OnWindowClosed(object sender, WindowEventArgs args)
-        {
-            try
-            {
-                var leaderService = Services.GetService<LeaderElectionService>();
-                if (leaderService != null)
-                {
-                    await leaderService.PrepareShutdownAsync();
-                }
-            }
-            catch (Exception ex)
-            {
-                System.Diagnostics.Debug.WriteLine($"[App] Lỗi shutdown hook: {ex.Message}");
-            }
         }
     }
 }

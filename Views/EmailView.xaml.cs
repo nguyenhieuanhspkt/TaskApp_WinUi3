@@ -195,17 +195,6 @@ namespace TaskApp_WinUI3.Views
             await LoadEmailsAsync();
         }
 
-        private void OnSwitchToActivityClick(object sender, RoutedEventArgs e)
-        {
-            if (this.Frame != null)
-            {
-                if (this.Frame.CanGoBack)
-                    this.Frame.GoBack();
-                else
-                    this.Frame.Navigate(typeof(RecentActivityView), _viewModel);
-            }
-        }
-
         private static string MapCategoryFromUI(ComboBox comboBox)
         {
             string display = (comboBox.SelectedItem as ComboBoxItem)?.Content?.ToString() ?? "Khác";

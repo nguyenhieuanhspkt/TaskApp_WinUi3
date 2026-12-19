@@ -102,180 +102,58 @@ namespace TaskApp_WinUI3.Views
             }
         }
 
-        private void SetDbStatusDot(bool configured)
+        private void SetNasStatusDot(bool ok)
         {
-            DbStatusDot.Fill = configured
+            NasStatusDot.Fill = ok
                 ? new Microsoft.UI.Xaml.Media.SolidColorBrush(Microsoft.UI.Colors.LimeGreen)
                 : new Microsoft.UI.Xaml.Media.SolidColorBrush(Microsoft.UI.Colors.Gray);
-            DbStatusDot.Opacity = configured ? 1.0 : 0.4;
+            NasStatusDot.Opacity = ok ? 1.0 : 0.4;
         }
 
-        private bool IsMongoBackend => DbBackendCombo.SelectedItem is ComboBoxItem item && item.Tag?.ToString() == "mongo";
-
-        private void OnDbBackendSelectionChanged(object sender, SelectionChangedEventArgs e)
+        private void OnSaveNasConfigClick(object sender, RoutedEventArgs e)
         {
-            if (DbConnectionLabel == null) return; // XAML chưa load xong
-            bool isMongo = IsMongoBackend;
-            DbConnectionLabel.Text = isMongo
-                ? "Connection String (MongoDB Atlas)"
-                : "Connection String (Neon PostgreSQL)";
-            DbPasswordBox.PlaceholderText = isMongo
-                ? "mongodb+srv://user:pass@cluster.xxxxx.mongodb.net/taskapp"
-                : "Host=...;Database=...;Username=...;Password=...;sslmode=require";
+            ConfigLoader.NasSharePath = NasSharePathTextBox.Text.Trim();
+            ConfigLoader.NasBackupPath = NasBackupPathTextBox.Text.Trim();
+            ConfigLoader.SaveConfig();
 
-            // Lưu lựa chọn backend
-            LeaderDbSelector.Save(isMongo ? LeaderDbSelector.MongoKey : LeaderDbSelector.NeonKey);
-
-            // Load saved connection string for selected backend
-            string? saved = isMongo
-                ? CredentialHelper.GetMongoConnectionString()
-                : CredentialHelper.GetNeonConnectionString();
-            DbPasswordBox.Password = saved ?? "";
-            SetDbStatusDot(!string.IsNullOrEmpty(saved));
+            bool configured = !string.IsNullOrWhiteSpace(ConfigLoader.NasSharePath) || !string.IsNullOrWhiteSpace(ConfigLoader.NasBackupPath);
+            SetNasStatusDot(configured);
+            NasStatusText.Text = configured
+                ? "✅ Đã lưu cấu hình NAS vào config.json."
+                : "⚠️ Đã xóa cấu hình NAS.";
+            NasStatusText.Visibility = Visibility.Visible;
         }
 
-        private async void OnSaveDbConnectionClick(object sender, RoutedEventArgs e)
+        private async void OnTestNasConnectionClick(object sender, RoutedEventArgs e)
         {
-            string connStr = DbPasswordBox.Password.Trim();
-            if (string.IsNullOrEmpty(connStr))
-            {
-                DbStatusText.Text = "⚠️ Vui lòng nhập connection string trước khi lưu.";
-                DbStatusText.Visibility = Visibility.Visible;
-                return;
-            }
+            ConfigLoader.NasSharePath = NasSharePathTextBox.Text.Trim();
+            ConfigLoader.NasBackupPath = NasBackupPathTextBox.Text.Trim();
+
+            TestNasConnectionButton.IsEnabled = false;
+            NasTestRing.Visibility = Visibility.Visible;
+            NasTestRing.IsActive = true;
+            NasStatusText.Visibility = Visibility.Collapsed;
 
             try
             {
-                if (IsMongoBackend)
-                {
-                    CredentialHelper.SaveMongoConnectionString(connStr);
-                    var mongoService = App.Services.GetService(typeof(MongoLeaderService)) as MongoLeaderService;
-                    if (mongoService != null)
-                    {
-                        bool ok = await mongoService.ReinitializeAsync();
-                        SetDbStatusDot(ok);
-                        DbStatusText.Text = ok
-                            ? "✅ Đã lưu và kết nối MongoDB thành công!"
-                            : $"✅ Đã lưu nhưng kết nối thất bại: {mongoService.LastError}";
-                    }
-                    else
-                    {
-                        SetDbStatusDot(true);
-                        DbStatusText.Text = "✅ Đã lưu MongoDB connection string vào Credential Manager.";
-                    }
-                }
-                else
-                {
-                    CredentialHelper.SaveNeonConnectionString(connStr);
-                    var dbService = App.Services.GetService(typeof(IDatabaseService)) as IDatabaseService;
-                    if (dbService != null)
-                    {
-                        bool ok = await dbService.ReinitializeAsync();
-                        SetDbStatusDot(ok);
-                        DbStatusText.Text = ok
-                            ? "✅ Đã lưu và kết nối Neon thành công!"
-                            : $"✅ Đã lưu nhưng kết nối thất bại: {dbService.LastError}";
-                    }
-                    else
-                    {
-                        SetDbStatusDot(true);
-                        DbStatusText.Text = "✅ Đã lưu Neon connection string vào Credential Manager.";
-                    }
-                }
-                DbStatusText.Visibility = Visibility.Visible;
+                var nas = App.Services.GetService(typeof(NasDataService)) as NasDataService ?? new NasDataService();
+                var result = await nas.LoadTasksAsync();
+                bool ok = result.Source != NasSource.None;
+                SetNasStatusDot(ok);
+                NasStatusText.Text = ok
+                    ? $"✅ Kết nối thành công ({result.Message}) — nạp được {result.Tasks.Count} hồ sơ."
+                    : $"❌ Không thể nạp dữ liệu NAS: {result.Message}";
             }
             catch (Exception ex)
             {
-                DbStatusText.Text = $"❌ Lỗi lưu credential: {ex.Message}";
-                DbStatusText.Visibility = Visibility.Visible;
-            }
-        }
-
-        private async void OnTestDbConnectionClick(object sender, RoutedEventArgs e)
-        {
-            string connStr = DbPasswordBox.Password.Trim();
-            if (string.IsNullOrEmpty(connStr))
-            {
-                DbStatusText.Text = "⚠️ Vui lòng nhập connection string trước khi kiểm tra.";
-                DbStatusText.Visibility = Visibility.Visible;
-                return;
+                SetNasStatusDot(false);
+                NasStatusText.Text = $"❌ Lỗi kiểm tra NAS: {ex.Message}";
             }
 
-            TestDbConnectionButton.IsEnabled = false;
-            DbTestRing.Visibility = Visibility.Visible;
-            DbTestRing.IsActive = true;
-            DbStatusText.Visibility = Visibility.Collapsed;
-
-            try
-            {
-                if (IsMongoBackend)
-                {
-                    CredentialHelper.SaveMongoConnectionString(connStr);
-                    var mongoService = App.Services.GetService(typeof(MongoLeaderService)) as MongoLeaderService;
-                    if (mongoService == null)
-                    {
-                        DbStatusText.Text = "❌ Lỗi: MongoLeaderService không khả dụng.";
-                    }
-                    else
-                    {
-                        bool ok = await mongoService.ReinitializeAsync();
-                        SetDbStatusDot(ok);
-                        DbStatusText.Text = ok
-                            ? "✅ Kết nối MongoDB thành công! Bấm 'Lưu vào Credential Manager' để ghi nhớ."
-                            : $"❌ Kết nối thất bại. {mongoService.LastError}";
-                    }
-                }
-                else
-                {
-                    CredentialHelper.SaveNeonConnectionString(connStr);
-                    var dbService = App.Services.GetService(typeof(IDatabaseService)) as IDatabaseService;
-                    if (dbService == null)
-                    {
-                        DbStatusText.Text = "❌ Lỗi: DatabaseService không khả dụng.";
-                    }
-                    else
-                    {
-                        bool ok = await dbService.ReinitializeAsync();
-                        SetDbStatusDot(ok);
-                        DbStatusText.Text = ok
-                            ? "✅ Kết nối Neon thành công! Bấm 'Lưu vào Credential Manager' để ghi nhớ."
-                            : $"❌ Kết nối thất bại. {dbService.LastError}";
-                    }
-                }
-            }
-            catch (Exception ex)
-            {
-                DbStatusText.Text = $"❌ Lỗi kết nối: {ex.Message}";
-            }
-
-            DbStatusText.Visibility = Visibility.Visible;
-            DbTestRing.IsActive = false;
-            DbTestRing.Visibility = Visibility.Collapsed;
-            TestDbConnectionButton.IsEnabled = true;
-        }
-
-        private async void OnClearDbConnectionClick(object sender, RoutedEventArgs e)
-        {
-            try
-            {
-                if (IsMongoBackend)
-                {
-                    CredentialHelper.DeleteMongoConnectionString();
-                }
-                else
-                {
-                    CredentialHelper.DeleteNeonConnectionString();
-                }
-                SetDbStatusDot(false);
-                DbPasswordBox.Password = "";
-                DbStatusText.Text = "🗑️ Đã xóa connection string khỏi Credential Manager.";
-                DbStatusText.Visibility = Visibility.Visible;
-            }
-            catch (Exception ex)
-            {
-                DbStatusText.Text = $"❌ Lỗi xóa credential: {ex.Message}";
-                DbStatusText.Visibility = Visibility.Visible;
-            }
+            NasStatusText.Visibility = Visibility.Visible;
+            NasTestRing.IsActive = false;
+            NasTestRing.Visibility = Visibility.Collapsed;
+            TestNasConnectionButton.IsEnabled = true;
         }
 
         private void SaveEwsSettings()
@@ -306,33 +184,14 @@ namespace TaskApp_WinUI3.Views
             {
                 var (admin, user) = SettingsService.LoadSettings();
 
-                // Load DB connection string từ Credential Manager
-                try
+                // Load cấu hình NAS (tự đồng bộ từ TaskApp_Tauri nếu có)
+                NasSharePathTextBox.Text = ConfigLoader.NasSharePath;
+                NasBackupPathTextBox.Text = ConfigLoader.NasBackupPath;
+                SetNasStatusDot(!string.IsNullOrWhiteSpace(ConfigLoader.NasSharePath) || !string.IsNullOrWhiteSpace(ConfigLoader.NasBackupPath));
+                if (!string.IsNullOrWhiteSpace(ConfigLoader.TauriWorkspaceSource))
                 {
-                    string? neonCs = CredentialHelper.GetNeonConnectionString();
-                    string? mongoCs = CredentialHelper.GetMongoConnectionString();
-
-                    if (!string.IsNullOrEmpty(neonCs))
-                    {
-                        DbBackendCombo.SelectedIndex = 0; // Neon
-                        DbPasswordBox.Password = neonCs;
-                        SetDbStatusDot(true);
-                    }
-                    else if (!string.IsNullOrEmpty(mongoCs))
-                    {
-                        DbBackendCombo.SelectedIndex = 1; // MongoDB
-                        DbPasswordBox.Password = mongoCs;
-                        SetDbStatusDot(true);
-                    }
-                    else
-                    {
-                        DbBackendCombo.SelectedIndex = 0;
-                        SetDbStatusDot(false);
-                    }
-                }
-                catch
-                {
-                    SetDbStatusDot(false);
+                    NasStatusText.Text = $"🔄 Tự động đồng bộ từ TaskApp-Tauri ({Path.GetFileName(ConfigLoader.TauriWorkspaceSource)})";
+                    NasStatusText.Visibility = Visibility.Visible;
                 }
 
                 string envTenantId = Environment.GetEnvironmentVariable("TENANT_ID") ?? string.Empty;
@@ -918,52 +777,31 @@ namespace TaskApp_WinUI3.Views
                 DiagOneDriveRootTextBox.Text = string.IsNullOrEmpty(oneDriveRoot) ? "Chưa nhận diện" : oneDriveRoot;
                 DiagPrivateRootTextBox.Text = string.IsNullOrEmpty(user.PrivateRootPath) ? "Chưa cấu hình" : user.PrivateRootPath;
 
-                // 3. Database Paths
-                string localAppData = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
-                string dbPath = Path.Combine(localAppData, "TaskApp", $"tasks_{currentYear}.db");
-                bool dbExists = File.Exists(dbPath);
-                DiagDatabasePathTextBox.Text = dbExists
-                    ? $"{dbPath} — Đã tồn tại (ngoài OneDrive, chỉ Host dùng)"
-                    : $"{dbPath} — Chưa có file (chỉ Host tự động tạo)";
+                // 3. NAS Paths
+                DiagDatabasePathTextBox.Text = string.IsNullOrWhiteSpace(ConfigLoader.NasSharePath)
+                    ? "Chưa cấu hình"
+                    : ConfigLoader.NasSharePath;
 
-                // 4. API Port & Anchor IP
-                DiagApiPortTextBox.Text = ConfigLoader.ApiPort.ToString();
-                DiagAnchorIpTextBox.Text = ConfigLoader.AnchorIp;
+                // 4. NAS Backup Path & Local IP
+                DiagApiPortTextBox.Text = string.IsNullOrWhiteSpace(ConfigLoader.NasBackupPath)
+                    ? (string.IsNullOrWhiteSpace(ConfigLoader.NasSharePath) ? "Chưa cấu hình" : Path.Combine(ConfigLoader.NasSharePath, "backup"))
+                    : ConfigLoader.NasBackupPath;
+                DiagAnchorIpTextBox.Text = GetLocalIpAddress();
 
-                // 5. Check if OneDrive process is running
-                bool oneDriveRunning = Process.GetProcessesByName("OneDrive").Any();
-                DiagOneDriveStatusTextBox.Text = oneDriveRunning ? "Đang hoạt động (Running)" : "Đang đóng (Not running)";
+                // 5. Data source & NAS Relay status
+                var apiService = App.Services.GetService(typeof(ApiService)) as ApiService;
+                DiagLanModeTextBox.Text = string.IsNullOrWhiteSpace(apiService?.DataSourceLabel)
+                    ? "NAS Relay / NAS dự phòng"
+                    : apiService.DataSourceLabel;
 
-                // 6a. DB Connection status
-                string? neonCs = null, mongoCs = null;
-                try { neonCs = CredentialHelper.GetNeonConnectionString(); } catch { }
-                try { mongoCs = CredentialHelper.GetMongoConnectionString(); } catch { }
-                bool useMongo = string.Equals(LeaderDbSelector.ActiveBackend, LeaderDbSelector.MongoKey, StringComparison.OrdinalIgnoreCase);
-                string? activeStr = useMongo ? mongoCs : neonCs;
-                DiagDbStatusTextBox.Text = !string.IsNullOrEmpty(activeStr)
-                    ? $"✅ Đã cấu hình ({(useMongo ? "MongoDB" : "Neon")} — Credential Manager)"
-                    : "❌ Chưa cấu hình (thiếu connection string)";
+                var nasService = App.Services.GetService(typeof(NasDataService)) as NasDataService;
+                DiagLanServerUrlTextBox.Text = nasService != null && nasService.IsConfigured
+                    ? "Đã cấu hình (sẵn sàng kết nối)"
+                    : "Chưa cấu hình NasSharePath";
 
-                // 6. Check local Flask Server (Port 9876 hoặc ApiPort)
-                int checkPort = ConfigLoader.ApiPort > 0 ? ConfigLoader.ApiPort : 9876;
-                bool flaskPortListening = IsPortListening(checkPort);
-                DiagFlaskStatusTextBox.Text = flaskPortListening ? $"Đang chạy (Listening on port {checkPort})" : "Đang đóng (Offline)";
-
-                // 7. Check current LAN Mode from ApiService or Registry
-                string modeStatus = "Đang kiểm tra...";
-                if (!flaskPortListening)
-                {
-                    modeStatus = "Standalone Mode (Ngoại tuyến - Không có API Host)";
-                }
-                else
-                {
-                    modeStatus = "Đang kết nối LAN API...";
-                }
-                DiagLanModeTextBox.Text = modeStatus;
-                DiagLanServerUrlTextBox.Text = $"http://{GetLocalIpAddress()}:{checkPort}";
-
-                // Bắt đầu kiểm tra bất đồng bộ trạng thái LAN
-                _ = CheckLanServerDetailsAsync(checkPort);
+                DiagFlaskStatusTextBox.Text = "AES-256-GCM (enc:v1) + HMAC-SHA256";
+                DiagOneDriveStatusTextBox.Text = "Đã tắt (không theo dõi file OneDrive)";
+                DiagDbStatusTextBox.Text = "Đã loại bỏ (không kết nối DB ngoài)";
 
                 // Tải file log tương ứng
                 LoadSelectedLog();

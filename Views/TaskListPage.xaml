@@ -269,13 +269,6 @@
                                                VerticalAlignment="Top"/>
                                 </Grid>
                             </Button>
-                            <ToggleButton x:Name="ToggleActivitySidebarButton"
-                                          IsChecked="{x:Bind ViewModel.IsActivitySidebarOpen, Mode=TwoWay}"
-                                          Width="32" Height="32" Padding="0"
-                                          CornerRadius="16" BorderThickness="0"
-                                          ToolTipService.ToolTip="Hoạt động gần đây">
-                                <FontIcon Glyph="&#xE990;" FontSize="13"/>
-                            </ToggleButton>
                         </StackPanel>
                     </StackPanel>
                 </Grid>

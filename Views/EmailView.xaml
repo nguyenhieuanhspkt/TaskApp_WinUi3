@@ -33,11 +33,6 @@
                         ToolTipService.ToolTip="Làm mới email">
                     <FontIcon Glyph="&#xE72C;" FontSize="14"/>
                 </Button>
-                <Button Click="OnSwitchToActivityClick"
-                        Background="Transparent" BorderThickness="0" Padding="8,4"
-                        ToolTipService.ToolTip="Xem hoạt động gần đây">
-                    <FontIcon Glyph="&#xE990;" FontSize="14"/>
-                </Button>
             </StackPanel>
         </Grid>
 

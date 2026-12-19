@@ -18,15 +18,12 @@ namespace TaskApp_WinUI3.Views
 {
     public sealed partial class TaskListPage : Page
     {
-        private LeaderElectionService? _leaderService;
         public TaskListViewModel ViewModel { get; }
         private readonly Services.DialogService _dialogService;
         private Services.TaskListCoordinator? _coordinator;
-        private LanTransferService? _lanService;
         private bool _quickIsPrivate = SettingsService.LoadSettings().Item2.DefaultTaskIsPrivate;
         private bool _isUpdatingToggle = false;
         private DispatcherTimer? _searchTimer;
-        private DispatcherTimer? _nodeStatusTimer;
 
         public TaskListPage()
         {
@@ -69,87 +66,23 @@ namespace TaskApp_WinUI3.Views
         {
             base.OnNavigatedTo(e);
 
-            _lanService = App.Services.GetRequiredService<LanTransferService>();
-
             // Khởi tạo Coordinator với các UI Callbacks
             _coordinator = new Services.TaskListCoordinator(
                 ViewModel, 
                 _dialogService,
-                _lanService,
                 (title, msg, severity) => ShowNotification(title, msg, severity),
                 () => this.Frame?.Navigate(typeof(SettingsPage), ViewModel),
                 (email) => OnCreateTaskFromEmail(email),
                 () => RefreshKpiAndFooter()
             );
 
-            var (_, settings) = SettingsService.LoadSettings();
-            var missingSettings = new System.Collections.Generic.List<string>();
-            if (string.IsNullOrEmpty(settings.LocalRootPath))
-                missingSettings.Add("Đường dẫn OneDrive local (task thường)");
-            if (string.IsNullOrEmpty(settings.PrivateRootPath))
-                missingSettings.Add("Đường dẫn thư mục mật (task private)");
-
-            if (missingSettings.Count > 0)
-            {
-                bool goToSettings = await _dialogService.ShowConfirmAsync(
-                    "Thiếu cấu hình",
-                    $"Các mục sau chưa được cấu hình:\n\n{string.Join("\n", missingSettings)}\n\nVui lòng cấu hình trước khi sử dụng.",
-                    "Đi đến Cài đặt");
-                if (goToSettings)
-                    Frame?.Navigate(typeof(SettingsPage));
-                return;
-            }
-
             try
             {
-                if (_leaderService == null || !_leaderService.IsInitialized)
-                {
-                    _leaderService = App.Services.GetRequiredService<LeaderElectionService>();
-
-                    ViewModel.ApiService.SetMode(ApiMode.Standalone);
-                    ViewModel.SetStatus("Đang kiểm tra mạng LAN...", true);
-                    await _leaderService.InitializeAsync();
-
-                    _leaderService.ModeChanged += OnLeaderModeChanged;
-
-                    string? rootPath = ConfigLoader.GetPathForCurrentUser();
-                    if (!string.IsNullOrEmpty(rootPath) && _leaderService.IsLanConnected)
-                    {
-                        ViewModel.SetStatus("Đang khởi động máy chủ LAN...", true);
-                        _ = _lanService.StartAsync(rootPath);
-                    }
-
-                    _lanService.ServerReady += () => DispatcherHelper.RunOnUIThread(() =>
-                    {
-                        UpdateSystemStatusUI();
-                        ViewModel.SetStatus("Máy chủ LAN sẵn sàng");
-                    });
-                }
-
                 ViewModel.Initialize(ConfigLoader.CurrentUser, DateTime.Now.Year, this.DispatcherQueue, this.Frame);
-                ViewModel.SetLeaderElectionService(_leaderService);
-
-                if (_leaderService.Mode == "host")
-                    ViewModel.ApiService.SetMode(ApiMode.Host);
-                else if (_leaderService.Mode == "client" && _leaderService.HostBaseUrl != null)
-                    ViewModel.ApiService.SetMode(ApiMode.Client, _leaderService.HostBaseUrl);
-                else
-                    ViewModel.ApiService.SetMode(ApiMode.Standalone);
-
-                ViewModel.UpdateLongPollingState(ViewModel.ApiService.CurrentMode);
                 await ViewModel.LoadTasksAsync();
-                // Host/Standalone: 5s (không có long polling, dùng timer nư bù)
-                // Client: 15s (long polling xử lý tức thời, timer chỉ để dự phòng)
-                int refreshMs = ViewModel.ApiService.CurrentMode == ApiMode.Client ? 15000 : 5000;
-                ViewModel.StartAutoRefresh(refreshMs);
+                ViewModel.StartAutoRefresh(30000);
 
                 UpdateSystemStatusUI();
-
-                _nodeStatusTimer?.Stop();
-                _nodeStatusTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(5) };
-                _nodeStatusTimer.Tick += (_, _) => UpdateNodeStatusUI();
-                _nodeStatusTimer.Start();
-
                 await InitializeDataAsync();
                 UpdateRequestsBadge();
             }
@@ -174,7 +107,6 @@ namespace TaskApp_WinUI3.Views
                 await ViewModel.LoadTasksAsync();
                 RefreshKpiAndFooter();
                 UpdateSystemStatusUI();
-                RecentActivityFrame.Navigate(typeof(RecentActivityView), ViewModel);
 
                 await ViewModel.CheckEmailAssignmentsAsync();
                 UpdateEmailBellTooltip();
@@ -189,7 +121,6 @@ namespace TaskApp_WinUI3.Views
         {
             base.OnNavigatedFrom(e);
             ViewModel.Deactivate();
-            _nodeStatusTimer?.Stop();
         }
 
         private void RefreshKpiAndFooter()
@@ -224,27 +155,13 @@ namespace TaskApp_WinUI3.Views
 
         private void UpdateSystemStatusUI()
         {
-            string mode = _leaderService?.Mode ?? "standalone";
-            string ip = LanTransferService.GetLanIp();
-            string hostUser = _leaderService?.HostUserName ?? "không rõ";
-
-            (string label, string color) = mode switch
+            var src = ViewModel.ApiService.CurrentNasSource;
+            (string label, string color, string detail) = src switch
             {
-                "host" => ($"🔵 Host · {ip}:{ConfigLoader.ApiPort}", "#22C55E"),
-                "client" => ($"🟢 Client (Host: {hostUser}) · {ip}", "#3B82F6"),
-                _ => ($"🟡 Standalone · {ip}", "#F59E0B")
+                NasSource.Relay => ("🟢 NAS Relay", "#22C55E", $"Đang kết nối NAS Relay ({ConfigLoader.NasSharePath})"),
+                NasSource.Backup => ("🟡 NAS Dự phòng", "#F59E0B", $"{ViewModel.ApiService.DataSourceLabel}"),
+                _ => ("🔴 Chưa kết nối NAS", "#EF4444", "Kiểm tra cấu hình NasSharePath / NasBackupPath trong Cài đặt")
             };
-
-            if (mode != "standalone" && _lanService != null && !_lanService.IsTcpListening())
-            {
-                color = "#EF4444";
-                label = mode switch
-                {
-                    "host" => $"🔴 Host · {ip}:{ConfigLoader.ApiPort} | DOWN",
-                    "client" => $"🔴 Client (Host: {hostUser}) | DOWN",
-                    _ => label
-                };
-            }
 
             var c = Windows.UI.Color.FromArgb(255,
                 byte.Parse(color[1..3], System.Globalization.NumberStyles.HexNumber),
@@ -253,105 +170,8 @@ namespace TaskApp_WinUI3.Views
 
             StatusDot.Fill = new SolidColorBrush(c);
             SystemStatusCompact.Text = label;
-        }
-
-        private void UpdateNodeStatusUI()
-        {
-            var snapshot = _leaderService?.LastNodeSnapshot;
-            if (snapshot == null || snapshot.Count == 0)
-            {
-                NodeStatusList.Text = "(không có node nào)";
-                NodeStatusTitle.Text = _leaderService?.Mode switch
-                {
-                    "host" => "🟢 HOST",
-                    "client" => "🟢 CLIENT",
-                    _ => "🟡 STANDALONE"
-                };
-                return;
-            }
-
-            var mode = _leaderService?.Mode ?? "standalone";
-            string myNodeId = LeaderElectionService.CurrentNodeId;
-            var now = DateTime.UtcNow;
-
-            var hostNode = LeaderElectionService.ResolveLeader(snapshot);
-
-            var ordered = snapshot
-                .OrderBy(n => n.NodeId == myNodeId ? 0 : 1)
-                .ThenBy(n => LeaderElectionService.GetUserPriority(n.UserName))
-                .ToList();
-
-            var lines = new System.Text.StringBuilder();
-            foreach (var node in ordered)
-            {
-                bool isSelf = node.NodeId == myNodeId;
-                bool isHost = hostNode != null && node.NodeId == hostNode.NodeId;
-                bool alive = false;
-                int leaseSec = 0;
-                if (node.Status == "active" &&
-                    DateTime.TryParse(node.LeaseExpire, null, System.Globalization.DateTimeStyles.RoundtripKind, out var expire) &&
-                    expire > now)
-                {
-                    alive = true;
-                    leaseSec = (int)(expire - now).TotalSeconds;
-                }
-
-                string icon = isSelf ? "🟢" : alive ? "🔵" : "⚫";
-                string lease = alive ? $"lease {leaseSec}s" : "expired";
-                string hostSuffix = isHost ? " 👑 [HOST]" : "";
-                string label = isSelf ? $"▶ {node.UserName}_{node.MachineName}{hostSuffix}" : $"  {node.UserName}_{node.MachineName}{hostSuffix}";
-                lines.AppendLine($"{icon} {label}  ({lease})");
-            }
-
-            string hostUser = _leaderService?.HostUserName ?? "không rõ";
-            NodeStatusTitle.Text = mode.ToUpperInvariant() switch
-            {
-                "HOST" => $"🟢 HOST  ({myNodeId})",
-                "CLIENT" => $"🔵 CLIENT (Host: {hostUser})",
-                _ => "🟡 STANDALONE"
-            };
-            NodeStatusList.Text = lines.ToString();
-        }
-
-        private void OnLeaderModeChanged(string mode)
-        {
-            DispatcherHelper.RunOnUIThread(() =>
-            {
-                try
-                {
-                    if (mode == "host")
-                    {
-                        if (_lanService?.IsRunning != true)
-                        {
-                            string? root = ConfigLoader.GetPathForCurrentUser();
-                            if (!string.IsNullOrEmpty(root))
-                                _ = _lanService?.StartAsync(root);
-                        }
-                        ViewModel.ApiService.SetMode(ApiMode.Host);
-                    }
-                    else if (mode == "client")
-                    {
-                        _lanService?.Stop();
-                        if (_leaderService?.HostBaseUrl != null)
-                            ViewModel.ApiService.SetMode(ApiMode.Client, _leaderService.HostBaseUrl);
-                    }
-                    else
-                    {
-                        _lanService?.Stop();
-                        ViewModel.ApiService.SetMode(ApiMode.Standalone);
-                    }
-                    ViewModel.UpdateLongPollingState(ViewModel.ApiService.CurrentMode);
-                    UpdateSystemStatusUI();
-                    ViewModel.StopAutoRefresh();
-                    int refreshMs = ViewModel.ApiService.CurrentMode == ApiMode.Client ? 15000 : 5000;
-                    ViewModel.StartAutoRefresh(refreshMs);
-                    _ = ViewModel.LoadTasksAsync();
-                }
-                catch (Exception ex)
-                {
-                    System.Diagnostics.Debug.WriteLine($"[TaskListPage] ModeChanged error: {ex.Message}");
-                }
-            });
+            NodeStatusTitle.Text = label;
+            NodeStatusList.Text = detail;
         }
 
         private void UpdateRequestsBadge()

@@ -282,56 +282,46 @@
                             </StackPanel>
                         </Border>
 
-                        <!-- DB CONFIG CARD -->
-                        <Border x:Name="DbConfigCard" Background="{ThemeResource CardBackgroundFillColorDefaultBrush}" BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}" BorderThickness="1" CornerRadius="8" Padding="20">
-                            <StackPanel Spacing="16">
+                        <!-- NAS CONFIG CARD -->
+                        <Border x:Name="NasConfigCard" Background="{ThemeResource CardBackgroundFillColorDefaultBrush}" BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}" BorderThickness="1" CornerRadius="8" Padding="20">
+                            <StackPanel Spacing="14">
                                 <StackPanel Orientation="Horizontal" Spacing="8">
                                     <Grid Width="12" Height="12" VerticalAlignment="Center">
-                                        <Ellipse x:Name="DbStatusDot" Fill="Gray" Width="10" Height="10"/>
+                                        <Ellipse x:Name="NasStatusDot" Fill="Gray" Width="10" Height="10"/>
                                     </Grid>
-                                    <TextBlock Text="Cấu hình Database Leader Election" FontSize="16" FontWeight="SemiBold" Foreground="{ThemeResource TextFillColorPrimaryBrush}"/>
+                                    <TextBlock Text="Cấu hình NAS (Relay &amp; Dự phòng)" FontSize="16" FontWeight="SemiBold" Foreground="{ThemeResource TextFillColorPrimaryBrush}"/>
                                 </StackPanel>
-                                <TextBlock Text="Cấu hình cơ sở dữ liệu để đồng bộ trạng thái Host/Client trong LAN. Connection string được lưu trong Windows Credential Manager." FontSize="12" Foreground="{ThemeResource TextFillColorSecondaryBrush}" TextWrapping="Wrap"/>
+                                <TextBlock Text="Đường dẫn thư mục NAS dùng chung cho chế độ NAS Relay (_taskapp_relay) và thư mục sao lưu JSON dự phòng (tương thích TaskApp-Tauri)." FontSize="12" Foreground="{ThemeResource TextFillColorSecondaryBrush}" TextWrapping="Wrap"/>
 
-                                <StackPanel Orientation="Horizontal" Spacing="12">
-                                    <TextBlock Text="Backend:" VerticalAlignment="Center" FontSize="12" Foreground="{ThemeResource TextFillColorSecondaryBrush}"/>
-                                    <ComboBox x:Name="DbBackendCombo" SelectedIndex="0" Width="200" SelectionChanged="OnDbBackendSelectionChanged">
-                                        <ComboBoxItem Tag="neon" Content="Neon PostgreSQL"/>
-                                        <ComboBoxItem Tag="mongo" Content="MongoDB Atlas"/>
-                                    </ComboBox>
+                                <StackPanel Spacing="6">
+                                    <TextBlock Text="Đường dẫn NAS Share (chứa _taskapp_relay)" FontSize="12" Foreground="{ThemeResource TextFillColorSecondaryBrush}"/>
+                                    <TextBox x:Name="NasSharePathTextBox"
+                                             PlaceholderText="\\10.156.42.xxx\ToThamDinh"/>
                                 </StackPanel>
 
                                 <StackPanel Spacing="6">
-                                    <TextBlock x:Name="DbConnectionLabel" Text="Connection String (Neon PostgreSQL)" FontSize="12" Foreground="{ThemeResource TextFillColorSecondaryBrush}"/>
-                                    <PasswordBox x:Name="DbPasswordBox"
-                                                 PlaceholderText="Host=...;Database=...;Username=...;Password=...;sslmode=require"
-                                                 ToolTipService.ToolTip="Chuỗi kết nối Neon PostgreSQL hoặc MongoDB Atlas"/>
+                                    <TextBlock Text="Đường dẫn NAS Dự phòng (tùy chọn, mặc định &lt;NAS Share&gt;\backup)" FontSize="12" Foreground="{ThemeResource TextFillColorSecondaryBrush}"/>
+                                    <TextBox x:Name="NasBackupPathTextBox"
+                                             PlaceholderText="\\10.156.42.xxx\ToThamDinh\backup"/>
                                 </StackPanel>
 
                                 <StackPanel Orientation="Horizontal" Spacing="8">
-                                    <Button x:Name="SaveDbConnectionButton" Click="OnSaveDbConnectionClick">
+                                    <Button x:Name="SaveNasConfigButton" Click="OnSaveNasConfigClick">
                                         <StackPanel Orientation="Horizontal" Spacing="6">
                                             <FontIcon Glyph="&#xE74E;" FontSize="14"/>
-                                            <TextBlock Text="Lưu vào Credential Manager"/>
+                                            <TextBlock Text="Lưu cấu hình NAS"/>
                                         </StackPanel>
                                     </Button>
-                                    <Button x:Name="TestDbConnectionButton" Click="OnTestDbConnectionClick">
+                                    <Button x:Name="TestNasConnectionButton" Click="OnTestNasConnectionClick">
                                         <StackPanel Orientation="Horizontal" Spacing="6">
                                             <FontIcon Glyph="&#xE77B;" FontSize="14"/>
-                                            <TextBlock Text="Kiểm tra kết nối"/>
-                                        </StackPanel>
-                                    </Button>
-                                    <Button x:Name="ClearDbConnectionButton" Click="OnClearDbConnectionClick">
-                                        <StackPanel Orientation="Horizontal" Spacing="6">
-                                            <FontIcon Glyph="&#xE74D;" FontSize="14"/>
-                                            <TextBlock Text="Xóa"/>
+                                            <TextBlock Text="Kiểm tra NAS"/>
                                         </StackPanel>
                                     </Button>
                                 </StackPanel>
 
-                                <ProgressRing x:Name="DbTestRing" Width="20" Height="20" IsActive="False" Visibility="Collapsed"/>
-
-                                <TextBlock x:Name="DbStatusText" FontSize="12" Visibility="Collapsed" TextWrapping="Wrap"/>
+                                <ProgressRing x:Name="NasTestRing" Width="20" Height="20" IsActive="False" Visibility="Collapsed"/>
+                                <TextBlock x:Name="NasStatusText" FontSize="12" Visibility="Collapsed" TextWrapping="Wrap"/>
                             </StackPanel>
                         </Border>
                     </StackPanel>
@@ -362,36 +352,36 @@
                                     <TextBlock Grid.Row="3" Grid.Column="0" Text="OneDrive gốc (Private):" FontWeight="Medium" VerticalAlignment="Center"/>
                                     <TextBox Grid.Row="3" Grid.Column="1" x:Name="DiagPrivateRootTextBox" IsReadOnly="True" Background="Transparent" BorderThickness="0" Padding="0" TextWrapping="Wrap" VerticalAlignment="Center"/>
 
-                                    <!-- Hàng 4: Database SQLite path -->
-                                    <TextBlock Grid.Row="4" Grid.Column="0" Text="File Database SQLite:" FontWeight="Medium" VerticalAlignment="Center"/>
+                                    <!-- Hàng 4: Đường dẫn NAS Share -->
+                                    <TextBlock Grid.Row="4" Grid.Column="0" Text="NAS Share (Relay):" FontWeight="Medium" VerticalAlignment="Center"/>
                                     <TextBox Grid.Row="4" Grid.Column="1" x:Name="DiagDatabasePathTextBox" IsReadOnly="True" Background="Transparent" BorderThickness="0" Padding="0" TextWrapping="Wrap" VerticalAlignment="Center"/>
 
-                                    <!-- Hàng 5: API Port -->
-                                    <TextBlock Grid.Row="5" Grid.Column="0" Text="Cổng kết nối LAN API:" FontWeight="Medium" VerticalAlignment="Center"/>
-                                    <TextBox Grid.Row="5" Grid.Column="1" x:Name="DiagApiPortTextBox" IsReadOnly="True" Background="Transparent" BorderThickness="0" Padding="0" VerticalAlignment="Center"/>
+                                    <!-- Hàng 5: Đường dẫn NAS Backup -->
+                                    <TextBlock Grid.Row="5" Grid.Column="0" Text="NAS Dự phòng:" FontWeight="Medium" VerticalAlignment="Center"/>
+                                    <TextBox Grid.Row="5" Grid.Column="1" x:Name="DiagApiPortTextBox" IsReadOnly="True" Background="Transparent" BorderThickness="0" Padding="0" TextWrapping="Wrap" VerticalAlignment="Center"/>
 
-                                    <!-- Hàng 6: Anchor IP -->
-                                    <TextBlock Grid.Row="6" Grid.Column="0" Text="IP Anchor Node:" FontWeight="Medium" VerticalAlignment="Center"/>
+                                    <!-- Hàng 6: IP máy cục bộ -->
+                                    <TextBlock Grid.Row="6" Grid.Column="0" Text="IP máy cục bộ:" FontWeight="Medium" VerticalAlignment="Center"/>
                                     <TextBox Grid.Row="6" Grid.Column="1" x:Name="DiagAnchorIpTextBox" IsReadOnly="True" Background="Transparent" BorderThickness="0" Padding="0" VerticalAlignment="Center"/>
 
-                                    <!-- Hàng 7: LAN Mode -->
-                                    <TextBlock Grid.Row="7" Grid.Column="0" Text="Chế độ hoạt động LAN:" FontWeight="Medium" VerticalAlignment="Center"/>
+                                    <!-- Hàng 7: Chế độ dữ liệu -->
+                                    <TextBlock Grid.Row="7" Grid.Column="0" Text="Nguồn dữ liệu hiện tại:" FontWeight="Medium" VerticalAlignment="Center"/>
                                     <TextBox Grid.Row="7" Grid.Column="1" x:Name="DiagLanModeTextBox" IsReadOnly="True" Background="Transparent" BorderThickness="0" Padding="0" VerticalAlignment="Center"/>
 
-                                    <!-- Hàng 8: LAN API Server URL -->
-                                    <TextBlock Grid.Row="8" Grid.Column="0" Text="Địa chỉ LAN Server:" FontWeight="Medium" VerticalAlignment="Center"/>
+                                    <!-- Hàng 8: Trạng thái NAS Relay -->
+                                    <TextBlock Grid.Row="8" Grid.Column="0" Text="Trạng thái NAS Relay:" FontWeight="Medium" VerticalAlignment="Center"/>
                                     <TextBox Grid.Row="8" Grid.Column="1" x:Name="DiagLanServerUrlTextBox" IsReadOnly="True" Background="Transparent" BorderThickness="0" Padding="0" TextWrapping="Wrap" VerticalAlignment="Center"/>
 
-                                    <!-- Hàng 9: Flask Server Status -->
-                                    <TextBlock Grid.Row="9" Grid.Column="0" Text="Trạng thái Flask Server:" FontWeight="Medium" VerticalAlignment="Center"/>
+                                    <!-- Hàng 9: Mã hóa cấu hình -->
+                                    <TextBlock Grid.Row="9" Grid.Column="0" Text="Mã hóa (Tauri-compat):" FontWeight="Medium" VerticalAlignment="Center"/>
                                     <TextBox Grid.Row="9" Grid.Column="1" x:Name="DiagFlaskStatusTextBox" IsReadOnly="True" Background="Transparent" BorderThickness="0" Padding="0" VerticalAlignment="Center"/>
 
-                                    <!-- Hàng 10: OneDrive Running -->
-                                    <TextBlock Grid.Row="10" Grid.Column="0" Text="Trạng thái OneDrive Client:" FontWeight="Medium" VerticalAlignment="Center"/>
+                                    <!-- Hàng 10: Trạng thái OneDrive -->
+                                    <TextBlock Grid.Row="10" Grid.Column="0" Text="Theo dõi OneDrive:" FontWeight="Medium" VerticalAlignment="Center"/>
                                     <TextBox Grid.Row="10" Grid.Column="1" x:Name="DiagOneDriveStatusTextBox" IsReadOnly="True" Background="Transparent" BorderThickness="0" Padding="0" VerticalAlignment="Center"/>
 
-                                    <!-- Hàng 11: DB Connection -->
-                                    <TextBlock Grid.Row="11" Grid.Column="0" Text="Kết nối Database:" FontWeight="Medium" VerticalAlignment="Center"/>
+                                    <!-- Hàng 11: Kết nối DB ngoài -->
+                                    <TextBlock Grid.Row="11" Grid.Column="0" Text="MongoDB / Neon:" FontWeight="Medium" VerticalAlignment="Center"/>
                                     <TextBox Grid.Row="11" Grid.Column="1" x:Name="DiagDbStatusTextBox" IsReadOnly="True" Background="Transparent" BorderThickness="0" Padding="0" VerticalAlignment="Center"/>
                                 </Grid>
 

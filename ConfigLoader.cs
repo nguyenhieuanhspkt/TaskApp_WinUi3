@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Runtime.InteropServices;
@@ -19,8 +19,11 @@ namespace TaskApp_WinUI3.Helpers
         public string TenantId { get; set; } = string.Empty;
         public string ClientId { get; set; } = string.Empty;
         public string PrivateFolderUrl { get; set; } = string.Empty;
-        public string AnchorIp { get; set; } = "192.168.1.200";
-        public int ApiPort { get; set; } = 9876;
+        public string AnchorIp { get; set; } = string.Empty;
+        public int ApiPort { get; set; } = 0;
+        public bool FollowTauriWorkspaceConfig { get; set; } = true;
+        public string NasSharePath { get; set; } = string.Empty;
+        public string NasBackupPath { get; set; } = string.Empty;
         public Dictionary<string, string> UserPaths { get; set; } = new(StringComparer.OrdinalIgnoreCase);
         public Dictionary<string, string> UserEmails { get; set; } = new(StringComparer.OrdinalIgnoreCase);
         public Dictionary<string, string> UserPrivateNames { get; set; } = new(StringComparer.OrdinalIgnoreCase);
@@ -50,6 +53,12 @@ namespace TaskApp_WinUI3.Helpers
         // 2b. Cấu hình LAN Anchor Protocol
         public static string AnchorIp { get; set; } = "10.156.42.201";
         public static int ApiPort { get; set; } = 9876;
+
+        // 2b'. NAS & đồng bộ cấu hình theo TaskApp_Tauri
+        public static bool FollowTauriWorkspaceConfig { get; set; } = true;
+        public static string NasSharePath { get; set; } = string.Empty;
+        public static string NasBackupPath { get; set; } = string.Empty;
+        public static string TauriWorkspaceSource { get; private set; } = string.Empty;
 
         // 2c. Cấu hình EWS (Exchange Web Services)
         public static string EwsUrl { get; set; } = "https://vinhtan4tpp.evn.vn/EWS/Exchange.asmx";
@@ -174,6 +183,9 @@ namespace TaskApp_WinUI3.Helpers
                     AnchorIp = config.AnchorIp;
                 if (config.ApiPort > 0)
                     ApiPort = config.ApiPort;
+                FollowTauriWorkspaceConfig = config.FollowTauriWorkspaceConfig;
+                NasSharePath = config.NasSharePath ?? string.Empty;
+                NasBackupPath = config.NasBackupPath ?? string.Empty;
                 if (config.UserPaths != null)
                     _cachedPaths = config.UserPaths;
                 if (config.UserEmails != null)
@@ -195,18 +207,115 @@ namespace TaskApp_WinUI3.Helpers
                 if (!string.IsNullOrEmpty(config.EwsManagerEmails))
                     EwsManagerEmails = config.EwsManagerEmails;
                 EwsEmail = config.EwsEmail ?? string.Empty;
-                EwsPass = config.EwsPass ?? string.Empty;
+                try
+                {
+                    EwsPass = TauriCryptoHelper.DecryptPassword(config.EwsPass ?? string.Empty);
+                }
+                catch
+                {
+                    EwsPass = config.EwsPass ?? string.Empty;
+                }
                 EwsFolder = config.EwsFolder ?? string.Empty;
             }
-            Debug.WriteLine($"[INFO] Load cấu hình thành công với {_cachedPaths.Count} user. Folder URL: {SharedFolderUrl}");
+
+            if (FollowTauriWorkspaceConfig)
+            {
+                SyncFromTauriWorkspaceConfig();
+            }
+
+            Debug.WriteLine($"[INFO] Load cấu hình thành công với {_cachedPaths.Count} user. NAS: {NasSharePath} (Tauri: {TauriWorkspaceSource})");
+        }
+
+        /// <summary>
+        /// Tự động kế thừa cấu hình dùng chung từ TaskApp_Tauri (<c>workspace_config.dpapi</c> / <c>workspace_config.json</c>
+        /// và <c>app_config.json</c>) để chạy ngay từ repo mà không cần sửa thủ công <c>config.json</c>.
+        /// </summary>
+        public static void SyncFromTauriWorkspaceConfig()
+        {
+            try
+            {
+                var tauriApp = TauriCryptoHelper.TryLoadTauriAppConfig();
+                if (tauriApp != null && !string.IsNullOrWhiteSpace(tauriApp.RootFolder) && Directory.Exists(tauriApp.RootFolder))
+                {
+                    string userKey = !string.IsNullOrWhiteSpace(CurrentUser)
+                        ? CurrentUser
+                        : (tauriApp.SelectedUser ?? string.Empty);
+                    if (!string.IsNullOrWhiteSpace(userKey) &&
+                        (!_cachedPaths.TryGetValue(userKey, out var existingPath) || !Directory.Exists(existingPath)))
+                    {
+                        _cachedPaths[userKey] = tauriApp.RootFolder.Trim();
+                    }
+                }
+
+                string? oneDriveHint = tauriApp?.RootFolder;
+                if (string.IsNullOrWhiteSpace(oneDriveHint))
+                    oneDriveHint = GetPathForCurrentUser();
+
+                var (ws, source) = TauriCryptoHelper.TryLoadTauriWorkspaceConfig(NasSharePath, oneDriveHint);
+                if (ws == null)
+                {
+                    TauriWorkspaceSource = string.Empty;
+                    return;
+                }
+
+                TauriWorkspaceSource = source;
+                Debug.WriteLine($"[ConfigLoader] Đã đồng bộ cấu hình từ TaskApp_Tauri ({source}, rev {ws.ConfigRevision})");
+
+                // 1. NAS Share Path (ưu tiên giá trị trong config.json nếu user đã chủ động ghi đè)
+                if (string.IsNullOrWhiteSpace(NasSharePath) && !string.IsNullOrWhiteSpace(ws.LanServer?.SharePath))
+                {
+                    NasSharePath = ws.LanServer.SharePath.Trim();
+                }
+
+                // 2. EWS URL nội bộ
+                if (!string.IsNullOrWhiteSpace(ws.InternalEndpoints?.EwsUrl))
+                {
+                    EwsUrl = ws.InternalEndpoints.EwsUrl.Trim();
+                }
+
+                // 3. Danh sách thành viên từ Tauri (bổ sung nếu thiếu trong config.json)
+                if (ws.TeamMembers != null)
+                {
+                    foreach (var m in ws.TeamMembers)
+                    {
+                        if (string.IsNullOrWhiteSpace(m.Key)) continue;
+                        string key = m.Key.Trim().ToLowerInvariant();
+                        if (!string.IsNullOrWhiteSpace(m.FullName) && !_cachedDisplayNames.ContainsKey(key))
+                            _cachedDisplayNames[key] = m.FullName.Trim();
+                        if (!_cachedInitials.ContainsKey(key) && !string.IsNullOrWhiteSpace(m.FullName))
+                        {
+                            var parts = m.FullName.Trim().Split(' ', StringSplitOptions.RemoveEmptyEntries);
+                            _cachedInitials[key] = parts.Length >= 2
+                                ? $"{parts[^2][0]}{parts[^1][0]}".ToUpperInvariant()
+                                : parts[0][..Math.Min(2, parts[0].Length)].ToUpperInvariant();
+                        }
+                        if (!string.IsNullOrWhiteSpace(m.DomainUser) && !_cachedEmails.ContainsKey(key))
+                        {
+                            string email = m.DomainUser.Contains('@')
+                                ? m.DomainUser.Trim()
+                                : $"{m.DomainUser.Trim()}.vinhtan4tpp@evn.com.vn";
+                            _cachedEmails[key] = email;
+                        }
+                    }
+                }
+            }
+            catch (Exception ex)
+            {
+                Debug.WriteLine($"[ConfigLoader] Lỗi đồng bộ từ TaskApp_Tauri: {ex.Message}");
+            }
         }
 
         // 4. Lấy đường dẫn cho CurrentUser
         public static string? GetPathForCurrentUser()
         {
-            if (string.IsNullOrEmpty(CurrentUser)) return null;
-            _cachedPaths.TryGetValue(CurrentUser, out string? path);
-            return path;
+            if (!string.IsNullOrEmpty(CurrentUser) && _cachedPaths.TryGetValue(CurrentUser, out string? path) && !string.IsNullOrEmpty(path))
+                return path;
+
+            var tauriApp = TauriCryptoHelper.TryLoadTauriAppConfig();
+            if (tauriApp != null && !string.IsNullOrWhiteSpace(tauriApp.RootFolder) && Directory.Exists(tauriApp.RootFolder))
+                return tauriApp.RootFolder.Trim();
+
+            return null;
         }
 
         // 5. Lấy đường dẫn cho một User cụ thể
@@ -396,8 +505,9 @@ namespace TaskApp_WinUI3.Helpers
                     PrivateFolderUrl = PrivateFolderUrl,
                     TenantId = TenantId,
                     ClientId = ClientId,
-                    AnchorIp = AnchorIp,
-                    ApiPort = ApiPort,
+                    FollowTauriWorkspaceConfig = FollowTauriWorkspaceConfig,
+                    NasSharePath = NasSharePath,
+                    NasBackupPath = NasBackupPath,
                     UserPaths = new Dictionary<string, string>(_cachedPaths, StringComparer.OrdinalIgnoreCase),
                     UserEmails = new Dictionary<string, string>(_cachedEmails, StringComparer.OrdinalIgnoreCase),
                     UserPrivateNames = new Dictionary<string, string>(_cachedPrivateNames, StringComparer.OrdinalIgnoreCase),
@@ -409,7 +519,7 @@ namespace TaskApp_WinUI3.Helpers
                     EwsUrl = EwsUrl,
                     EwsManagerEmails = EwsManagerEmails,
                     EwsEmail = EwsEmail,
-                    EwsPass = EwsPass,
+                    EwsPass = TauriCryptoHelper.EncryptPassword(EwsPass),
                     EwsFolder = EwsFolder,
                 };
 

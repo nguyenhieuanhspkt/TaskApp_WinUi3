@@ -1,11 +1,7 @@
-using System;
-using System.Text.Json.Serialization;
+﻿using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
-using System.Net.Http;
-using System.Net.Http.Json;
-using System.Text.Json;
 using System.Text.RegularExpressions;
 using System.Threading.Tasks;
 using TaskApp_WinUI3.Helpers;
@@ -13,62 +9,45 @@ using TaskApp_WinUI3.Models;
 
 namespace TaskApp_WinUI3.Services
 {
-    public enum ApiMode { Standalone, Host, Client }
-
     public class ApiService
     {
-        private readonly HttpClient _httpClient;
-        private readonly LeaderElectionService? _leaderElection;
-
-        private ApiMode _mode = ApiMode.Standalone;
-        private string _hostBaseUrl = "";
+        private readonly NasDataService _nas;
 
         private List<TaskItem>? _tasksCache;
         private DateTime _cacheTimestamp = DateTime.MinValue;
-        private readonly Dictionary<int, DateTime> _lastCacheFileMtimes = new();
         private static readonly TimeSpan CacheDuration = TimeSpan.FromSeconds(30);
         private readonly Dictionary<int, int> _maxIdCache = new(); // year → maxId
 
-        public ApiService(LeaderElectionService? leaderElection = null)
-        {
-            _httpClient = new HttpClient();
-            _httpClient.DefaultRequestHeaders.Add("X-User-Name", ConfigLoader.CurrentUser);
-            _leaderElection = leaderElection;
-        }
-
-        public void SetMode(ApiMode mode, string hostBaseUrl = "")
-        {
-            _mode = mode;
-            _hostBaseUrl = hostBaseUrl;
-            InvalidateCache();
-        }
-
-        public ApiMode CurrentMode => _mode;
-        public string HostBaseUrl => _hostBaseUrl;
-
+        public NasSource CurrentNasSource { get; private set; } = NasSource.None;
+        public string DataSourceLabel { get; private set; } = string.Empty;
         public string? LastFolderError { get; set; }
+
+        public ApiService(NasDataService nas)
+        {
+            _nas = nas;
+        }
 
         public void ClearFolderError()
         {
             LastFolderError = null;
         }
 
-        public void SetLeaderElectionService(LeaderElectionService service)
-        {
-        }
-
         public void InvalidateCache()
         {
             _tasksCache = null;
             _cacheTimestamp = DateTime.MinValue;
-            _lastCacheFileMtimes.Clear();
         }
 
         public int[] GetAvailableYears()
         {
+            if (_tasksCache != null && _tasksCache.Count > 0)
+            {
+                return _tasksCache.Select(t => t.Year).Where(y => y > 0).Distinct().OrderByDescending(y => y).ToArray();
+            }
+
             string? root = GetOneDriveRootPath();
             if (string.IsNullOrEmpty(root) || !Directory.Exists(root))
-                return Array.Empty<int>();
+                return [DateTime.Now.Year];
 
             var years = new List<int>();
             foreach (string dir in Directory.GetDirectories(root))
@@ -81,383 +60,85 @@ namespace TaskApp_WinUI3.Services
             return years.OrderByDescending(y => y).ToArray();
         }
 
+        /// <summary>Nạp danh sách hồ sơ từ NAS Relay hoặc NAS dự phòng.</summary>
         public async Task<List<TaskItem>> GetTasksAsync()
         {
-            if (_mode == ApiMode.Client && !string.IsNullOrEmpty(_hostBaseUrl))
-            {
-                return await GetTasksViaHttpAsync();
-            }
-
-            string? oneDriveRoot = GetOneDriveRootPath();
-            bool anyChanged = false;
-            if (!string.IsNullOrEmpty(oneDriveRoot))
-            {
-                foreach (int y in GetAvailableYears())
-                {
-                    string path = Path.Combine(oneDriveRoot, $"Năm {y}", "TaskApp", "tasks.json");
-                    if (File.Exists(path))
-                    {
-                        try
-                        {
-                            var currentMtime = File.GetLastWriteTimeUtc(path);
-                            if (!_lastCacheFileMtimes.TryGetValue(y, out var lastMtime) || currentMtime != lastMtime)
-                            {
-                                _lastCacheFileMtimes[y] = currentMtime;
-                                anyChanged = true;
-                            }
-                        }
-                        catch (Exception ex)
-                        {
-                            System.Diagnostics.Debug.WriteLine($"[ApiService] Lỗi đọc mtime cache cho năm {y}: {ex.Message}");
-                        }
-                    }
-                }
-            }
-
-            if (_tasksCache != null && !anyChanged)
+            if (_tasksCache != null && DateTime.UtcNow - _cacheTimestamp < CacheDuration)
             {
                 return _tasksCache;
             }
 
-            _tasksCache = LoadTasksFromLocalJson();
-            return _tasksCache;
-        }
-
-        private async Task<List<TaskItem>> GetTasksViaHttpAsync()
-        {
-            try
+            if (!_nas.IsConfigured)
             {
-                string url = $"{_hostBaseUrl}/api/tasks";
-                var tasks = await _httpClient.GetFromJsonAsync<List<TaskItem>>(url);
-                TrackClient();
-                return tasks ?? [];
-            }
-            catch (Exception ex)
-            {
-                System.Diagnostics.Debug.WriteLine($"[ApiService] Lỗi gọi API host: {ex.Message}");
-                if (_leaderElection != null) await _leaderElection.ReconcileNowAsync();
+                CurrentNasSource = NasSource.None;
+                DataSourceLabel = "Chưa cấu hình NAS";
+                System.Diagnostics.Debug.WriteLine("[ApiService] Chưa cấu hình NasSharePath / NasBackupPath.");
                 return [];
             }
-        }
 
-        private void TrackClient()
-        {
-            if (_leaderElection != null)
+            var result = await _nas.LoadTasksAsync();
+            CurrentNasSource = result.Source;
+            if (result.Source == NasSource.None)
             {
-                string ip = ConfigLoader.GetMyIp();
-                _leaderElection.RecordClientActivity(ConfigLoader.CurrentUser, ip);
+                DataSourceLabel = "Không có dữ liệu NAS";
+                System.Diagnostics.Debug.WriteLine($"[ApiService] NAS không khả dụng: {result.Message}");
+                return [];
             }
+
+            foreach (var t in result.Tasks)
+            {
+                if (t.Id > _maxIdCache.GetValueOrDefault(t.Year, 0))
+                    _maxIdCache[t.Year] = t.Id;
+            }
+
+            _tasksCache = result.Tasks;
+            _cacheTimestamp = DateTime.UtcNow;
+            DataSourceLabel = result.Message;
+            System.Diagnostics.Debug.WriteLine($"[ApiService] Đã nạp {result.Tasks.Count} hồ sơ từ {result.Message}");
+            return _tasksCache;
         }
 
         public async Task<bool> CreateTaskAsync(TaskItem task)
         {
-            if (_mode == ApiMode.Client && !string.IsNullOrEmpty(_hostBaseUrl))
-            {
-                return await CreateTaskViaHttpAsync(task);
-            }
-
             try
             {
-                string? oneDriveRoot = GetOneDriveRootPath();
-                if (string.IsNullOrEmpty(oneDriveRoot)) return false;
-
-                var activeTasks = new List<TaskItem>();
-                foreach (int y in GetAvailableYears())
-                {
-                    string jsonPath = Path.Combine(oneDriveRoot, $"Năm {y}", "TaskApp", "tasks.json");
-                    LoadTasksFromFile(jsonPath, y, activeTasks);
-                }
-
-                activeTasks.Add(task);
-                bool success = await SaveTasksOfYearAsync(task.Year, activeTasks);
-                return success;
+                bool ok = await _nas.InsertTaskAsync(task);
+                if (ok) InvalidateCache();
+                return ok;
             }
             catch (Exception ex)
             {
-                System.Diagnostics.Debug.WriteLine($"[ApiService] Lỗi tạo Task cục bộ: {ex.Message}");
-                return false;
-            }
-        }
-
-        private async Task<bool> CreateTaskViaHttpAsync(TaskItem task)
-        {
-            try
-            {
-                string url = $"{_hostBaseUrl}/api/tasks";
-                var response = await _httpClient.PostAsJsonAsync(url, task);
-                TrackClient();
-                return response.IsSuccessStatusCode;
-            }
-            catch (Exception ex)
-            {
-                System.Diagnostics.Debug.WriteLine($"[ApiService] Lỗi gọi API tạo task: {ex.Message}");
-                if (_leaderElection != null) await _leaderElection.ReconcileNowAsync();
+                System.Diagnostics.Debug.WriteLine($"[ApiService] Lỗi tạo Task qua NAS Relay: {ex.Message}");
                 return false;
             }
         }
 
         public async Task<bool> UpdateTaskAsync(TaskItem task)
         {
-            if (_mode == ApiMode.Client && !string.IsNullOrEmpty(_hostBaseUrl))
-            {
-                return await UpdateTaskViaHttpAsync(task);
-            }
-
             try
             {
-                string? oneDriveRoot = GetOneDriveRootPath();
-                if (string.IsNullOrEmpty(oneDriveRoot)) return false;
-
-                var activeTasks = new List<TaskItem>();
-                foreach (int y in GetAvailableYears())
-                {
-                    string jsonPath = Path.Combine(oneDriveRoot, $"Năm {y}", "TaskApp", "tasks.json");
-                    LoadTasksFromFile(jsonPath, y, activeTasks);
-                }
-
-                var match = activeTasks.FirstOrDefault(t => t.Id == task.Id && t.Year == task.Year);
-                if (match != null)
-                {
-                    match.Title = task.Title;
-                    match.Category = task.Category;
-                    match.Folder = task.Folder;
-                    match.Status = task.Status;
-                    match.GroupId = task.GroupId;
-                    match.StartDate = task.StartDate;
-                    match.DueDate = task.DueDate;
-                    match.Deadline = task.Deadline;
-                    match.PendingReason = task.PendingReason;
-                    match.Content = task.Content;
-                    match.IsPrivate = task.IsPrivate;
-                    match.SharedWith = task.SharedWith;
-                    match.History = task.History;
-                    match.FinalReport = task.FinalReport;
-                    match.Author = task.Author;
-                    match.TargetUser = task.TargetUser;
-                    match.CreatedAt = task.CreatedAt;
-                    match.EditedAt = task.EditedAt;
-
-                    bool success = await SaveTasksOfYearAsync(task.Year, activeTasks);
-                    return success;
-                }
-                return false;
+                bool ok = await _nas.UpdateTaskAsync(task);
+                if (ok) InvalidateCache();
+                return ok;
             }
             catch (Exception ex)
             {
-                System.Diagnostics.Debug.WriteLine($"[ApiService] Lỗi cập nhật Task cục bộ: {ex.Message}");
-                return false;
-            }
-        }
-
-        private async Task<bool> UpdateTaskViaHttpAsync(TaskItem task)
-        {
-            try
-            {
-                string url = $"{_hostBaseUrl}/api/tasks/{task.Id}/{task.Year}";
-                var response = await _httpClient.PutAsJsonAsync(url, task);
-                TrackClient();
-                return response.IsSuccessStatusCode;
-            }
-            catch (Exception ex)
-            {
-                System.Diagnostics.Debug.WriteLine($"[ApiService] Lỗi gọi API cập nhật task: {ex.Message}");
-                if (_leaderElection != null) await _leaderElection.ReconcileNowAsync();
+                System.Diagnostics.Debug.WriteLine($"[ApiService] Lỗi cập nhật Task qua NAS Relay: {ex.Message}");
                 return false;
             }
         }
 
         public async Task<bool> DeleteTaskAsync(TaskItem task)
         {
-            if (_mode == ApiMode.Client && !string.IsNullOrEmpty(_hostBaseUrl))
-            {
-                return await DeleteTaskViaHttpAsync(task);
-            }
-
             try
             {
-                string? oneDriveRoot = GetOneDriveRootPath();
-                if (string.IsNullOrEmpty(oneDriveRoot)) return false;
-
-                var activeTasks = new List<TaskItem>();
-                foreach (int y in GetAvailableYears())
-                {
-                    string jsonPath = Path.Combine(oneDriveRoot, $"Năm {y}", "TaskApp", "tasks.json");
-                    LoadTasksFromFile(jsonPath, y, activeTasks);
-                }
-
-                var match = activeTasks.FirstOrDefault(t => t.Id == task.Id && t.Year == task.Year);
-                if (match != null)
-                {
-                    activeTasks.Remove(match);
-                    bool success = await SaveTasksOfYearAsync(task.Year, activeTasks);
-                    return success;
-                }
-                return false;
+                bool ok = await _nas.DeleteTaskAsync(task.Year, task.Id);
+                if (ok) InvalidateCache();
+                return ok;
             }
             catch (Exception ex)
             {
-                System.Diagnostics.Debug.WriteLine($"[ApiService] Lỗi xóa Task cục bộ: {ex.Message}");
-                return false;
-            }
-        }
-
-        private async Task<bool> DeleteTaskViaHttpAsync(TaskItem task)
-        {
-            try
-            {
-                string url = $"{_hostBaseUrl}/api/tasks/{task.Id}/{task.Year}";
-                var response = await _httpClient.DeleteAsync(url);
-                TrackClient();
-                return response.IsSuccessStatusCode;
-            }
-            catch (Exception ex)
-            {
-                System.Diagnostics.Debug.WriteLine($"[ApiService] Lỗi gọi API xóa task: {ex.Message}");
-                if (_leaderElection != null) await _leaderElection.ReconcileNowAsync();
-                return false;
-            }
-        }
-
-        public async Task<TaskChangeResult> CheckTaskChangeAsync(double mtime)
-        {
-            if (_mode != ApiMode.Client || string.IsNullOrEmpty(_hostBaseUrl))
-            {
-                return new TaskChangeResult { Changed = false, Mtime = mtime };
-            }
-
-            try
-            {
-                string url = $"{_hostBaseUrl}/api/tasks/wait_change?mtime={mtime.ToString(System.Globalization.CultureInfo.InvariantCulture)}";
-                var result = await _httpClient.GetFromJsonAsync<TaskChangeResult>(url);
-                return result ?? new TaskChangeResult { Changed = false, Mtime = mtime };
-            }
-            catch (Exception ex)
-            {
-                System.Diagnostics.Debug.WriteLine($"[ApiService] Lỗi kiểm tra thay đổi task: {ex.Message}");
-                return new TaskChangeResult { Changed = false, Mtime = mtime };
-            }
-        }
-
-        private List<TaskItem> LoadTasksFromLocalJson()
-        {
-            var allTasks = new List<TaskItem>();
-            try
-            {
-                string? oneDriveRoot = GetOneDriveRootPath();
-                if (string.IsNullOrEmpty(oneDriveRoot) || !Directory.Exists(oneDriveRoot))
-                {
-                    System.Diagnostics.Debug.WriteLine("[Offline Mode] Không tìm thấy đường dẫn OneDrive cục bộ hợp lệ để load JSON.");
-                    return [];
-                }
-
-                foreach (int year in GetAvailableYears())
-                {
-                    string jsonPath = Path.Combine(oneDriveRoot, $"Năm {year}", "TaskApp", "tasks.json");
-                    LoadTasksFromFile(jsonPath, year, allTasks);
-
-                    string legacyJsonPath = Path.Combine(oneDriveRoot, $"Năm {year}", "TaskApp", "tasks_legacy.json");
-                    LoadTasksFromFile(legacyJsonPath, year, allTasks);
-                }
-
-                allTasks.Sort((a, b) =>
-                {
-                    int yearCompare = b.Year.CompareTo(a.Year);
-                    if (yearCompare != 0) return yearCompare;
-                    return b.Id.CompareTo(a.Id);
-                });
-
-                foreach (var t in allTasks)
-                {
-                    int max = _maxIdCache.GetValueOrDefault(t.Year, 0);
-                    if (t.Id > max)
-                        _maxIdCache[t.Year] = t.Id;
-                }
-
-                System.Diagnostics.Debug.WriteLine($"[Offline Mode] Đã nạp {allTasks.Count} hồ sơ từ JSON.");
-            }
-            catch (Exception ex)
-            {
-                System.Diagnostics.Debug.WriteLine($"[Offline Mode] Lỗi tổng thể khi load JSON: {ex.Message}");
-            }
-
-            return allTasks;
-        }
-
-        private void LoadTasksFromFile(string jsonPath, int year, List<TaskItem> allTasks)
-        {
-            if (File.Exists(jsonPath))
-            {
-                try
-                {
-                    System.Diagnostics.Debug.WriteLine($"[Offline Mode] Đang tải file JSON: {jsonPath}");
-                    string jsonString = File.ReadAllText(jsonPath);
-
-                    var options = new JsonSerializerOptions
-                    {
-                        PropertyNameCaseInsensitive = true,
-                        NumberHandling = System.Text.Json.Serialization.JsonNumberHandling.AllowReadingFromString
-                    };
-                    var tasks = JsonSerializer.Deserialize<List<TaskItem>>(jsonString, options);
-
-                    if (tasks != null)
-                    {
-                        foreach (var t in tasks)
-                        {
-                            if (t.Year == 0) t.Year = year;
-                            if (!allTasks.Any(existing => existing.Id == t.Id && existing.Year == t.Year))
-                            {
-                                allTasks.Add(t);
-                            }
-                        }
-                    }
-                }
-                catch (Exception fileEx)
-                {
-                    System.Diagnostics.Debug.WriteLine($"[Offline Mode] Lỗi đọc file JSON {jsonPath}: {fileEx.Message}");
-                }
-            }
-        }
-
-        private async Task<bool> SaveTasksOfYearAsync(int year, List<TaskItem> allTasks)
-        {
-            try
-            {
-                string? oneDriveRoot = GetOneDriveRootPath();
-                if (string.IsNullOrEmpty(oneDriveRoot) || !Directory.Exists(oneDriveRoot))
-                {
-                    return false;
-                }
-
-                string taskAppDir = Path.Combine(oneDriveRoot, $"Năm {year}", "TaskApp");
-                if (!Directory.Exists(taskAppDir))
-                {
-                    Directory.CreateDirectory(taskAppDir);
-                }
-
-                string jsonPath = Path.Combine(taskAppDir, "tasks.json");
-
-                var tasksOfYear = allTasks.Where(t => t.Year == year).ToList();
-
-                string legacyJsonPath = Path.Combine(oneDriveRoot, $"Năm {year}", "TaskApp", "tasks_legacy.json");
-                if (File.Exists(legacyJsonPath))
-                {
-                    var legacyTasks = new List<TaskItem>();
-                    LoadTasksFromFile(legacyJsonPath, year, legacyTasks);
-                    tasksOfYear = tasksOfYear.Where(t => !legacyTasks.Any(l => l.Id == t.Id && l.Year == t.Year)).ToList();
-                }
-
-                var options = new JsonSerializerOptions
-                {
-                    WriteIndented = true,
-                    Encoder = System.Text.Encodings.Web.JavaScriptEncoder.UnsafeRelaxedJsonEscaping
-                };
-                string jsonString = JsonSerializer.Serialize(tasksOfYear, options);
-                await File.WriteAllTextAsync(jsonPath, jsonString, new System.Text.UTF8Encoding(encoderShouldEmitUTF8Identifier: false));
-                return true;
-            }
-            catch (Exception ex)
-            {
-                System.Diagnostics.Debug.WriteLine($"[ApiService] Lỗi ghi file JSON cho năm {year}: {ex.Message}");
+                System.Diagnostics.Debug.WriteLine($"[ApiService] Lỗi xóa Task qua NAS Relay: {ex.Message}");
                 return false;
             }
         }
@@ -483,7 +164,7 @@ namespace TaskApp_WinUI3.Services
         }
 
         // ──────────────────────────────────────────────
-        // Folder operations (physical OneDrive folders)
+        // Folder operations (physical local folders)
         // ──────────────────────────────────────────────
 
         public string CreateTaskFolder(string folderName, int year, string? customRoot = null)
@@ -601,14 +282,10 @@ namespace TaskApp_WinUI3.Services
 
         public bool MarkFolderDeleted(TaskItem task)
         {
-            System.Diagnostics.Debug.WriteLine($"[ApiService] MarkFolderDeleted: task.Id={task.Id}, Folder='{task.Folder}', IsPrivate={task.IsPrivate}, TargetUser='{task.TargetUser}'");
-
             string? root = GetOneDriveRootPath();
-            System.Diagnostics.Debug.WriteLine($"[ApiService] MarkFolderDeleted: root='{root}'");
             if (string.IsNullOrEmpty(root))
             {
-                LastFolderError = "Đường dẫn OneDrive cục bộ trống hoặc chưa được cấu hình.";
-                System.Diagnostics.Debug.WriteLine($"[ApiService] MarkFolderDeleted FAIL: root null/empty");
+                LastFolderError = "Đường dẫn thư mục cục bộ trống hoặc chưa được cấu hình.";
                 return false;
             }
 
@@ -620,7 +297,6 @@ namespace TaskApp_WinUI3.Services
                 if (string.IsNullOrEmpty(privateRoot))
                 {
                     LastFolderError = "Không tìm thấy cấu hình thư mục Private cho hồ sơ mật.";
-                    System.Diagnostics.Debug.WriteLine($"[ApiService] MarkFolderDeleted FAIL: privateRoot empty");
                     return false;
                 }
                 oldPath = ConfigLoader.BuildPrivateTaskPath(privateRoot, task.Year, task.Folder, task.TargetUser)
@@ -632,44 +308,31 @@ namespace TaskApp_WinUI3.Services
             }
 
             string deletedPath = oldPath + "_đã xóa";
-            System.Diagnostics.Debug.WriteLine($"[ApiService] MarkFolderDeleted: oldPath='{oldPath}'");
-            System.Diagnostics.Debug.WriteLine($"[ApiService] MarkFolderDeleted: Directory.Exists(oldPath)={Directory.Exists(oldPath)}, Directory.Exists(deletedPath)={Directory.Exists(deletedPath)}");
-
-            if (Directory.Exists(deletedPath))
-            {
-                System.Diagnostics.Debug.WriteLine($"[ApiService] MarkFolderDeleted: already deleted at {deletedPath}");
-                return true;
-            }
+            if (Directory.Exists(deletedPath)) return true;
             if (!Directory.Exists(oldPath))
             {
                 LastFolderError = $"Không tìm thấy thư mục của hồ sơ trên ổ đĩa: {oldPath}";
-                System.Diagnostics.Debug.WriteLine($"[ApiService] MarkFolderDeleted FAIL: oldPath NOT FOUND on disk");
                 return false;
             }
 
             try
             {
                 Directory.Move(oldPath, deletedPath);
-                System.Diagnostics.Debug.WriteLine($"[ApiService] Đã đánh dấu xóa folder: {oldPath} -> {deletedPath}");
                 return true;
             }
             catch (Exception ex)
             {
                 LastFolderError = ex.Message;
-                System.Diagnostics.Debug.WriteLine($"[ApiService] Lỗi đánh dấu xóa folder {oldPath}: {ex.Message}");
                 return false;
             }
         }
 
         public bool DeleteFolderPermanently(TaskItem task)
         {
-            System.Diagnostics.Debug.WriteLine($"[ApiService] DeleteFolderPermanently: task.Id={task.Id}, Folder='{task.Folder}', IsPrivate={task.IsPrivate}, TargetUser='{task.TargetUser}'");
-
             string? root = GetOneDriveRootPath();
             if (string.IsNullOrEmpty(root))
             {
-                LastFolderError = "Đường dẫn OneDrive cục bộ trống hoặc chưa được cấu hình.";
-                System.Diagnostics.Debug.WriteLine($"[ApiService] DeleteFolderPermanently FAIL: root null/empty");
+                LastFolderError = "Đường dẫn thư mục cục bộ trống hoặc chưa được cấu hình.";
                 return false;
             }
 
@@ -681,7 +344,6 @@ namespace TaskApp_WinUI3.Services
                 if (string.IsNullOrEmpty(privateRoot))
                 {
                     LastFolderError = "Không tìm thấy cấu hình thư mục Private cho hồ sơ mật.";
-                    System.Diagnostics.Debug.WriteLine($"[ApiService] DeleteFolderPermanently FAIL: privateRoot empty");
                     return false;
                 }
                 oldPath = ConfigLoader.BuildPrivateTaskPath(privateRoot, task.Year, task.Folder, task.TargetUser)
@@ -692,24 +354,16 @@ namespace TaskApp_WinUI3.Services
                 oldPath = Path.Combine(root, $"Năm {task.Year}", task.Folder);
             }
 
-            System.Diagnostics.Debug.WriteLine($"[ApiService] DeleteFolderPermanently: path='{oldPath}'");
-
-            if (!Directory.Exists(oldPath))
-            {
-                System.Diagnostics.Debug.WriteLine($"[ApiService] DeleteFolderPermanently: Directory NOT FOUND on disk");
-                return true;
-            }
+            if (!Directory.Exists(oldPath)) return true;
 
             try
             {
                 DeleteDirectoryRobust(oldPath);
-                System.Diagnostics.Debug.WriteLine($"[ApiService] Đã xóa vĩnh viễn folder: {oldPath}");
                 return true;
             }
             catch (Exception ex)
             {
                 LastFolderError = ex.Message;
-                System.Diagnostics.Debug.WriteLine($"[ApiService] Lỗi xóa vĩnh viễn folder {oldPath}: {ex.Message}");
                 return false;
             }
         }
@@ -718,16 +372,13 @@ namespace TaskApp_WinUI3.Services
         {
             if (!Directory.Exists(targetDir)) return;
 
-            string[] files = Directory.GetFiles(targetDir);
-            string[] dirs = Directory.GetDirectories(targetDir);
-
-            foreach (string file in files)
+            foreach (string file in Directory.GetFiles(targetDir))
             {
                 File.SetAttributes(file, FileAttributes.Normal);
                 File.Delete(file);
             }
 
-            foreach (string dir in dirs)
+            foreach (string dir in Directory.GetDirectories(targetDir))
             {
                 DeleteDirectoryRobust(dir);
             }
@@ -760,14 +411,5 @@ namespace TaskApp_WinUI3.Services
             var dirs = Directory.GetDirectories(folderPath).Select(Path.GetFileName);
             return !files.Any() && !dirs.Any();
         }
-    }
-
-    public class TaskChangeResult
-    {
-        [JsonPropertyName("changed")]
-        public bool Changed { get; set; }
-
-        [JsonPropertyName("mtime")]
-        public double Mtime { get; set; }
     }
 }

@@ -54,7 +54,6 @@ namespace TaskApp_WinUI3.Services
     {
         private readonly TaskListViewModel _viewModel;
         private readonly DialogService _dialogService;
-        private readonly LanTransferService _lanService;
         private readonly Action<string, string, InfoBarSeverity> _showNotification;
         private readonly Action _navigateToSettings;
         private readonly Action<EmailAssignment> _createTaskFromEmail;
@@ -63,7 +62,6 @@ namespace TaskApp_WinUI3.Services
         public TaskListCoordinator(
             TaskListViewModel viewModel, 
             DialogService dialogService,
-            LanTransferService lanService,
             Action<string, string, InfoBarSeverity> showNotification,
             Action navigateToSettings,
             Action<EmailAssignment> createTaskFromEmail,
@@ -71,7 +69,6 @@ namespace TaskApp_WinUI3.Services
         {
             _viewModel = viewModel;
             _dialogService = dialogService;
-            _lanService = lanService;
             _showNotification = showNotification;
             _navigateToSettings = navigateToSettings;
             _createTaskFromEmail = createTaskFromEmail;
@@ -278,18 +275,10 @@ namespace TaskApp_WinUI3.Services
 
         public async Task ShowTransferLinkAsync(TaskItem? task)
         {
-            if (task == null || _lanService == null) return;
-
-            if (!_lanService.IsRunning)
-            {
-                string errMsg = _lanService.LastError ?? "Máy chủ LAN chưa khởi động hoặc đã dừng.";
-                await _dialogService.ShowErrorAsync("Lỗi kết nối LAN", $"{errMsg}\n\nVui lòng kiểm tra Debug Output để biết chi tiết.");
-                return;
-            }
-
-            string link = _lanService.BuildTransferLink(task.Folder);
-            string ip = LanTransferService.GetLanIp();
-            await _dialogService.ShowTransferLinkDialogAsync(link, task.Folder, ip);
+            if (task == null) return;
+            await _dialogService.ShowErrorAsync(
+                "Tính năng đã tắt",
+                "Máy chủ Flask LAN Transfer đã được loại bỏ. Ứng dụng hiện hoạt động qua NAS Relay và NAS dự phòng.");
         }
 
         public async Task ShowRequestAccessAsync(TaskItem? task)
